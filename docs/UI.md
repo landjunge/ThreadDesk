@@ -1,5 +1,7 @@
 # ThreadDesk UI Plan (HTMX + Alpine.js)
 
+Den heutigen technischen Vertrag und die Prüfbefehle enthält das [ThreadDesk-UI-Schema](UI-SCHEMA.md).
+
 **Stand:** 15.08.2026  
 **Status:** Phase 5 umgesetzt (Rename, Dateien, Prompt-Vorschau)  
 **Kernprinzip:** ThreadDesk führt **niemals** etwas aus. Die UI bereitet nur vor und zeigt an.

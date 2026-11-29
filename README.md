@@ -500,7 +500,8 @@ Produktvision, gewünschtes Verhalten und Grenzen kommen von mir. KI unterstütz
 
 ### Dokumentation
 
-- [Benutzeroberfläche](docs/UI.md)
+- [ThreadDesk-UI-Schema / UI schema](docs/UI-SCHEMA.md)
+- [Benutzeroberfläche – historische Grundlage](docs/UI.md)
 - [MCP und Übergabeweg über KiraBridge](docs/MCP.md)
 - [Grok-Handoff](docs/GROK.md)
 - [TollGate-Grenze](docs/TOLLGATE.md)
