@@ -46,3 +46,7 @@ Der anschließende Nutzerauftrag autorisiert die schrittweise Umsetzung von Bibl
 ## README-Design der Produktfamilie (verbindlich ab 08.11.2026)
 
 Jedes README eines Familien-Tools (KiraBridge, ThreadDesk, 4AllPass, TollGate, Agent Authority, BlockDesign und jedes neue Tool) bekommt den freigegebenen Kopf aus [docs/contracts/readme-header-v1.md](docs/contracts/readme-header-v1.md): großes zentrales Logo, Icon-Leiste zu allen anderen Tools, zweifarbige Wortmarke in Markenfarbe, Download-Buttons als Direktlinks auf die Installationsdatei. Neues Tool oder neue Icons: Katalog `docs/contracts/readme-header-v1.json` ergänzen und `scripts/readme_header.py` (`icons` → `apply` in allen Repos → `check`) verwenden, nicht neu gestalten.
+
+## Technischer UI-Vertrag
+
+Bei einer Änderung von Navigation, Layout, Bedienelementen oder sichtbarer Zustandssemantik das [ThreadDesk-UI-Schema](docs/UI-SCHEMA.md) im selben Pull Request aktualisieren und den passenden vorhandenen Prüfnachweis angeben.
