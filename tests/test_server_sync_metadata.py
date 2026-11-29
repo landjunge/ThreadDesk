@@ -6,9 +6,10 @@ import httpx
 import pytest
 
 from threaddesk.api.service import ThreadService
-from threaddesk.core.models import KnowledgeNode, Relation
+from threaddesk.core.errors import InvalidState
+from threaddesk.core.models import KnowledgeNode, Relation, WhiteboardEntry
 from threaddesk.server_sync.metadata import (MetadataReplica, export_document, list_conflicts,
-    resolve_conflict, synchronize, SyncError, _empty)
+    resolve_conflict, synchronize, SyncError, _empty, validate_document)
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.sqlite_store import SQLiteStore
 
@@ -151,6 +152,58 @@ def test_lost_response_restart_replay_and_operation_identity(pair,tmp_path):
     replica.close()
     with pytest.raises(SyncError,match='another binding'):
         MetadataReplica(local,tid,tmp_path/'checkpoint',remote_identity='another server')
+
+
+def test_historical_whiteboards_round_trip_with_original_values_and_provenance(pair, tmp_path):
+    local, tid, remote, pid = pair
+    def historical(core, thread_id, kind, direction):
+        entry, _ = core.store.append_whiteboard_entry(WhiteboardEntry(
+            id=f'legacy_{kind}', thread_id=thread_id, actor='Historischer Beitrag',
+            actor_type='assistant', entry_type=kind, created_at='2026-10-05T00:00:00+00:00',
+            content=f'{direction} · äöü ß\nZweite Zeile', task_id='historical-task',
+            metadata={'origin_note': 'synthetic'},
+        ))
+        return entry.to_dict()
+
+    original = [historical(local, tid, kind, 'Hin') for kind in ('proposal', 'plan')]
+    historical(remote, pid, 'handoff', 'Zurück')
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    try:
+        wire.lose = True
+        with pytest.raises(httpx.ReadError):
+            replica.sync_once(wire.http, pid, 'token')
+        replica.sync_once(wire.http, pid, 'token')
+        assert wire.calls[0] == wire.calls[1]
+        local_doc = export_document(local, tid)['whiteboard']
+        assert local_doc == export_document(remote, pid)['whiteboard']
+        assert {record['entry_type'] for record in local_doc.values()} == {'proposal', 'plan', 'handoff'}
+        assert all(record['actor_type'] == 'assistant' for record in local_doc.values())
+        assert all(record['metadata']['original_task_id'] == 'historical-task' for record in local_doc.values())
+        stored = {entry.id:entry.to_dict() for entry in local.whiteboard(tid)}
+        assert all(stored[entry['id']] == entry for entry in original)
+        assert all(entry.task_id is None for entry in remote.whiteboard(pid) if entry.id != 'legacy_handoff')
+        assert not local.list_nodes() and not remote.list_nodes()
+    finally:
+        replica.close()
+
+
+@pytest.mark.parametrize('actor,kind', [('assistant', 'note'), ('human', 'proposal'), ('human', 'plan'), ('human', 'handoff')])
+def test_historical_values_do_not_expand_authoring(pair, actor, kind):
+    local, tid, _, _ = pair
+    with pytest.raises(InvalidState):
+        local.append_whiteboard(tid, actor='Owner', actor_type=actor, entry_type=kind, content='New')
+    assert local.whiteboard(tid) == []
+
+
+def test_unrecognized_historical_value_is_still_rejected():
+    document = _empty()
+    document['whiteboard']['legacy:entry'] = {
+        'actor': 'Historical', 'actor_type': 'assistant', 'entry_type': 'unrecognized',
+        'created_at': '2026-10-05T00:00:00+00:00', 'content': 'Synthetic', 'metadata': {},
+    }
+    with pytest.raises(SyncError, match='Invalid whiteboard entry'):
+        validate_document(document)
 
 
 def test_whiteboard_append_only_and_remote_path_grant_refused(pair):

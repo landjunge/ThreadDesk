@@ -21,6 +21,9 @@ FORMAT = 'threaddesk.metadata.v1'
 MAX_DOCUMENT_BYTES = 1024 * 1024
 MAX_HISTORY_PAYLOAD_BYTES = MAX_DOCUMENT_BYTES
 MISSING = {'$missing': True}
+# The server accepts these stored values as inert history. Keep live authoring enums unchanged.
+HISTORICAL_ACTOR_TYPES = ('assistant',)
+HISTORICAL_ENTRY_TYPES = ('proposal', 'plan', 'handoff')
 
 
 def _canonical(value):
@@ -107,7 +110,9 @@ def validate_document(document):
                 if item['source'] not in document['nodes'] or item['target'] not in document['nodes']:
                     raise SyncError('Relation endpoint outside this project')
             else:
-                if set(item) != {'actor','actor_type','created_at','entry_type','content','metadata'} or item['actor_type'] not in ACTOR_TYPES or item['entry_type'] not in ENTRY_TYPES:
+                if (set(item) != {'actor','actor_type','created_at','entry_type','content','metadata'}
+                        or item['actor_type'] not in ACTOR_TYPES + HISTORICAL_ACTOR_TYPES
+                        or item['entry_type'] not in ENTRY_TYPES + HISTORICAL_ENTRY_TYPES):
                     raise SyncError('Invalid whiteboard entry')
                 if any(not isinstance(item[k],str) for k in ('actor','created_at','content')) or not isinstance(item['metadata'],dict):
                     raise SyncError('Invalid whiteboard value')
