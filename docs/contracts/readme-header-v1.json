@@ -100,6 +100,23 @@
       "readme_de": false,
       "downloads": "source",
       "source_version": "0.2.0"
+    },
+    {
+      "key": "kiros",
+      "name": "KirOS",
+      "repo": "KirOS",
+      "branch": "main",
+      "icon_prefix": "KirOS",
+      "color": "#4fe08e",
+      "frame_color": "#4fe08e",
+      "frame_box_256": [27, 32, 202, 192],
+      "wordmark": ["Kir", "OS"],
+      "wordmark_width": 200,
+      "wordmark_dark": "assets/design/wordmarks/KirOS-dark.svg",
+      "wordmark_light": "assets/design/wordmarks/KirOS-light.svg",
+      "readme_de": true,
+      "downloads": "source",
+      "source_version": "0.1.0"
     }
   ]
 }
