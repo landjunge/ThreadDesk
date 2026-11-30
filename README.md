@@ -60,8 +60,8 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 ## Installation
 
-1. On an Intel Mac running macOS 11 or later, open the published DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
-2. The app is ad-hoc signed. If macOS asks for confirmation on first launch, use **Control-click → Open** and compare the checksum with the release if needed.
+1. Download the DMG from the official release and compare the SHA-256 checksum. On an Intel Mac running macOS 11 or later, open the DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
+2. If macOS blocks the ad-hoc-signed app on first launch, choose **System Settings → Privacy & Security → Open Anyway** for this app. [Apple instructions](https://support.apple.com/en-us/102445)
 3. Create a thread and add a note or import files. Before replacing an existing app, back up your workspace in `~/.threaddesk` or the `THREADDESK_HOME` you configured.
 
 ## Documentation
@@ -99,8 +99,8 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ### Installation
 
-1. Öffne auf einem Intel-Mac ab macOS 11 das veröffentlichte DMG und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
-2. Die App ist ad-hoc signiert. macOS kann vor dem ersten Start eine Bestätigung verlangen. Verwende bei Bedarf **Rechtsklick → Öffnen** und prüfe im Zweifel die Prüfsumme aus dem Release.
+1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
+2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
 3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Vor dem Ersetzen einer bestehenden App sichere deinen Arbeitsbereich aus `~/.threaddesk` oder dem von dir gesetzten `THREADDESK_HOME`.
 
 ### Dokumentation

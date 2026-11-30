@@ -58,8 +58,8 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ## Installation
 
-1. Öffne auf einem Intel-Mac ab macOS 11 das veröffentlichte DMG und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
-2. Die App ist ad-hoc signiert. macOS kann vor dem ersten Start eine Bestätigung verlangen. Verwende bei Bedarf **Rechtsklick → Öffnen** und prüfe im Zweifel die Prüfsumme aus dem Release.
+1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
+2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
 3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Vor dem Ersetzen einer bestehenden App sichere deinen Arbeitsbereich aus `~/.threaddesk` oder dem von dir gesetzten `THREADDESK_HOME`.
 
 ## Dokumentation
