@@ -153,10 +153,11 @@ Papierkorb, Aktivitätsgraph, Backup v3 und der dynamische MCP-Katalog – siehe
 vollständige Testsuite zweimal ohne Fehler bestanden; der eingebettete Server hat
 seinen Selbsttest im Paket bestanden.
 
-Für Apple Silicon und Windows gibt es in 0.2.0 kein Paket; dort bleibt
-[0.1.1rc1](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) vom
-2. Oktober 2026 der letzte Download. Der Release-Entwurf 0.1.1rc2 wurde nie
-veröffentlicht. Lokal installierte Testpakete gelten nicht als Ausgabe.
+Für Apple Silicon und Windows ist derzeit kein Installer auf GitHub verfügbar.
+Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1)
+vom 2. Oktober 2026 enthält heute nur Prüfsummen und Build-Metadaten. Der
+Release-Entwurf 0.1.1rc2 wurde nie veröffentlicht. Lokal installierte Testpakete
+gelten nicht als Ausgabe.
 
 Der erste Start auf deinem konkreten Mac und die Qualität deines ausgewählten
 lokalen LLM müssen am jeweiligen Gerät geprüft werden. macOS-Pakete sind
@@ -176,7 +177,7 @@ ad-hoc signiert, nicht mit Developer-ID signiert und nicht Apple-notarisiert.
 | Stand | Nachweis und Grenze |
 | --- | --- |
 | Desktop 0.2.0, 09.11.2026 | Veröffentlichter Download für macOS Intel (Tauri), gebaut aus `fc0bef9`; ad-hoc signiert, nicht notarisiert. |
-| Desktop 0.1.1rc1, 02.10.2026 | Historischer veröffentlichter Download und seine damaligen Paket-/Testbelege; unverändert, keine rückwirkende Lizenz- oder Designumschreibung. |
+| Desktop 0.1.1rc1, 02.10.2026 | Historisches Release. GitHub hält Prüfsummen und Build-Metadaten bereit. Frühere Lizenz- und Designstände bleiben historisch. |
 | main-Basis `bba99b0`, 18.10.2026 | TD-C01/02 übernommen: revisionsgebundene Verwaltung und ausgestellte Handoff-/Laufbindung. |
 | Diese Quelländerung TD-C03/D01/R01 | Wissensführung/Wiedereinstieg, exakter Rückgabeabruf, begrenzter neuer Wissenskontext und selektiv abgeglichene Design-PR-Teile. Gezielt isoliert geprüft, kein neuer Desktoprelease und keine Nutzerinstallation umgestellt. |
 
@@ -188,10 +189,9 @@ zurückgemischt. Die vollständige alte PR-Kette gilt dadurch nicht als übernom
 Published desktop 0.2.0 (macOS Intel only, built from `fc0bef9`), current
 source and the actually configured Bridge peer are different states. Use
 operator-configured MCP/Bridge permissions for the tools. No claim of Internet
-team deployment or external source verification is made. Apple Silicon and
-Windows have no 0.2.0 package; 0.1.1rc1 remains their latest download, and the
-0.1.1rc2 draft was never published. Locally installed test builds are not
-releases.
+team deployment or external source verification is made. GitHub currently
+has no installer for Apple Silicon or Windows. The historical 0.1.1rc1 release
+retains checksums and build metadata only. The 0.1.1rc2 draft remains unpublished.
 
 ### Lokales Fenster und Neustart
 
@@ -357,11 +357,10 @@ Falls macOS den Doppelklick blockiert: Rechtsklick auf die Datei → **Öffnen**
 
 ### Windows
 
-Für **ThreadDesk 0.2.0** ist kein Windows-Download veröffentlicht. Für Windows
-bleibt laut Releaseübersicht die ältere **0.1.1rc1** vom 2. Oktober 2026 der
-letzte veröffentlichte Stand. Nicht von einer aktuellen `ThreadDesk-Windows.exe`
-für 0.2.0 ausgehen. Die native Oberfläche benötigt WebView2; ein Paket-Build
-allein beweist keinen Start auf dem jeweiligen Windows-Rechner.
+Auf GitHub ist derzeit kein Windows-Installer verfügbar. Das historische
+Release **0.1.1rc1** enthält nur Prüfsummen und Build-Metadaten. Die native
+Oberfläche benötigt WebView2. Ob ein Testpaket startet, muss auf dem jeweiligen
+Windows-Rechner geprüft werden.
 
 ### Ein Terminal-Befehl
 
@@ -527,7 +526,7 @@ keine Agenten. [Vertrag und vollständige MCP-Fähigkeitstabelle](docs/MCP.md).
 The current source provides revision-bound local administration through
 `thread_manage`, while preserving the existing MCP tools. Organizational links
 are metadata, not filesystem moves. Context management never starts agents.
-This source capability is separate from the historical desktop 0.1.1rc1 download,
+This source capability is separate from the historical 0.1.1rc1 release records,
 the full historical design PR #66, and an actually configured KiraBridge peer.
 Internet team operation remains a separate server/identity deployment decision.
 
