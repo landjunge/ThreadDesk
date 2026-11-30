@@ -47,7 +47,7 @@ Die fünf Installationsvarianten werden automatisch angezeigt. Nur tatsächlich 
 | Linux Desktop | In Vorbereitung – kein bestätigter Installer |
 | Debian Server | In Vorbereitung – kein bestätigter Server-Installer |
 
-Die Platzhalter sind keine Downloads. Nach Veröffentlichung eines passenden Pakets ersetzt die Automatik den jeweiligen Platzhalter durch einen Download-Button.
+Nach Veröffentlichung eines passenden Pakets ersetzt die Automatik den jeweiligen Platzhalter durch einen Download-Button. Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) enthält heute nur Prüfsummen und Build-Metadaten.
 
 ## Einstieg und Dokumentation
 
