@@ -15,6 +15,7 @@ on:
     branches: [main]
     paths:
       - scripts/update_readme_downloads.py
+      - scripts/check_readme_links.py
       - .github/workflows/readme-downloads.yml
 permissions:
   contents: write
@@ -44,6 +45,7 @@ jobs:
             git fetch --quiet origin "$BASE_BRANCH"
             git reset --quiet --hard "origin/$BASE_BRANCH"
             python3 -I scripts/update_readme_downloads.py
+            python3 -I scripts/check_readme_links.py
             git add -A
             # Only generated files may be committed; anything else stops the job.
             unexpected=$(git diff --cached --name-only \
