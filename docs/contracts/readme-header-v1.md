@@ -72,6 +72,7 @@ dem Appbar-Katalog):
 | TollGate | Toll**Gate** | `#e77745` |
 | Agent Authority | Agent**Authority** | `#3b78fc` |
 | BlockDesign | Block**Design** | `#ebc33f` |
+| KirOS | Kir**OS** | `#4fe08e` |
 
 **Download-Buttons.** Ein Klick lädt sofort die Installationsdatei —
 `https://github.com/landjunge/<repo>/releases/download/<tag>/<datei>`, **nie** eine
