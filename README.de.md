@@ -35,23 +35,42 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
-ThreadDesk bewahrt Projektkontext, Threads, Notizen und Arbeitsstände lokal. Es führt keine externen Agenten selbst aus. Die veröffentlichten Desktop-Versionen können einen anderen Funktionsstand als der aktuelle Quellcode haben.
+## Für Nutzer
 
-Die fünf Installationsvarianten werden automatisch angezeigt. Nur tatsächlich veröffentlichte Installationsdateien sind anklickbar. Fehlende Pakete erscheinen als **In Vorbereitung**.
+**ThreadDesk ist das lokale Projektgedächtnis für deine KI-Arbeit.** Halte fest, was entschieden ist, welche Dateien dazugehören und wo es weitergeht. Beim Wiedereinstieg findest du den Arbeitsstand im Thread, auch wenn das ursprüngliche Gespräch längst beendet ist.
 
-| Plattform | Status |
+## Funktionen
+
+- **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
+- **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
+- **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
+- **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
+
+## Downloads
+
+| Stand | Verfügbarkeit |
 | --- | --- |
-| macOS Intel | Veröffentlicht: [ThreadDesk 0.2.0](https://github.com/landjunge/ThreadDesk/releases/tag/v0.2.0) |
-| macOS Apple Silicon | In Vorbereitung – kein bestätigter Installer |
-| Windows Desktop | In Vorbereitung – kein bestätigter Installer |
-| Linux Desktop | In Vorbereitung – kein bestätigter Installer |
-| Debian Server | In Vorbereitung – kein bestätigter Server-Installer |
+| **Veröffentlicht** | ThreadDesk 0.2.0 für macOS Intel als DMG und ZIP. [Release und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases/tag/v0.2.0) |
+| **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Details und Grenzen stehen in der technischen Dokumentation. |
+| **In Vorbereitung** | Installationspakete für Apple Silicon, Windows, Linux Desktop und Debian Server stehen aus. Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
-Nach Veröffentlichung eines passenden Pakets ersetzt die Automatik den jeweiligen Platzhalter durch einen Download-Button. Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) enthält heute nur Prüfsummen und Build-Metadaten.
+Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) enthält heute Prüfsummen und Build-Metadaten.
 
-## Einstieg und Dokumentation
+## Installation
 
-Die ausführliche Projektdokumentation, Entwicklungsdetails und Installationshinweise befinden sich in der [Haupt-README](README.md) und im Verzeichnis [docs](docs). Das [UI-Schema](docs/UI-SCHEMA.md) beschreibt Oberfläche, technische Zuständigkeiten und Prüfungen. Die aktuelle Desktop-Ausgabe und der Entwicklungsstand sind getrennt zu betrachten. `td search-entries` und das lokale MCP-Werkzeug `search_entries` durchsuchen den Text der Whiteboard-Einträge; Ausschnitte sind untrusted data.
+1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
+2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
+3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Vor dem Ersetzen einer bestehenden App sichere deinen Arbeitsbereich aus `~/.threaddesk` oder dem von dir gesetzten `THREADDESK_HOME`.
+
+## Dokumentation
+
+- [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
+- [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
+- [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
+- [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
+- [Technische Details, CLI und Projektverlauf](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
+
+ThreadDesk gehört zur Netzwerkpunkt-Werkzeugfamilie. KiraBridge verbindet die Werkzeuge über gesondert eingerichtete Sprach- und Steuerungsabläufe.
 
 ## Lizenz
 
