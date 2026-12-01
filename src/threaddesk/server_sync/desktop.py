@@ -109,6 +109,31 @@ class BindingBook:
                     held.remove(key)
                     _unlock(lock)
 
+    @contextmanager
+    def sync_lease(self, thread_id):
+        """Serialize staged credential changes with file and metadata passes."""
+        from threaddesk.storage.json_store import _lock_exclusive, _unlock
+
+        identity = _id(thread_id)
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        no_follow = getattr(os, "O_NOFOLLOW", None)
+        if no_follow is None:
+            # Existing Windows sync uses its current in-process guard. The owner
+            # reauthentication operation requires cross-process locking.
+            yield
+            return
+        flags = os.O_RDWR | os.O_CREAT | no_follow | getattr(os, "O_NONBLOCK", 0)
+        descriptor = os.open(self.root / ("." + identity + ".sync.lock"), flags, 0o600)
+        with os.fdopen(descriptor, "r+b") as lock:
+            info = os.fstat(lock.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
+                raise InvalidState("Unsafe synchronization lock")
+            _lock_exclusive(lock)
+            try:
+                yield
+            finally:
+                _unlock(lock)
+
     def load(self, thread_id):
         with _BOOK_LOCK:
             return _read(self.root / (_id(thread_id) + '.json'))
@@ -125,7 +150,7 @@ class BindingBook:
             references = list(thread.context.files)
             return {**common, 'configured': False, 'status': {'state': 'blocked' if trashed else 'unconfigured'},
                     'owner_references':references,'owner_references_text':'\n'.join(references)}
-        public = {k:v for k,v in config.items() if k != 'token'}
+        public = {k:v for k,v in config.items() if k != 'token' and not k.startswith('_')}
         public['owner_references_text'] = '\n'.join(config.get('owner_references',[]))
         public['approved_roots_text'] = '\n'.join(config.get('approved_roots',[]))
         public['configured'] = True
@@ -158,6 +183,8 @@ class BindingBook:
             approved.append(str(path))
         with self._mutation(thread_id),ExitStack() as migration:
             old = self.load(thread_id) or {}
+            if old.get('_reauth_rollback') and not old.get('_reauth_started'):
+                raise InvalidState('Finish or roll back the staged access before configuring this binding')
             if old and old.get('root')!=str(selected):
                 run_lock=_RUN_LOCKS.setdefault((str(self.workspace),thread_id),threading.Lock())
                 if not run_lock.acquire(blocking=False):
@@ -199,6 +226,11 @@ class BindingBook:
                       'device_id':device_id, 'initial_bases':initial_bases,
                       'retired_transfers':retired_transfers,
                       'offline_enabled':bool(offline_enabled), 'offline_pending':True}
+            if same_binding and old.get('_checkpoint'):
+                if old.get('root') != str(selected):
+                    raise InvalidState('An existing reauthenticated checkpoint requires its saved root')
+                config.update(_checkpoint=old['_checkpoint'], _reauth_rollback=old['_reauth_rollback'],
+                              _reauth_started=old['_reauth_started'])
             _write(self.root / (thread_id+'.json'), config)
             return config
 
@@ -286,6 +318,10 @@ class DesktopSyncManager:
             self.stop_event.wait(5)
 
     def run_once(self, core, thread_id):
+        with BindingBook(core).sync_lease(thread_id):
+            return self._run_once(core, thread_id)
+
+    def _run_once(self, core, thread_id):
         core.store.get_thread(thread_id)
         import httpx
         from threaddesk.server_sync.client import SyncClient
@@ -314,6 +350,11 @@ class DesktopSyncManager:
             references = list(config.get('owner_references',[]))
             requirements = [ref for ref in core.get(thread_id).context.files if ref not in references]
             bootstrap = config.get('bootstrap_document')
+            from threaddesk.server_sync.lifecycle_sync import replica_state
+            anchored = config.get('_checkpoint', {})
+            anchored_state = replica_state(book, thread_id, config) if anchored else None
+            from threaddesk.server_sync.reauth import claim_sync
+            claim_sync(book, thread_id, config)
             with _http_client(base_url=config['url'], headers={'Authorization':'Bearer '+config['token']},
                               timeout=10, follow_redirects=False) as http:
                 pid = config['project_id']
@@ -330,17 +371,18 @@ class DesktopSyncManager:
                     response = http.put('/api/projects/'+pid+'/offline', json={'enabled':config['offline_enabled']})
                     response.raise_for_status()
                     book.update(thread_id, {'offline_pending':False}, config_id=config['config_id'])
-                from threaddesk.server_sync.lifecycle_sync import replica_state
-                identity, state = replica_state(book, thread_id, {**config, 'project_id':pid})
+                identity, state = anchored_state or replica_state(book, thread_id, {**config, 'project_id':pid})
                 file_state = state / 'files' / hashlib.sha256(str(Path(config['root']).resolve()).encode()).hexdigest()
-                replica = MetadataReplica(core, thread_id, state/'metadata', remote_identity=identity)
+                replica = MetadataReplica(core, thread_id, state/'metadata', remote_identity=identity,
+                                          existing_identity=anchored.get('metadata_id'))
                 if bootstrap is not None:
                     replica.seed_base(bootstrap)
                 client = SyncClient(config['url'],config['token'],pid,Path(config['root']),state_dir=file_state,
                                     transport=http,allow_insecure_loopback=os.environ.get('THREADDESK_SYNC_ALLOW_HTTP')=='1',
                                     metadata_replica=replica,local_references=references,approved_roots=config['approved_roots'],
                                     required_references=requirements,device_id=config['device_id'],
-                                    initial_bases=config.get('initial_bases',[]))
+                                    initial_bases=config.get('initial_bases',[]),
+                                    existing_identity=anchored.get('files_id'))
                 if config.get('retired_transfers'):
                     client.close_retired_transfers(config['retired_transfers'])
                     book.update(thread_id,{'retired_transfers':[]},config_id=config['config_id'])
@@ -361,7 +403,8 @@ class DesktopSyncManager:
             else:
                 detail = str(exc) if isinstance(exc,(InvalidState,SyncError,ValueError,RuntimeError)) else None
             if isinstance(detail,str):
-                status['detail'] = detail.replace(config['token'],'[redacted]')[:500]
+                token = config.get('token')
+                status['detail'] = (detail.replace(token, '[redacted]') if token else detail)[:500]
             book.record(thread_id,config['config_id'],status)
             return status
         finally:

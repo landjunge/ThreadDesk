@@ -43,6 +43,19 @@ def specifications():
                  "automatic": BOOL, "offline_enabled": BOOL}
     yield spec("server_sync.configure", configure, ("thread_id", "url", "project_id", "root", "token"),
                _configure, effect="external", target="thread_id")
+    reauth = {key: TEXT for key in ("expected_old_url", "expected_url", "expected_tenant")}
+    reauth.update({key: ID for key in ("thread_id", "expected_config_id", "expected_project_id",
+                                      "expected_device_id", "checkpoint_namespace", "credential_thread_id")})
+    reauth["owner_confirmed_lineage"] = BOOL
+    yield CommandSpec("server_sync.reauthenticate", "server_sync", "Stage owner-verified HTTPS access",
+                      obj(reauth, tuple(reauth)), _reauthenticate, effect="external",
+                      scope="workspace.write", revision_target="thread_id",
+                      allowed_transports=("local", "cli"))
+    rollback = {key: ID for key in ("thread_id", "expected_config_id", "expected_previous_config_id")}
+    yield CommandSpec("server_sync.rollback_reauthentication", "server_sync", "Roll back staged access",
+                      obj(rollback, tuple(rollback)), _rollback_reauthentication, effect="external",
+                      scope="workspace.write", revision_target="thread_id",
+                      allowed_transports=("local", "cli"))
     yield spec("server_sync.run", {"thread_id": ID}, ("thread_id",), _sync, effect="external", target="thread_id")
     yield spec("server_sync.lifecycle_sync", {"thread_id": ID}, ("thread_id",), _lifecycle_sync,
                effect="external", target="thread_in_trash:thread_id")
@@ -137,6 +150,16 @@ def _configure(svc, args, *, command_transport=None):
                 args.setdefault(key, current.get(key, []))
         _bindings(svc).save(identity, **args)
         return _bindings(svc).view(identity)
+
+
+def _reauthenticate(svc, args):
+    from threaddesk.server_sync.reauth import reauthenticate
+    return reauthenticate(svc, **args)
+
+
+def _rollback_reauthentication(svc, args):
+    from threaddesk.server_sync.reauth import rollback
+    return rollback(svc, **args)
 
 
 def _sync(svc, args):

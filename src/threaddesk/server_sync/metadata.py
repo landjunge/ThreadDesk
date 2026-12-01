@@ -544,7 +544,7 @@ def resolve_conflict(core,thread_id,conflict_id,expected_current,chosen_value,op
 
 class MetadataReplica:
     """Explicit existing local core/thread binding with durable uncertain-request replay."""
-    def __init__(self,core,thread_id,checkpoint_dir:Path,*,remote_identity:str):
+    def __init__(self,core,thread_id,checkpoint_dir:Path,*,remote_identity:str|None,existing_identity:str|None=None):
         core.store.get_thread(thread_id, include_trashed=True)
         self.core,self.thread_id=core,thread_id
         directory=Path(checkpoint_dir).absolute()
@@ -553,15 +553,17 @@ class MetadataReplica:
         directory.mkdir(parents=True,exist_ok=True,mode=0o700)
         directory.chmod(0o700)
         path=directory/'metadata.sqlite3'
+        if existing_identity is not None and not path.is_file():
+            raise SyncError('Saved metadata checkpoint is missing','metadata_scope',409)
         if path.is_symlink():
             raise SyncError('Unsafe metadata checkpoint')
         self.db=sqlite3.connect(path)
         path.chmod(0o600)
         self.db.execute('PRAGMA synchronous=FULL')
         self.db.executescript('CREATE TABLE IF NOT EXISTS checkpoint(id INTEGER PRIMARY KEY CHECK(id=1),identity TEXT NOT NULL,base TEXT NOT NULL,pending TEXT);')
-        identity=_hash([str(Path(core.store.workspace_path).resolve()),thread_id,remote_identity])
+        identity=existing_identity or _hash([str(Path(core.store.workspace_path).resolve()),thread_id,remote_identity])
         row=self.db.execute('SELECT identity FROM checkpoint WHERE id=1').fetchone()
-        if row and row[0]!=identity:
+        if (existing_identity is not None and not row) or (row and row[0]!=identity):
             self.db.close()
             raise SyncError('Metadata checkpoint belongs to another binding','metadata_scope',409)
         if row is None:
