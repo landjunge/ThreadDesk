@@ -12,6 +12,7 @@ import select
 import socket
 import stat
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -22,6 +23,7 @@ LIMIT = 1024
 TOKEN = re.compile(r"[0-9a-f]{64}")
 BOOTSTRAP_PATH = "/_native/webview-bootstrap"
 SESSION_PATH = "/_native/webview-session"
+GRAPH_PATH = SESSION_PATH + "/graph"
 SESSION_STATE = b'{"schema":"threaddesk.family.webview-session.v1","state":"active"}'
 
 
@@ -113,7 +115,23 @@ def fixture_lease():
         os.close(fd)
 
 
-def webview_session(host, retained, bootstrap_secret):
+def synthetic_graph():
+    """Compute one bounded projection and discard its helper-owned store."""
+    from threaddesk.api.service import ThreadService
+    from threaddesk.services.graph_read import GraphReadService
+    from threaddesk.storage.json_store import JsonStore
+
+    with tempfile.TemporaryDirectory(prefix="threaddesk-family-graph-", dir="/private/tmp") as root:
+        store = JsonStore(Path(root))
+        threads = ThreadService(store)
+        project = threads.create_node("project", "Family fixture project")
+        task = threads.create_node("task", "Family fixture task")
+        threads.connect(project.id, task.id, "contains")
+        graph = GraphReadService(store).query(threads.graph(), limit=8)
+        return json.dumps(graph, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def webview_session(host, retained, bootstrap_secret, graph):
     """Keep one private session for this listener's lifetime."""
     bootstrap = hashlib.sha256(bootstrap_secret).digest()
     session = None
@@ -186,7 +204,7 @@ def webview_session(host, retained, bootstrap_secret):
                     )
                 )
                 accepted = True
-        elif permitted and path == SESSION_PATH and not secret and len(cookie) == 1:
+        elif permitted and path in {SESSION_PATH, GRAPH_PATH} and not secret and len(cookie) == 1:
             name, _, token = cookie[0].partition(b"=")
             accepted = (
                 session is not None
@@ -201,9 +219,8 @@ def webview_session(host, retained, bootstrap_secret):
                 "headers": headers,
             }
         )
-        await send(
-            {"type": "http.response.body", "body": SESSION_STATE if accepted else b""}
-        )
+        body = graph if path == GRAPH_PATH else SESSION_STATE
+        await send({"type": "http.response.body", "body": body if accepted else b""})
 
     return app
 
@@ -214,7 +231,7 @@ def readiness_app(receipt, proof, host, retained, *, webview=None):
     encoded = json.dumps(receipt, separators=(",", ":")).encode()
 
     async def app(scope, receive, send):
-        if webview is not None and scope.get("path") in {BOOTSTRAP_PATH, SESSION_PATH}:
+        if webview is not None and scope.get("path") in {BOOTSTRAP_PATH, SESSION_PATH, GRAPH_PATH}:
             return await webview(scope, send)
         headers = scope.get("headers", [])
         auth = [value for key, value in headers if key == b"authorization"]
@@ -247,6 +264,7 @@ def readiness_app(receipt, proof, host, retained, *, webview=None):
 
 def run() -> int:
     import uvicorn
+    from threaddesk.core.errors import ThreadDeskError
 
     try:
         if (
@@ -284,7 +302,10 @@ def run() -> int:
             if webview_requested:
                 bootstrap = secrets.token_hex(32)
                 webview = webview_session(
-                    host.encode("ascii"), available, bootstrap.encode("ascii")
+                    host.encode("ascii"),
+                    available,
+                    bootstrap.encode("ascii"),
+                    synthetic_graph(),
                 )
                 private_response = {**receipt, "webview_bootstrap_secret": bootstrap}
             server = uvicorn.Server(
@@ -321,7 +342,7 @@ def run() -> int:
                 owner_closed.set()
                 server.should_exit = True
                 worker.join(timeout=3)
-    except (OSError, RuntimeError, ValueError, KeyError):
+    except (OSError, RuntimeError, ValueError, KeyError, ThreadDeskError):
         # Keep paths, authorization, protocol contents and exception text private.
         print("ThreadDesk Family readiness refused", file=sys.stderr)
         return 2
