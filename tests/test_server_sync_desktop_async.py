@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from threaddesk.api.service import ThreadService
-from threaddesk.core.errors import ManagementError
+from threaddesk.core.errors import InvalidState, ManagementError
 from threaddesk.services.commands import CommandApplication
 from threaddesk.server_sync.desktop import BindingBook, install_routes
 from threaddesk.storage.json_store import JsonStore
@@ -226,3 +226,23 @@ def test_configure_refuses_a_sync_lease_held_by_another_process(tmp_path):
         assert http.post(path, data=form).status_code == 200
     assert book.load(thread_id)["device_id"] == original_device
     assert sync_requests == [thread_id]
+
+
+@pytest.mark.skipif(not hasattr(os, "O_NOFOLLOW"), reason="POSIX cross-process lease")
+def test_configure_rejects_replaced_symlink_binding_root_without_opening_it(tmp_path):
+    core = ThreadService(JsonStore(tmp_path / "workspace"))
+    thread_id = core.create("Project").id
+    book = BindingBook(core)
+    foreign = tmp_path / "foreign"
+    foreign.mkdir()
+    original = foreign / "preserve.json"
+    original.write_bytes(b'{"synthetic":true}')
+    book.root.symlink_to(foreign, target_is_directory=True)
+
+    with pytest.raises(InvalidState, match="Unsafe sync directory"):
+        book.save(thread_id, url="https://server.example", project_id="", root=foreign,
+                  token="owner-token-with-enough-length")
+
+    assert sorted(foreign.iterdir()) == [original]
+    assert original.read_bytes() == b'{"synthetic":true}'
+    assert book.root.is_symlink()

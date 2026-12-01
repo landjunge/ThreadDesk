@@ -115,6 +115,8 @@ class BindingBook:
         from threaddesk.storage.json_store import _lock_exclusive, _unlock
 
         identity = _id(thread_id)
+        if self.root.is_symlink():
+            raise InvalidState("Unsafe sync directory")
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         no_follow = getattr(os, "O_NOFOLLOW", None)
         if no_follow is None:
@@ -123,7 +125,11 @@ class BindingBook:
             yield
             return
         flags = os.O_RDWR | os.O_CREAT | no_follow | getattr(os, "O_NONBLOCK", 0)
-        descriptor = os.open(self.root / ("." + identity + ".sync.lock"), flags, 0o600)
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | no_follow)
+        try:
+            descriptor = os.open("." + identity + ".sync.lock", flags, 0o600, dir_fd=directory)
+        finally:
+            os.close(directory)
         with os.fdopen(descriptor, "r+b") as lock:
             info = os.fstat(lock.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
