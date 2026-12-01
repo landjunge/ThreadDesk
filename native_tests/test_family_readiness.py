@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
-from pathlib import Path
 import select
 import socket
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
 from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -20,6 +23,9 @@ SCRIPT = ROOT / "packaging/tauri/backend/server.py"
 SCHEMA = "threaddesk.family.embed.v1"
 CHALLENGE = "a" * 64
 PROOF = "b" * 64
+BOOT = "/_native/webview-bootstrap"
+SESSION = "/_native/webview-session"
+BOOT_HEADER = "X-ThreadDesk-Bootstrap"
 
 
 pytestmark = pytest.mark.skipif(
@@ -108,6 +114,8 @@ def test_same_owned_listener_answers_only_fresh_authenticated_readiness(home):
             ("/_native/ready", {**headers, "Host": "example.invalid"}, "GET"),
             ("/_native/ready", headers, "POST"),
             ("/", headers, "GET"),
+            (BOOT, {BOOT_HEADER: PROOF}, "GET"),
+            (SESSION, {"Cookie": "threaddesk_family_unused=unused"}, "GET"),
         ):
             with pytest.raises(HTTPError) as error:
                 request(receipt["origin"], path, request_headers, method)
@@ -189,3 +197,124 @@ def test_replaced_fixture_root_refuses_readback_and_preserves_both_directories(h
         assert close(child) == 2
     assert (changed / "old.json").read_text() == "{}"
     assert (original / "new.json").read_text() == "{}"
+
+
+def webview_start(home):
+    frame = (
+        json.dumps(
+            {"schema": SCHEMA, "challenge": CHALLENGE, "proof": PROOF, "webview": True}
+        )
+        + "\n"
+    ).encode()
+    child = start(home, frame)
+    receipt = json.loads(wait_frame(child))
+    secret = receipt.pop("webview_bootstrap_secret")
+    assert len(secret) == 64 and secret not in {CHALLENGE, PROOF}
+    with request(
+        receipt["origin"], headers={"Authorization": f"Bearer {PROOF}"}
+    ) as response:
+        assert json.load(response) == receipt
+    return child, receipt["origin"], secret
+
+
+def denied(origin, path, headers=None, method="GET"):
+    with pytest.raises(HTTPError) as error:
+        request(origin, path, headers, method)
+    assert error.value.code == 404 and error.value.read() == b""
+    assert error.value.headers.get("Set-Cookie") is None
+
+
+def duplicate_header_is_denied(origin, path, name, value):
+    host, port = origin.removeprefix("http://").split(":")
+    connection = http.client.HTTPConnection(host, int(port), timeout=3)
+    try:
+        connection.putrequest("GET", path)
+        connection.putheader(name, value)
+        connection.putheader(name, value)
+        connection.endheaders()
+        response = connection.getresponse()
+        assert response.status == 404 and response.read() == b""
+    finally:
+        connection.close()
+
+
+def test_webview_session_accepts_only_one_concurrent_exact_bootstrap(home):
+    child, origin, secret = webview_start(home)
+    try:
+        headers = {BOOT_HEADER: secret}
+        denied(origin, BOOT)
+        denied(origin, BOOT, {"Authorization": f"Bearer {PROOF}"})
+        denied(origin, BOOT, {BOOT_HEADER: PROOF})
+        denied(origin, BOOT, {**headers, "Cookie": "ambient=refused"})
+        denied(origin, BOOT, {**headers, "Host": "127.0.0.1:1"})
+        denied(origin, BOOT, {**headers, "Origin": "http://127.0.0.1:1"})
+        denied(origin, BOOT, {**headers, "Referer": "http://127.0.0.1:1/"})
+        denied(origin, BOOT, {**headers, "Sec-Fetch-Site": "same-site"})
+        denied(origin, BOOT, {**headers, "X-Forwarded-Host": origin})
+        denied(origin, BOOT, {**headers, "Content-Length": "0"})
+        denied(origin, BOOT + "?reset=1", headers)
+        denied(origin, BOOT, headers, "POST")
+        denied(origin, SESSION, headers)
+        duplicate_header_is_denied(origin, BOOT, BOOT_HEADER, secret)
+
+        concurrent = Barrier(2)
+
+        def redeem():
+            concurrent.wait(timeout=3)
+            try:
+                with request(origin, BOOT, {**headers, "Origin": origin}) as response:
+                    assert json.load(response)["state"] == "active"
+                    return response.headers["Set-Cookie"]
+            except HTTPError as error:
+                assert error.code == 404 and error.read() == b""
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda _: redeem(), range(2)))
+        assert outcomes.count(None) == 1
+        (issued,) = [item for item in outcomes if item is not None]
+        cookie = issued.split(";", 1)[0]
+        assert cookie.startswith("threaddesk_family_" + origin.rsplit(":", 1)[1] + "=")
+        assert f"; Path={SESSION}; HttpOnly; SameSite=Strict" in issued
+        assert "Domain=" not in issued
+        assert secret not in issued and PROOF not in issued
+
+        denied(origin, BOOT, headers)
+        denied(origin, SESSION, {"Cookie": cookie + "; ambient=refused"})
+        denied(origin, SESSION, {"Cookie": cookie, "Origin": "https://example.invalid"})
+        duplicate_header_is_denied(origin, SESSION, "Cookie", cookie)
+        denied(origin, "/map", {"Cookie": cookie})
+        with request(
+            origin, SESSION, {"Cookie": cookie, "Sec-Fetch-Site": "same-origin"}
+        ) as response:
+            assert json.load(response) == {
+                "schema": "threaddesk.family.webview-session.v1",
+                "state": "active",
+            }
+            assert response.headers["Set-Cookie"] is None
+            assert response.headers["Cache-Control"] == "no-store"
+    finally:
+        assert close(child) == 0
+    assert child.stdout.read() == child.stderr.read() == b""
+    assert not list(home.iterdir())
+
+    fresh, next_origin, fresh_secret = webview_start(home)
+    try:
+        assert fresh_secret != secret
+        denied(next_origin, BOOT, {BOOT_HEADER: secret})
+        # A cookie sent to a different loopback port must fail even with its name rewritten.
+        old_token = cookie.split("=", 1)[1]
+        denied(
+            next_origin,
+            SESSION,
+            {
+                "Cookie": "threaddesk_family_"
+                + next_origin.rsplit(":", 1)[1]
+                + "="
+                + old_token
+            },
+        )
+        with request(next_origin, BOOT, {BOOT_HEADER: fresh_secret}) as response:
+            assert response.headers["Set-Cookie"]
+    finally:
+        assert close(fresh) == 0

@@ -1,24 +1,28 @@
-"""Private, readiness-only entry point for the macOS Family fixture."""
+"""Private readiness and optional WebView session for the macOS Family fixture."""
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
 import re
+import secrets
 import select
 import socket
 import stat
 import sys
 import threading
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 PROTOCOL = "threaddesk.family.embed.v1"
 LIMIT = 1024
 TOKEN = re.compile(r"[0-9a-f]{64}")
+BOOTSTRAP_PATH = "/_native/webview-bootstrap"
+SESSION_PATH = "/_native/webview-session"
+SESSION_STATE = b'{"schema":"threaddesk.family.webview-session.v1","state":"active"}'
 
 
 def unique_fields(pairs):
@@ -42,14 +46,19 @@ def read_start(fd):
             raise ValueError("invalid frame length")
         frame.extend(chunk)
     value = json.loads(frame, object_pairs_hook=unique_fields)
-    if not isinstance(value, dict) or set(value) != {"schema", "challenge", "proof"}:
+    fields = {"schema", "challenge", "proof"}
+    if (
+        not isinstance(value, dict)
+        or set(value) not in (fields, fields | {"webview"})
+        or ("webview" in value and value["webview"] is not True)
+    ):
         raise ValueError("invalid frame fields")
     if value["schema"] != PROTOCOL or not all(
         isinstance(value[k], str) and TOKEN.fullmatch(value[k])
         for k in ("challenge", "proof")
     ):
         raise ValueError("invalid start")
-    return value["challenge"], value["proof"]
+    return value["challenge"], value["proof"], value.get("webview", False)
 
 
 def fixture_home():
@@ -104,12 +113,109 @@ def fixture_lease():
         os.close(fd)
 
 
-def readiness_app(receipt, proof, host, retained):
+def webview_session(host, retained, bootstrap_secret):
+    """Keep one private session for this listener's lifetime."""
+    bootstrap = hashlib.sha256(bootstrap_secret).digest()
+    session = None
+    # Cookies have no port attribute. The native host must use a dedicated
+    # nonpersistent WebView store in addition to this port-specific name.
+    cookie_name = b"threaddesk_family_" + host.rsplit(b":", 1)[1]
+    origin = b"http://" + host
+
+    async def app(scope, send):
+        nonlocal bootstrap, session
+        fields = {}
+        for key, value in scope.get("headers", []):
+            fields.setdefault(key, []).append(value)
+        browser = fields.get(b"sec-fetch-site", [])
+        origins = fields.get(b"origin", [])
+        referers = fields.get(b"referer", [])
+        exact_origin = (
+            fields.get(b"host") == [host]
+            and origins in ([], [origin])
+            and browser in ([], [b"none"], [b"same-origin"])
+            and (
+                not referers
+                or len(referers) == 1
+                and referers[0].startswith(origin + b"/")
+            )
+            and not any(
+                key
+                in {
+                    b"authorization",
+                    b"forwarded",
+                    b"transfer-encoding",
+                    b"content-length",
+                }
+                or key.startswith(b"x-forwarded-")
+                for key in fields
+            )
+        )
+        path = scope["path"]
+        permitted = (
+            scope.get("method") == "GET"
+            and scope.get("scheme") == "http"
+            and scope.get("raw_path") == path.encode("ascii")
+            and not scope.get("query_string")
+            and exact_origin
+            and retained()
+        )
+        cookie = fields.get(b"cookie", [])
+        secret = fields.get(b"x-threaddesk-bootstrap", [])
+        headers = [
+            (b"content-type", b"application/json"),
+            (b"cache-control", b"no-store"),
+        ]
+        accepted = False
+        if permitted and path == BOOTSTRAP_PATH and not cookie and len(secret) == 1:
+            if bootstrap is not None and hmac.compare_digest(
+                hashlib.sha256(secret[0]).digest(), bootstrap
+            ):
+                bootstrap = None
+                token = secrets.token_hex(32).encode("ascii")
+                session = hashlib.sha256(token).digest()
+                headers.append(
+                    (
+                        b"set-cookie",
+                        cookie_name
+                        + b"="
+                        + token
+                        + b"; Path="
+                        + SESSION_PATH.encode("ascii")
+                        + b"; HttpOnly; SameSite=Strict",
+                    )
+                )
+                accepted = True
+        elif permitted and path == SESSION_PATH and not secret and len(cookie) == 1:
+            name, _, token = cookie[0].partition(b"=")
+            accepted = (
+                session is not None
+                and name == cookie_name
+                and len(token) == 64
+                and hmac.compare_digest(hashlib.sha256(token).digest(), session)
+            )
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 200 if accepted else 404,
+                "headers": headers,
+            }
+        )
+        await send(
+            {"type": "http.response.body", "body": SESSION_STATE if accepted else b""}
+        )
+
+    return app
+
+
+def readiness_app(receipt, proof, host, retained, *, webview=None):
     """Expose one authenticated observation, without starting the product UI."""
     digest = hashlib.sha256(proof.encode("ascii")).digest()
     encoded = json.dumps(receipt, separators=(",", ":")).encode()
 
     async def app(scope, receive, send):
+        if webview is not None and scope.get("path") in {BOOTSTRAP_PATH, SESSION_PATH}:
+            return await webview(scope, send)
         headers = scope.get("headers", [])
         auth = [value for key, value in headers if key == b"authorization"]
         hosts = [value for key, value in headers if key == b"host"]
@@ -149,7 +255,9 @@ def run() -> int:
             or not stat.S_ISFIFO(os.fstat(0).st_mode)
         ):
             raise ValueError("private macOS input pipe required")
-        challenge, proof = read_start(0)
+        challenge, proof, webview_requested = read_start(0)
+        if webview_requested and not stat.S_ISFIFO(os.fstat(1).st_mode):
+            raise ValueError("private response pipe required")
         with (
             fixture_lease() as retained,
             socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener,
@@ -166,9 +274,24 @@ def run() -> int:
                 "parent_pid": os.getppid(),
                 "origin": f"http://{host}",
             }
+            owner_closed = threading.Event()
+
+            def available():
+                return not owner_closed.is_set() and retained()
+
+            private_response = receipt
+            webview = None
+            if webview_requested:
+                bootstrap = secrets.token_hex(32)
+                webview = webview_session(
+                    host.encode("ascii"), available, bootstrap.encode("ascii")
+                )
+                private_response = {**receipt, "webview_bootstrap_secret": bootstrap}
             server = uvicorn.Server(
                 uvicorn.Config(
-                    readiness_app(receipt, proof, host.encode("ascii"), retained),
+                    readiness_app(
+                        receipt, proof, host.encode("ascii"), available, webview=webview
+                    ),
                     lifespan="off",
                     access_log=False,
                     log_level="critical",
@@ -191,10 +314,11 @@ def run() -> int:
                     time.sleep(0.01)
                 if not server.started or not retained():
                     raise ValueError("listener unavailable")
-                print(json.dumps(receipt, separators=(",", ":")), flush=True)
+                print(json.dumps(private_response, separators=(",", ":")), flush=True)
                 if os.read(0, 1) or not retained():
                     raise ValueError("control pipe or fixture root changed")
             finally:
+                owner_closed.set()
                 server.should_exit = True
                 worker.join(timeout=3)
     except (OSError, RuntimeError, ValueError, KeyError):
