@@ -298,7 +298,7 @@ def test_retired_transfer_ledger_rejects_scope_conflicts_and_drops_on_account_sw
 
 
 def test_root_move_busy_guard_and_waiting_pass_reload_configuration(tmp_path,monkeypatch):
-    from threaddesk.core.errors import InvalidState
+    from threaddesk.core.errors import InvalidState, ManagementError
     from threaddesk.server_sync import desktop
     data=tmp_path/'server';token=provision(data,'alice')
     app=create_app(data,public_origin='https://server.example')
@@ -323,15 +323,31 @@ def test_root_move_busy_guard_and_waiting_pass_reload_configuration(tmp_path,mon
             run_lock.release()
         original_load=BindingBook.load
         injected=[False]
-        def load_then_migrate(self,thread_id):
+        def move_binding():
+            return book.save(tid,url=initial['url'],project_id=initial['project_id'],
+                             root=moved,token='',automatic=False,offline_enabled=True)
+
+        def load_then_attempt_move(self,thread_id):
             old=original_load(self,thread_id)
             if not injected[0] and self.workspace==book.workspace and thread_id==tid:
                 injected[0]=True
-                book.save(tid,url=initial['url'],project_id=initial['project_id'],root=moved,token='',automatic=False,offline_enabled=True)
+                with pytest.raises(ManagementError) as busy:
+                    move_binding()
+                assert busy.value.code=='sync_busy'
+                assert original_load(self,thread_id)==initial
             return old
-        monkeypatch.setattr(BindingBook,'load',load_then_migrate)
-        # The pass first obtains the old configuration, but migration finishes
-        # before it acquires the run lock. Only a fresh under-lock read is safe.
+        with monkeypatch.context() as during:
+            during.setattr(BindingBook,'load',load_then_attempt_move)
+            result=manager.run_once(core,tid)
+        assert injected[0]
+        assert result['state']=='ready',result
+        assert result['selected_root']==str(files)
+        assert book.load(tid)==initial
+        pid=initial['project_id'];headers={'Authorization':'Bearer '+token}
+        head=server.get('/api/projects/'+pid+'/files',headers=headers).json()['files'][0]['heads'][0]
+        assert server.get('/api/projects/'+pid+'/revisions/'+head['revision'],headers=headers).content==b'old-root bytes'
+
+        assert move_binding()['root']==str(moved)
         result=manager.run_once(core,tid)
         assert result['state']=='ready',result
         assert result['selected_root']==str(moved)
