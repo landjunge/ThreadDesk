@@ -20,11 +20,23 @@
     } catch (_) { /* Workspace drafts remain optional when browser storage is unavailable. */ }
   }
   function clearDraft() {
+    let removed = null;
     try {
-      if (draftKey && storedDraft && localStorage.getItem(draftKey) === storedDraft)
+      if (draftKey && storedDraft && localStorage.getItem(draftKey) === storedDraft) {
         localStorage.removeItem(draftKey);
+        removed = storedDraft;
+      }
     } catch (_) { /* A storage error does not affect the save or editor. */ }
     storedDraft = null;
+    return removed;
+  }
+  function keepRejectedDraft(record, postedTitle) {
+    if (!record || title.value !== postedTitle || chooser.value || root.graphWorkspace.invalidated) return;
+    try {
+      if (localStorage.getItem(draftKey) !== null) return;
+      localStorage.setItem(draftKey, record);
+      storedDraft = record;
+    } catch (_) { /* The title is still editable in the current document. */ }
   }
   title.addEventListener("input", () => {
     if (!draftKey || chooser.value || loaded || pending || root.graphWorkspace.invalidated) return;
@@ -88,7 +100,8 @@
       notify("map.view_failed"); return;
     }
     const request = pending || {...draft, operation_id: identity()};
-    if (action === "save" && !loaded) clearDraft();
+    const postedTitle = title.value;
+    const postedDraft = action === "save" && !loaded ? clearDraft() : null;
     pending = request;
     setBusy(true);
     try {
@@ -97,7 +110,15 @@
       const payload = await response.json();
       if (!response.ok || payload.ok === false) {
         const code = payload.code || payload.error?.code;
-        if (["revision_conflict", "operation_conflict"].includes(code)) {
+        // These graph-view domain errors precede all writes. An operation
+        // conflict may instead refer to an existing receipt with another payload.
+        if (["revision_conflict", "graph_view_limit"].includes(code)) {
+          keepRejectedDraft(postedDraft, postedTitle);
+          pending = null;
+          notify(code === "revision_conflict" ? "map.view_conflict" : "map.view_failed");
+          return;
+        }
+        if (code === "operation_conflict") {
           pending = null; notify("map.view_conflict"); return;
         }
         throw payload;
