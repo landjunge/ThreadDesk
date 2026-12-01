@@ -34,7 +34,7 @@ def live_graph(tmp_path, request):
     try:
         with sync_playwright() as play:
             browser = play.chromium.launch(executable_path=os.environ.get('THREADDESK_CHROMIUM') or None)
-            page = browser.new_page(viewport={'width': 1440, 'height': 900})
+            page = browser.new_context(viewport={'width': 1440, 'height': 900}).new_page()
             page.emulate_media(reduced_motion='reduce')
             errors = [];page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url + '/map?lang=' + request.param, wait_until='networkidle')
@@ -189,6 +189,111 @@ def test_active_drag_defers_external_commit_until_pointer_release(live_graph):
     assert snapshot(page)['camera'] == during['camera']
 
 
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_new_view_title_draft_survives_browser_restart_without_saving_a_view(tmp_path, language):
+    desk = Desk(tmp_path / "workspace")
+    url = desk.start()
+    try:
+        with sync_playwright() as play:
+            profile = tmp_path / "browser-profile"
+            executable = os.environ.get("THREADDESK_CHROMIUM") or None
+            first = play.chromium.launch_persistent_context(profile, executable_path=executable)
+            try:
+                page = first.pages[0]
+                page.goto(url + "/map?lang=" + language, wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                page.locator("[data-map-view-title]").fill("Local new view draft")
+            finally:
+                first.close()
+
+            second = play.chromium.launch_persistent_context(profile, executable_path=executable)
+            try:
+                page = second.pages[0]
+                page.goto(url + "/map?lang=" + language, wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                title = page.locator("[data-map-view-title]")
+                expect(title).to_have_value("Local new view draft")
+                assert page.request.get(url + "/api/graph/views?limit=20").json()["views"] == []
+                page.locator("[data-map-view-save]").click()
+                expect(page.locator("[data-map-view-save]")).to_be_enabled()
+                page.reload(wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                expect(title).to_have_value("")
+                views = page.request.get(url + "/api/graph/views?limit=20").json()["views"]
+                assert [view["title"] for view in views] == ["Local new view draft"]
+            finally:
+                second.close()
+    finally:
+        desk.stop()
+
+
+def test_only_definitive_rejection_preserves_an_owned_posted_title(live_graph):
+    page, url, *_rest = live_graph
+    summary = ".graph-view-tools > summary"
+    title_field = "[data-map-view-title]"
+    chooser = page.locator("[data-map-view]")
+    save = page.locator("[data-map-view-save]")
+    page.locator(summary).click()
+    title = page.locator(title_field)
+    title.fill("Existing view")
+    save.click()
+    expect(save).to_be_enabled()
+    views = page.request.get(url + "/api/graph/views?limit=20").json()["views"]
+    assert len(views) == 1
+    existing = views[0]["id"]
+    chooser.select_option("")
+
+    def reject_at_existing_revision(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        body = route.request.post_data_json
+        # Race another saved view at the same identity. The real server rejects the
+        # submitted expected revision before it writes a view or operation receipt.
+        response = route.fetch(post_data={**body, "id": existing})
+        data = response.json()
+        assert response.status == 409 and data.get("code") == "revision_conflict"
+        route.fulfill(response=response)
+
+    page.route("**/api/graph/views", reject_at_existing_revision)
+    title.fill("Rejected before effect")
+    save.click()
+    expect(save).to_be_enabled()
+    page.unroute("**/api/graph/views")
+    page.reload(wait_until="networkidle")
+    page.locator(summary).click()
+    expect(title).to_have_value("Rejected before effect")
+
+    # A different document's newer record must survive both submission and
+    # rejection in this document, even within the same browser profile.
+    other = page.context.new_page()
+    try:
+        other.goto(page.url, wait_until="networkidle")
+        other.locator(summary).click()
+        other.locator(title_field).fill("Newer title in another tab")
+        page.route("**/api/graph/views", reject_at_existing_revision)
+        save.click()
+        expect(save).to_be_enabled()
+        page.unroute("**/api/graph/views")
+        page.reload(wait_until="networkidle")
+        page.locator(summary).click()
+        expect(title).to_have_value("Newer title in another tab")
+    finally:
+        other.close()
+
+    page.route("**/api/graph/views", lambda route: route.abort() if route.request.method == "POST"
+               else route.continue_())
+    title.fill("Unknown save outcome")
+    save.click()
+    expect(save).to_be_enabled()
+    page.unroute("**/api/graph/views")
+    page.reload(wait_until="networkidle")
+    page.locator(summary).click()
+    expect(title).to_have_value("")
+    views_after = page.request.get(url + "/api/graph/views?limit=20").json()["views"]
+    assert views_after == views
+
+
 def test_real_profile_restore_invalidates_old_capability_and_preserves_draft_until_reload(live_graph):
     page, url, *_rest = live_graph
     root = page.locator('[data-graph-endpoint]')
@@ -219,6 +324,9 @@ def test_real_profile_restore_invalidates_old_capability_and_preserves_draft_unt
     expect(root).to_have_attribute('data-live-status', 'ready', timeout=15000)
     page.wait_for_function("Boolean(document.querySelector('[data-graph-endpoint]').dataset.viewClientId)")
     assert root.get_attribute('data-view-client-id') != old_client
+    page.locator('.graph-view-tools > summary').click()
+    expect(page.locator('[data-map-view-title]')).to_have_value('')
+
 
 
 def test_profile_switch_between_initial_graph_and_first_status_never_registers_old_document(live_graph):

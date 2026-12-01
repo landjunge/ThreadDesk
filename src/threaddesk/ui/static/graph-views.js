@@ -5,6 +5,49 @@
   const chooser = root.querySelector("[data-map-view]"), title = root.querySelector("[data-map-view-title]");
   const message = root.querySelector("[data-map-view-message]");
   let strings = {}, loaded = null, pending = null, busy = false;
+  const workspaceId = root.dataset.graphWorkspaceId;
+  const draftKey = /^ws-[0-9a-f]{32}$/.test(workspaceId) ?
+    `threaddesk:graph-view:new-title:v1:${workspaceId}` : null;
+  let storedDraft = null;
+  function recoverDraft() {
+    if (!draftKey || chooser.value || title.value) return;
+    try {
+      const storageValue = localStorage.getItem(draftKey);
+      const value = JSON.parse(storageValue);
+      if (typeof value?.title !== "string" || !value.title.trim() || value.title.length > title.maxLength) return;
+      storedDraft = storageValue;
+      title.value = value.title;
+    } catch (_) { /* Workspace drafts remain optional when browser storage is unavailable. */ }
+  }
+  function clearDraft() {
+    let removed = null;
+    try {
+      if (draftKey && storedDraft && localStorage.getItem(draftKey) === storedDraft) {
+        localStorage.removeItem(draftKey);
+        removed = storedDraft;
+      }
+    } catch (_) { /* A storage error does not affect the save or editor. */ }
+    storedDraft = null;
+    return removed;
+  }
+  function keepRejectedDraft(record, postedTitle) {
+    if (!record || title.value !== postedTitle || chooser.value || root.graphWorkspace.invalidated) return;
+    try {
+      if (localStorage.getItem(draftKey) !== null) return;
+      localStorage.setItem(draftKey, record);
+      storedDraft = record;
+    } catch (_) { /* The title is still editable in the current document. */ }
+  }
+  title.addEventListener("input", () => {
+    if (!draftKey || chooser.value || loaded || pending || root.graphWorkspace.invalidated) return;
+    if (!title.value.trim()) { clearDraft(); return; }
+    if (title.value.length > title.maxLength) return;
+    try {
+      const value = JSON.stringify({title: title.value, edit: identity()});
+      localStorage.setItem(draftKey, value);
+      storedDraft = value;
+    } catch (_) { /* Keep the editable draft in the current document. */ }
+  });
   const setBusy = value => {
     busy = value;
     root.querySelectorAll('[data-map-view-save], [data-map-view-load], [data-map-view-delete]')
@@ -57,6 +100,8 @@
       notify("map.view_failed"); return;
     }
     const request = pending || {...draft, operation_id: identity()};
+    const postedTitle = title.value;
+    const postedDraft = action === "save" && !loaded ? clearDraft() : null;
     pending = request;
     setBusy(true);
     try {
@@ -65,7 +110,15 @@
       const payload = await response.json();
       if (!response.ok || payload.ok === false) {
         const code = payload.code || payload.error?.code;
-        if (["revision_conflict", "operation_conflict"].includes(code)) {
+        // These graph-view domain errors precede all writes. An operation
+        // conflict may instead refer to an existing receipt with another payload.
+        if (["revision_conflict", "graph_view_limit"].includes(code)) {
+          keepRejectedDraft(postedDraft, postedTitle);
+          pending = null;
+          notify(code === "revision_conflict" ? "map.view_conflict" : "map.view_failed");
+          return;
+        }
+        if (code === "operation_conflict") {
           pending = null; notify("map.view_conflict"); return;
         }
         throw payload;
@@ -78,9 +131,12 @@
     } catch (_) { notify("map.view_failed"); }
     finally { setBusy(false); }
   }
-  chooser.addEventListener("change", () => { if (!chooser.value) { loaded = null; pending = null; title.value = ""; } });
+  chooser.addEventListener("change", () => {
+    if (!chooser.value) { loaded = null; pending = null; title.value = ""; recoverDraft(); }
+  });
   root.querySelector("[data-map-view-load]").addEventListener("click", load);
   root.querySelector("[data-map-view-save]").addEventListener("click", () => mutate("save"));
   root.querySelector("[data-map-view-delete]").addEventListener("click", () => mutate("delete"));
+  recoverDraft();
   refresh().catch(() => notify("map.view_failed"));
 })();
