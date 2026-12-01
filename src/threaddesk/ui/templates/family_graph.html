@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t("map.title") }}</title>
+  {% for name in styles %}
+  <link rel="stylesheet" href="{{ name }}">
+  {% endfor %}
+  {% for name in scripts %}
+  <script src="{{ name }}" defer></script>
+  {% endfor %}
+</head>
+<body>
+  <main class="map-page family-graph" data-color-mode="status" aria-label="{{ t('map.title') }}">
+    <div class="map-workspace">
+      {% set graph_description = "Synthetische Knoten und ihre gerichteten Beziehungen." %}
+      {% include "partials/graph_stage.html" %}
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+.family-graph {
+  height: 100dvh;
+  grid-template-rows: minmax(0, 1fr);
+}
+.family-graph .map-stage,
+.family-graph .map-node {
+  cursor: default;
+}

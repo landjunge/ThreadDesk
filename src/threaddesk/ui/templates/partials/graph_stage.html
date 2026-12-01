@@ -1,0 +1,12 @@
+    <section class="map-stage" data-map-stage aria-label="{{ t('map.stage_label') }}">
+{% if not family_graph %}
+    <div class="map-gpu" data-map-gpu hidden aria-hidden="true"></div>
+{% endif %}
+    <svg class="map-canvas" data-map-canvas viewBox="0 0 1000 700" role="img" aria-labelledby="map-title map-description">
+      <title id="map-title">{{ t("map.svg_title") }}</title>
+      <desc id="map-description">{{ graph_description|default(t("map.svg_desc")) }}</desc>
+      <g data-map-world></g>
+    </svg>
+    <p class="map-empty" data-map-empty hidden>{{ t("map.empty") }}</p>
+    <p class="map-error" data-map-error hidden>{{ t("map.error") }}</p>
+    </section>
