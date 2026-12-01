@@ -21,6 +21,8 @@ Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser.
 - [Gate](../src/threaddesk/ui/templates/partials/gate.html) zeigt Ausführungs- und Übergabezähler, Tagesgrenzen und Abkühlzeit. [Raum](../src/threaddesk/ui/templates/partials/room.html) zeigt Verbindung, Abgleich und vorhandene Raumrollen. Ein Raum mit Leserechten macht neue Einträge privat. Die Teiloption im [Whiteboard](../src/threaddesk/ui/templates/partials/whiteboard.html) bleibt dann deaktiviert. Ein Gate-Zähler, eine Raumrolle und eine bestätigte Graph-Aktivität beantworten unterschiedliche Fragen.
 - Der Sprachenkatalog steuert Deutsch und Englisch sowie Klartext und Fachsprache. Zustandsanzeigen brauchen aussagekräftigen Text zusätzlich zur Farbe. Der rohe Threadstatus `idea` in der deutschen Ansicht ist ein beobachteter Ist-Fall. Eine von der Oberfläche angezeigte Rückgabe, eine ausdrückliche Ergebnisentscheidung und die Abnahme des gesamten Auftrags bleiben getrennte Zustände. Eine unklare Schreibantwort behält ihren sichtbaren Status bis zur Klärung der ursprünglichen Anfrage.
 
+- Während ein Datei- oder Metadatenabgleich die Projektbindung belegt, weist die Desktop-Synchronisierung das Speichern der Konfiguration sofort mit HTTP 409 ab. Der lesbare Bindungsstatus bleibt verfügbar.
+
 ## Fenstergrößen und Family-Abnahme / Window sizes and family acceptance
 
 Tauri öffnet regulär mit 1360 × 780 Punkten und erlaubt mindestens 940 × 640 Punkte. Im Browser verwendet [`five-tool-host.css`](../src/threaddesk/ui/static/five-tool-host.css) bis 1100 CSS-Pixel kompaktere feste Spalten. Bis 760 CSS-Pixel umbrechen die Kopfzeilen. Tauri-Fensterpunkte und Browser-CSS-Pixel sind getrennte Prüfeinheiten.

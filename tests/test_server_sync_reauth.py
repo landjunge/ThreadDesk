@@ -105,28 +105,22 @@ def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch, r
             CommandApplication(core, transport="mcp").call(request("not-local"))
         assert book.load(thread_id) == old
 
-        if route == "metadata":
-            get = BorrowedHTTP.get
-
-            def configure_while_verifying(http, path, **kwargs):
-                if path == "/api/session":
-                    book.save(thread_id, url=old_url, project_id=old["project_id"],
-                              root=root, token=token, automatic=False)
-                return get(http, path, **kwargs)
-
-            with monkeypatch.context() as during:
-                during.setattr(BorrowedHTTP, "get", configure_while_verifying)
-                with pytest.raises(ManagementError) as changed:
-                    owner.call(request("concurrent-configure"))
-                assert changed.value.code == "sync_binding_changed"
-            updated = book.load(thread_id)
-            assert updated["config_id"] != old["config_id"] and updated["url"] == old_url
-            assert updated["device_id"] == old["device_id"] and "_checkpoint" not in updated
-            old = updated
-            arguments["expected_config_id"] = old["config_id"]
-
         calls.clear()
-        result = owner.call(request("stage-verified-binding"))
+        with monkeypatch.context() as during:
+            if route == "metadata":
+                get = BorrowedHTTP.get
+
+                def configure_while_verifying(http, path, **kwargs):
+                    if path == "/api/session":
+                        with pytest.raises(ManagementError) as busy:
+                            book.save(thread_id, url=old_url, project_id=old["project_id"],
+                                      root=root, token=token, automatic=False)
+                        assert busy.value.code == "sync_busy"
+                        assert book.load(thread_id) == old
+                    return get(http, path, **kwargs)
+
+                during.setattr(BorrowedHTTP, "get", configure_while_verifying)
+            result = owner.call(request("stage-verified-binding"))
         assert result["result"]["state"] == "staged", result
         assert all(method == "GET" for method, _ in calls) and len(calls) == 3
         new = book.load(thread_id)

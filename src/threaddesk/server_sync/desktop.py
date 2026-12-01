@@ -110,11 +110,13 @@ class BindingBook:
                     _unlock(lock)
 
     @contextmanager
-    def sync_lease(self, thread_id):
-        """Serialize staged credential changes with file and metadata passes."""
+    def sync_lease(self, thread_id, *, blocking=True):
+        """Serialize binding configuration and staged access with sync passes."""
         from threaddesk.storage.json_store import _lock_exclusive, _unlock
 
         identity = _id(thread_id)
+        if self.root.is_symlink():
+            raise InvalidState("Unsafe sync directory")
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         no_follow = getattr(os, "O_NOFOLLOW", None)
         if no_follow is None:
@@ -123,12 +125,25 @@ class BindingBook:
             yield
             return
         flags = os.O_RDWR | os.O_CREAT | no_follow | getattr(os, "O_NONBLOCK", 0)
-        descriptor = os.open(self.root / ("." + identity + ".sync.lock"), flags, 0o600)
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | no_follow)
+        try:
+            descriptor = os.open("." + identity + ".sync.lock", flags, 0o600, dir_fd=directory)
+        finally:
+            os.close(directory)
         with os.fdopen(descriptor, "r+b") as lock:
             info = os.fstat(lock.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
                 raise InvalidState("Unsafe synchronization lock")
-            _lock_exclusive(lock)
+            if blocking:
+                _lock_exclusive(lock)
+            else:
+                import fcntl
+                try:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise ManagementError(
+                        'sync_busy', 'A synchronization pass is active; retry Configure when it finishes'
+                    ) from None
             try:
                 yield
             finally:
@@ -161,7 +176,11 @@ class BindingBook:
             public['status'] = {**public['status'], 'state':'blocked'}
         return {**public, **common}
 
-    def save(self, thread_id, *, url, project_id, root, token, approved_roots=(), owner_references=None, automatic=True, offline_enabled=False):
+    def save(self, thread_id, **fields):
+        with self.sync_lease(thread_id, blocking=False):
+            return self._save_under_lease(thread_id, **fields)
+
+    def _save_under_lease(self, thread_id, *, url, project_id, root, token, approved_roots=(), owner_references=None, automatic=True, offline_enabled=False):
         _id(thread_id)
         self.core.store.get_thread(thread_id)
         origin = check_origin(url)
@@ -459,11 +478,16 @@ def install_routes(app, service_factory, render):
             core.store.get_thread(thread_id, include_trashed=action in {'resolve_local', 'lifecycle_sync'})
             book = BindingBook(core)
             if action == 'configure':
-                book.save(thread_id,url=str(form.get('url','')),project_id=str(form.get('project_id','')).strip(),
-                          root=str(form.get('root','')),token=str(form.get('token','')),
-                          approved_roots=[s.strip() for s in str(form.get('approved_roots','')).splitlines() if s.strip()],
-                          owner_references=[s.strip() for s in str(form.get('owner_references','')).splitlines() if s.strip()],
-                          automatic=form.get('automatic')=='on',offline_enabled=form.get('offline')=='on')
+                try:
+                    book.save(thread_id,url=str(form.get('url','')),project_id=str(form.get('project_id','')).strip(),
+                              root=str(form.get('root','')),token=str(form.get('token','')),
+                              approved_roots=[s.strip() for s in str(form.get('approved_roots','')).splitlines() if s.strip()],
+                              owner_references=[s.strip() for s in str(form.get('owner_references','')).splitlines() if s.strip()],
+                              automatic=form.get('automatic')=='on',offline_enabled=form.get('offline')=='on')
+                except ManagementError as exc:
+                    if exc.code != 'sync_busy':
+                        raise
+                    raise HTTPException(409, str(exc)) from None
                 manager.run_once(core,thread_id)
             elif action == 'sync':
                 manager.run_once(core,thread_id)
