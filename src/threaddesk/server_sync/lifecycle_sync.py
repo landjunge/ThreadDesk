@@ -51,6 +51,8 @@ def _synchronize_lifecycle(core, thread_id):
             raise ManagementError('sync_binding_required', 'An existing bound remote project is required.')
         pid = _id(config['project_id'])
         identity, directory = replica_state(book, thread_id, config)
+        from threaddesk.server_sync.reauth import claim_sync
+        claim_sync(book, thread_id, config)
         replica = MetadataReplica(core, thread_id, directory / 'metadata', remote_identity=identity,
                                   existing_identity=config.get('_checkpoint', {}).get('metadata_id'))
         if config.get('bootstrap_document') is not None:

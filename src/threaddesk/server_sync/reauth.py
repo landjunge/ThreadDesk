@@ -134,3 +134,40 @@ def reauthenticate(core, *, thread_id, expected_config_id, expected_old_url, exp
             })
     return {"thread_id": thread_id, "config_id": new_id, "project_id": project_id,
             "device_id": old["device_id"], "state": "staged"}
+
+
+def rollback(core, *, thread_id, expected_config_id, expected_previous_config_id):
+    """Restore prior access while no synchronization has been admitted."""
+    from threaddesk.server_sync.desktop import BindingBook, _write
+
+    book = BindingBook(core)
+    with book.sync_lease(thread_id), book._mutation(thread_id):
+        current = book.load(thread_id)
+        previous = current.get("_reauth_rollback") if current else None
+        if (not previous or current["config_id"] != expected_config_id
+                or previous["config_id"] != expected_previous_config_id):
+            raise ManagementError("sync_binding_changed", "Expected staged binding changed")
+        if current.get("_reauth_started"):
+            raise ManagementError("sync_rollback_unavailable", "A synchronization already claimed this binding")
+        anchor = current["_checkpoint"]
+        observed, _ = read_checkpoint(book, current, anchor["namespace"])
+        if observed != anchor:
+            raise ManagementError("sync_checkpoint_unverified", "Saved project or checkpoint changed")
+        original = {key: value for key, value in current.items()
+                    if key not in {"_checkpoint", "_reauth_rollback"}}
+        new_id = secrets.token_hex(16)
+        original.update(url=previous["url"], token=previous["token"], config_id=new_id)
+        _write(book.root / (thread_id + ".json"), original)
+    return {"thread_id": thread_id, "config_id": new_id, "state": "rolled_back"}
+
+
+def claim_sync(book, thread_id, config):
+    """Called under the lease before either sync path can perform an effect."""
+    if config.get("_reauth_rollback") and not config.get("_reauth_started"):
+        with book._mutation(thread_id):
+            if book.load(thread_id) != config:
+                raise ManagementError("sync_binding_changed", "Staged binding changed")
+            previous_id = config["_reauth_rollback"]["config_id"]
+            book.update(thread_id, {
+                "_reauth_started": True, "_reauth_rollback": {"config_id": previous_id},
+            }, config_id=config["config_id"])

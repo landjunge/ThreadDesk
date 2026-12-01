@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from threaddesk.api.service import ThreadService
-from threaddesk.core.errors import ManagementError
+from threaddesk.core.errors import InvalidState, ManagementError
 from threaddesk.server_sync.app import create_app
 from threaddesk.server_sync.auth import provision
 from threaddesk.server_sync.desktop import BindingBook, DesktopSyncManager
@@ -38,7 +38,8 @@ class BorrowedHTTP:
         return self.request("PUT", path, **kwargs)
 
 
-def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch):
+@pytest.mark.parametrize("route", ["files", "metadata"])
+def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch, route):
     data = tmp_path / "server"
     token = provision(data, "mac")
     origin = "https://destination.example"
@@ -57,7 +58,7 @@ def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch):
     calls = []
     with TestClient(app, base_url=origin) as server:
         monkeypatch.setattr("threaddesk.server_sync.desktop._http_client",
-                            lambda **kwargs: BorrowedHTTP(server, kwargs["headers"], calls))
+                            lambda **kwargs: BorrowedHTTP(server, kwargs.get("headers", {}), calls))
         manager = DesktopSyncManager(lambda: core)
         assert manager.run_once(core, thread_id)["state"] == "metadata_only"
         old = book.load(thread_id)
@@ -66,7 +67,8 @@ def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch):
         assert len(original_files) == 2
 
         # The old effective bearer can already have been replaced elsewhere.
-        book.update(thread_id, {"token": None}, config_id=old["config_id"])
+        if route == "files":
+            book.update(thread_id, {"token": None}, config_id=old["config_id"])
         old = book.load(thread_id)
         with sqlite3.connect(state / "metadata/metadata.sqlite3") as db:
             base = json.loads(db.execute("SELECT base FROM checkpoint").fetchone()[0])
@@ -103,6 +105,26 @@ def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch):
             CommandApplication(core, transport="mcp").call(request("not-local"))
         assert book.load(thread_id) == old
 
+        if route == "metadata":
+            get = BorrowedHTTP.get
+
+            def configure_while_verifying(http, path, **kwargs):
+                if path == "/api/session":
+                    book.save(thread_id, url=old_url, project_id=old["project_id"],
+                              root=root, token=token, automatic=False)
+                return get(http, path, **kwargs)
+
+            with monkeypatch.context() as during:
+                during.setattr(BorrowedHTTP, "get", configure_while_verifying)
+                with pytest.raises(ManagementError) as changed:
+                    owner.call(request("concurrent-configure"))
+                assert changed.value.code == "sync_binding_changed"
+            updated = book.load(thread_id)
+            assert updated["config_id"] != old["config_id"] and updated["url"] == old_url
+            assert updated["device_id"] == old["device_id"] and "_checkpoint" not in updated
+            old = updated
+            arguments["expected_config_id"] = old["config_id"]
+
         calls.clear()
         result = owner.call(request("stage-verified-binding"))
         assert result["result"]["state"] == "staged", result
@@ -121,8 +143,42 @@ def test_owner_reauthentication_reuses_exact_checkpoint(tmp_path, monkeypatch):
             owner.call(request("stale-config"))
         assert stale.value.code == "sync_binding_changed"
 
+        def rollback_request(operation, current_id, previous_id):
+            value = request(operation)
+            value["command"] = "server_sync.rollback_reauthentication"
+            value["arguments"] = {"thread_id": thread_id, "expected_config_id": current_id,
+                                  "expected_previous_config_id": previous_id}
+            return value
+
+        with pytest.raises(InvalidState):
+            book.save(thread_id, url=origin, project_id=old["project_id"], root=root,
+                      token=token, automatic=False)
+        with pytest.raises(ManagementError) as wrong_lineage:
+            owner.call(rollback_request("wrong-old-lineage", new["config_id"], new["config_id"]))
+        assert wrong_lineage.value.code == "sync_binding_changed"
+        rollback = rollback_request("roll-back-verified-stage", new["config_id"], old["config_id"])
+        with pytest.raises(ManagementError):
+            CommandApplication(core, transport="mcp").call(rollback)
+        calls.clear()
+        rejected_transport_then_rolled_back = owner.call(rollback)
+        actual = book.load(thread_id)
+        assert not calls and actual == {**old, "config_id": actual["config_id"]}
+        assert actual["config_id"] not in {old["config_id"], new["config_id"]}
+        assert rejected_transport_then_rolled_back["result"]["state"] == "rolled_back"
+        assert owner.call(rollback)["result"] == rejected_transport_then_rolled_back["result"]
+        assert all(path.read_bytes() == raw for path, raw in original_bytes.items())
+
+        result = owner.call(request("restage-verified-binding", expected_config_id=actual["config_id"]))
         # Only a subsequently requested pass performs writes and it uses the old DBs.
-        assert manager.run_once(core, thread_id)["state"] == "metadata_only"
+        if route == "files":
+            assert manager.run_once(core, thread_id)["state"] == "metadata_only"
+        else:
+            assert manager.reconcile_lifecycle(core, thread_id)["state"] == "metadata_only"
+        with pytest.raises(ManagementError) as consumed:
+            owner.call(rollback_request("rollback-after-sync", result["result"]["config_id"], actual["config_id"]))
+        assert consumed.value.code == "sync_rollback_unavailable"
+        assert book.load(thread_id)["_reauth_rollback"] == {"config_id": actual["config_id"]}
+        assert token not in str(consumed.value) and token not in json.dumps(book.view(thread_id))
         assert {path for path in state.parent.rglob("*.sqlite3")} == set(original_files)
         assert book.load(thread_id)["device_id"] == old["device_id"]
         with sqlite3.connect(state / "metadata/metadata.sqlite3") as db:

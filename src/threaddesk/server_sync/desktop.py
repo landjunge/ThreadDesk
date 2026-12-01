@@ -183,6 +183,8 @@ class BindingBook:
             approved.append(str(path))
         with self._mutation(thread_id),ExitStack() as migration:
             old = self.load(thread_id) or {}
+            if old.get('_reauth_rollback') and not old.get('_reauth_started'):
+                raise InvalidState('Finish or roll back the staged access before configuring this binding')
             if old and old.get('root')!=str(selected):
                 run_lock=_RUN_LOCKS.setdefault((str(self.workspace),thread_id),threading.Lock())
                 if not run_lock.acquire(blocking=False):
@@ -227,7 +229,8 @@ class BindingBook:
             if same_binding and old.get('_checkpoint'):
                 if old.get('root') != str(selected):
                     raise InvalidState('An existing reauthenticated checkpoint requires its saved root')
-                config.update(_checkpoint=old['_checkpoint'], _reauth_rollback=old['_reauth_rollback'])
+                config.update(_checkpoint=old['_checkpoint'], _reauth_rollback=old['_reauth_rollback'],
+                              _reauth_started=old['_reauth_started'])
             _write(self.root / (thread_id+'.json'), config)
             return config
 
@@ -350,6 +353,8 @@ class DesktopSyncManager:
             from threaddesk.server_sync.lifecycle_sync import replica_state
             anchored = config.get('_checkpoint', {})
             anchored_state = replica_state(book, thread_id, config) if anchored else None
+            from threaddesk.server_sync.reauth import claim_sync
+            claim_sync(book, thread_id, config)
             with _http_client(base_url=config['url'], headers={'Authorization':'Bearer '+config['token']},
                               timeout=10, follow_redirects=False) as http:
                 pid = config['project_id']
@@ -398,7 +403,8 @@ class DesktopSyncManager:
             else:
                 detail = str(exc) if isinstance(exc,(InvalidState,SyncError,ValueError,RuntimeError)) else None
             if isinstance(detail,str):
-                status['detail'] = detail.replace(config['token'],'[redacted]')[:500]
+                token = config.get('token')
+                status['detail'] = (detail.replace(token, '[redacted]') if token else detail)[:500]
             book.record(thread_id,config['config_id'],status)
             return status
         finally:

@@ -283,3 +283,11 @@ operations. The configuration retains private previous access metadata. The
 staged binding is manual and the command does not start synchronization, update
 remote policy or create a project. Perform an explicit bounded sync after
 reading back the staged result. Existing configure semantics remain in place.
+
+Before synchronization claims the binding, the local owner can use
+`server_sync.rollback_reauthentication` with the exact staged configuration ID
+and prior configuration ID. The rollback restores the original access with a
+fresh configuration revision. Both checkpoints stay in place. Configure refuses
+to overwrite a staged change. Both explicit file and metadata passes claim the
+staged binding durably before effects, so rollback is refused even when the
+first pass fails or its effect is uncertain.

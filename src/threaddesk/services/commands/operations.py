@@ -51,6 +51,11 @@ def specifications():
                       obj(reauth, tuple(reauth)), _reauthenticate, effect="external",
                       scope="workspace.write", revision_target="thread_id",
                       allowed_transports=("local", "cli"))
+    rollback = {key: ID for key in ("thread_id", "expected_config_id", "expected_previous_config_id")}
+    yield CommandSpec("server_sync.rollback_reauthentication", "server_sync", "Roll back staged access",
+                      obj(rollback, tuple(rollback)), _rollback_reauthentication, effect="external",
+                      scope="workspace.write", revision_target="thread_id",
+                      allowed_transports=("local", "cli"))
     yield spec("server_sync.run", {"thread_id": ID}, ("thread_id",), _sync, effect="external", target="thread_id")
     yield spec("server_sync.lifecycle_sync", {"thread_id": ID}, ("thread_id",), _lifecycle_sync,
                effect="external", target="thread_in_trash:thread_id")
@@ -150,6 +155,11 @@ def _configure(svc, args, *, command_transport=None):
 def _reauthenticate(svc, args):
     from threaddesk.server_sync.reauth import reauthenticate
     return reauthenticate(svc, **args)
+
+
+def _rollback_reauthentication(svc, args):
+    from threaddesk.server_sync.reauth import rollback
+    return rollback(svc, **args)
 
 
 def _sync(svc, args):
