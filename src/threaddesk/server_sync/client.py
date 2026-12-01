@@ -104,7 +104,7 @@ class SyncClient:
     def __init__(self, base_url, token, project_id, root, *, state_dir=None,
                  transport=None, allow_insecure_loopback=False, metadata_replica=None,
                  local_references=(), approved_roots=(), required_references=(), device_id=None,
-                 initial_bases=None):
+                 initial_bases=None, existing_identity=None):
         if device_id is not None:
             validate_device_id(device_id)
         seeds = validate_initial_bases(initial_bases)
@@ -141,6 +141,8 @@ class SyncClient:
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(directory, 0o700)
         dbpath = directory / "checkpoint.sqlite3"
+        if existing_identity is not None and (not state_dir or not dbpath.is_file()):
+            raise ClientError("Saved file checkpoint is missing")
         if dbpath.is_symlink():
             raise ClientError("Unsafe checkpoint file")
         self.db = sqlite3.connect(dbpath)
@@ -153,7 +155,8 @@ class SyncClient:
         CREATE TABLE IF NOT EXISTS sources (path TEXT PRIMARY KEY,root TEXT NOT NULL,relative TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS initialization (id INTEGER PRIMARY KEY CHECK(id=1));""")
         existing = self.db.execute("SELECT value FROM identity").fetchone()
-        if existing and existing[0] != identity:
+        if ((existing_identity is not None and not existing)
+                or (existing and existing[0] != (existing_identity or identity))):
             self.db.close()
             raise ClientError("Checkpoint belongs to a different server, account, project or directory")
         if not existing:

@@ -14,11 +14,25 @@ from threaddesk.server_sync.store import _id
 
 
 def replica_state(book, thread_id, config):
+    if config.get('_checkpoint'):
+        from threaddesk.server_sync.reauth import checkpoint_paths, read_checkpoint
+        anchor = config['_checkpoint']
+        current, _ = read_checkpoint(book, config, anchor['namespace'])
+        if current != anchor:
+            raise ManagementError('sync_checkpoint_unverified', 'Saved project or checkpoint changed')
+        return None, checkpoint_paths(book, config, anchor['namespace'])[0]
     identity = config['url'] + '\0' + config['project_id'] + '\0' + hashlib.sha256(config['token'].encode()).hexdigest()
     return identity, book.root / 'replicas' / thread_id / hashlib.sha256(identity.encode()).hexdigest()
 
 
 def synchronize_lifecycle(core, thread_id):
+    from threaddesk.server_sync.desktop import BindingBook
+
+    with BindingBook(core).sync_lease(thread_id):
+        return _synchronize_lifecycle(core, thread_id)
+
+
+def _synchronize_lifecycle(core, thread_id):
     from threaddesk.server_sync.desktop import BindingBook, _BOOK_LOCK, _RUN_LOCKS, _http_client
     from threaddesk.server_sync.metadata import MetadataReplica
     import threading
@@ -37,7 +51,8 @@ def synchronize_lifecycle(core, thread_id):
             raise ManagementError('sync_binding_required', 'An existing bound remote project is required.')
         pid = _id(config['project_id'])
         identity, directory = replica_state(book, thread_id, config)
-        replica = MetadataReplica(core, thread_id, directory / 'metadata', remote_identity=identity)
+        replica = MetadataReplica(core, thread_id, directory / 'metadata', remote_identity=identity,
+                                  existing_identity=config.get('_checkpoint', {}).get('metadata_id'))
         if config.get('bootstrap_document') is not None:
             replica.seed_base(config['bootstrap_document'])
         with _http_client(base_url=config['url'], timeout=10, follow_redirects=False, trust_env=False) as http:

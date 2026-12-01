@@ -258,3 +258,28 @@ then dispatch complete tenant/project resolution, store/core operations, hashing
 and lock/transaction waits to workers. Metadata sync/resolve and the login
 shared-cache/throttle section follow the same rule. Other users can be serviced
 while one manifest operation is waiting.
+
+## Stage access for an existing binding
+
+The local owner command `server_sync.reauthenticate` stages a verified HTTPS
+access change for a manual binding on hosts with safe local file locking. The
+request must name the exact stored configuration, old origin, project and device,
+the existing private checkpoint namespace, and a separately configured local
+binding whose credential is already authorized for the exact HTTPS destination.
+The usual command revision and operation ID are required. No bearer is accepted
+as a command argument or returned in its receipt.
+
+For a change of origin, the local owner must independently verify that both
+routes map to the same live server installation, tenant and persistent project
+lineage before setting `owner_confirmed_lineage`. A project ID or matching title
+does not establish this. The command also authenticates to the HTTPS destination
+without redirects, verifies the expected tenant and project, and checks that all
+saved historical whiteboard records still match. If any of these checks is
+unavailable, leave the existing binding in place.
+
+Staging atomically switches only the private binding configuration. Both prior
+checkpoints stay in place with their existing identities, data and pending
+operations. The configuration retains private previous access metadata. The
+staged binding is manual and the command does not start synchronization, update
+remote policy or create a project. Perform an explicit bounded sync after
+reading back the staged result. Existing configure semantics remain in place.
