@@ -50,11 +50,11 @@
 
 | Stand | Verfügbarkeit |
 | --- | --- |
-| **Veröffentlicht** | ThreadDesk 0.2.0 für macOS Intel als DMG und ZIP. [Release und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases/tag/v0.2.0) |
+| **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
 | **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Details und Grenzen stehen in der technischen Dokumentation. |
-| **In Vorbereitung** | Installationspakete für Apple Silicon, Windows, Linux Desktop und Debian Server stehen aus. Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
+| **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
-Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) enthält heute Prüfsummen und Build-Metadaten.
+Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
 
 ## Installation
 
