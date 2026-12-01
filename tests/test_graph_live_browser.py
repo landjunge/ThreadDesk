@@ -189,6 +189,44 @@ def test_active_drag_defers_external_commit_until_pointer_release(live_graph):
     assert snapshot(page)['camera'] == during['camera']
 
 
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_new_view_title_draft_survives_browser_restart_without_saving_a_view(tmp_path, language):
+    desk = Desk(tmp_path / "workspace")
+    url = desk.start()
+    try:
+        with sync_playwright() as play:
+            profile = tmp_path / "browser-profile"
+            executable = os.environ.get("THREADDESK_CHROMIUM") or None
+            first = play.chromium.launch_persistent_context(profile, executable_path=executable)
+            try:
+                page = first.pages[0]
+                page.goto(url + "/map?lang=" + language, wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                page.locator("[data-map-view-title]").fill("Local new view draft")
+            finally:
+                first.close()
+
+            second = play.chromium.launch_persistent_context(profile, executable_path=executable)
+            try:
+                page = second.pages[0]
+                page.goto(url + "/map?lang=" + language, wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                title = page.locator("[data-map-view-title]")
+                expect(title).to_have_value("Local new view draft")
+                assert page.request.get(url + "/api/graph/views?limit=20").json()["views"] == []
+                page.locator("[data-map-view-save]").click()
+                expect(page.locator("[data-map-view-save]")).to_be_enabled()
+                page.reload(wait_until="networkidle")
+                page.locator(".graph-view-tools > summary").click()
+                expect(title).to_have_value("")
+                views = page.request.get(url + "/api/graph/views?limit=20").json()["views"]
+                assert [view["title"] for view in views] == ["Local new view draft"]
+            finally:
+                second.close()
+    finally:
+        desk.stop()
+
+
 def test_real_profile_restore_invalidates_old_capability_and_preserves_draft_until_reload(live_graph):
     page, url, *_rest = live_graph
     root = page.locator('[data-graph-endpoint]')
@@ -219,6 +257,9 @@ def test_real_profile_restore_invalidates_old_capability_and_preserves_draft_unt
     expect(root).to_have_attribute('data-live-status', 'ready', timeout=15000)
     page.wait_for_function("Boolean(document.querySelector('[data-graph-endpoint]').dataset.viewClientId)")
     assert root.get_attribute('data-view-client-id') != old_client
+    page.locator('.graph-view-tools > summary').click()
+    expect(page.locator('[data-map-view-title]')).to_have_value('')
+
 
 
 def test_profile_switch_between_initial_graph_and_first_status_never_registers_old_document(live_graph):
