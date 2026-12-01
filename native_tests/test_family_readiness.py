@@ -25,6 +25,7 @@ CHALLENGE = "a" * 64
 PROOF = "b" * 64
 BOOT = "/_native/webview-bootstrap"
 SESSION = "/_native/webview-session"
+GRAPH = SESSION + "/graph"
 BOOT_HEADER = "X-ThreadDesk-Bootstrap"
 
 
@@ -116,6 +117,7 @@ def test_same_owned_listener_answers_only_fresh_authenticated_readiness(home):
             ("/", headers, "GET"),
             (BOOT, {BOOT_HEADER: PROOF}, "GET"),
             (SESSION, {"Cookie": "threaddesk_family_unused=unused"}, "GET"),
+            (GRAPH, headers, "GET"),
         ):
             with pytest.raises(HTTPError) as error:
                 request(receipt["origin"], path, request_headers, method)
@@ -318,3 +320,51 @@ def test_webview_session_accepts_only_one_concurrent_exact_bootstrap(home):
             assert response.headers["Set-Cookie"]
     finally:
         assert close(fresh) == 0
+
+
+def test_private_graph_projects_only_the_helpers_disposable_store(home):
+    from threaddesk.api.service import ThreadService
+    from threaddesk.storage.json_store import JsonStore
+
+    seeded = ThreadService(JsonStore(home))
+    foreign = seeded.create_node("project", "Foreign synthetic project")
+    def profile_bytes():
+        return {
+            path.relative_to(home): path.read_bytes()
+            for path in home.rglob("*")
+            if path.is_file()
+        }
+
+    before = profile_bytes()
+    child, origin, secret = webview_start(home)
+    try:
+        denied(origin, GRAPH, {BOOT_HEADER: secret})
+        with request(origin, BOOT, {BOOT_HEADER: secret}) as response:
+            cookie = response.headers["Set-Cookie"].split(";", 1)[0]
+        headers = {"Cookie": cookie}
+        denied(origin, GRAPH + "?limit=1", headers)
+        denied(origin, SESSION + "/%67raph", headers)
+        denied(origin, GRAPH, {**headers, "Origin": "https://example.invalid"})
+        denied(origin, GRAPH, headers, "POST")
+        with request(origin, GRAPH, headers) as response:
+            raw = response.read()
+            assert response.headers["Cache-Control"] == "no-store"
+        graph = json.loads(raw)
+        assert graph["schema"] == "threaddesk.graph.v2"
+        assert graph["filters"]["limit"] == 8 and graph["returned"] == 2
+        assert graph["activity_status"] == "ready"
+        project, task = graph["nodes"]
+        assert (project["kind"], project["title"]) == ("project", "Family fixture project")
+        assert (task["kind"], task["title"]) == ("task", "Family fixture task")
+        (edge,) = graph["relations"]
+        assert (edge["kind"], edge["source_id"], edge["target_id"]) == (
+            "contains",
+            project["id"],
+            task["id"],
+        )
+        assert foreign.id.encode() not in raw and str(home).encode() not in raw
+        with request(origin, GRAPH, headers) as response:
+            assert response.read() == raw
+    finally:
+        assert close(child) == 0
+    assert profile_bytes() == before
