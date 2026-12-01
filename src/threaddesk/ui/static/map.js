@@ -34,8 +34,6 @@
   }
   try { ACTORS = JSON.parse(root.dataset.actorMarks || "{}"); }
   catch (_) { ACTORS = {}; }
-  const ACTOR_COLORS = {ink: "#8b909a", moss: "#6f8f78", clay: "#a68462",
-    sea: "#6d8ea3", plum: "#8d7ea8", sand: "#b1a27a"};
   const t = (key, values) => {
     let text = STRINGS[key];
     if (text === undefined) return key;
@@ -55,8 +53,7 @@
   canvas.setAttribute("viewBox", `0 0 ${VIEW_W} ${VIEW_H}`);
 
   const shapes = window.ThreadDeskMapShapes(() => ({width: VIEW_W, height: VIEW_H}));
-  const {SHAPE, TONE, EDGE, GLYPH, SIZE, MARK, MARK_AT, shapeOf, toneOf, radiusOf,
-    el, outline, caption, defs, backdrop, edgePath} = shapes;
+  const {toneOf, radiusOf, el, defs, backdrop, edgePath, drawEdge, drawNode} = shapes;
 
   // ---------------------------------------------------------------- Layout
   // Bestätigte Beziehungen ordnen eine ruhige, lesbare Anfangsansicht.
@@ -305,18 +302,8 @@
       const from = placed.get(relation.source_id);
       const to = placed.get(relation.target_id);
       if (!from || !to) return;
-      const style = EDGE[relation.kind] || EDGE.related_to;
-      const path = el("path", {
-        class: `map-edge map-edge-${style.tone}${style.flow ? " map-edge-flow" : ""}`,
-        d: edgePath(from, to, sizes.get(relation.source_id), sizes.get(relation.target_id)),
-        "stroke-width": style.width,
-        "stroke-dasharray": style.dash,
-        "marker-end": style.arrow ? `url(#map-arrow-${style.tone})` : null,
-        "data-relation": relation.kind,
-      });
-      const label = el("title");
-      label.textContent = relation.kind;
-      path.appendChild(label);
+      const {path, style} = drawEdge(
+        relation, from, to, sizes.get(relation.source_id), sizes.get(relation.target_id));
       edgeLayer.appendChild(path);
       edges.push({path, relation, style});
     });
@@ -324,54 +311,17 @@
 
     graph.nodes.forEach((node) => {
       const point = placed.get(node.id);
-      const tone = toneOf(node);
-      const appearance = ACTORS[node.metadata?.actor_id];
-      const ai = node.kind === "agent" || Boolean(appearance?.ai);
-      const group = el("g", {
-        class: `map-node map-node-${shapeOf(node)} map-tone-${tone}${ai ? " is-ai" : ""}`,
-        transform: `translate(${point.x.toFixed(1)} ${point.y.toFixed(1)})`,
-        tabindex: "-1", role: "button",
-        "data-status": node.status, "data-kind": node.kind, "data-tone": tone,
-        "data-node-id": node.id,
-        "aria-label": `${node.title}, ${node.kind}, ${node.status}`,
-      });
+      const group = drawNode(node, point, ACTORS[node.metadata?.actor_id]);
+      group.setAttribute("tabindex", "-1");
+      group.setAttribute("role", "button");
       const threadId = node.metadata && node.metadata.thread_id;
       if (typeof threadId === "string" && threadId) group.dataset.threadId = threadId;
-      const halo = outline(node);
-      halo.setAttribute("class", "map-node-halo");
-      const shape = outline(node);
-      shape.setAttribute("class", "map-node-shape");
-      const ring = ai ? outline(node) : null;
-      if (ring) ring.setAttribute("class", "map-node-ai-ring");
-      // Symbol im Symbol: der Typ bleibt auch ohne Farbe erkennbar.
-      const glyph = el("path", {class: "map-node-glyph", d: GLYPH[node.kind] || GLYPH.project});
-      const [mx, my] = MARK_AT[shapeOf(node)] || MARK_AT.circle;
-      const mark = el("g", {class: "map-node-mark", transform: `translate(${mx} ${my})`});
-      mark.appendChild(el("circle", {class: "map-node-mark-disc", r: 8}));
-      mark.appendChild(el("path", {class: "map-node-mark-sign", d: MARK[tone] || MARK.idle}));
-      const hit = el("rect", {class: "map-node-hit", fill: "transparent", "pointer-events": "all"});
-      group.append(hit, halo, shape, glyph, mark, caption(node.title));
-      if (appearance) {
-        const badge = el("g", {class: "map-node-actor-mark",
-          transform: `translate(${-mx} ${my})`, "data-actor-tone": appearance.color_token,
-          "pointer-events": "none"});
-        badge.appendChild(el("circle", {r: 6, fill: ACTOR_COLORS[appearance.color_token] || "#8b909a",
-          stroke: "#04070a", "stroke-width": 1}));
-        const actorTitle = el("title");
-        actorTitle.textContent = appearance.name || appearance.label || node.metadata.actor_id;
-        badge.appendChild(actorTitle);
-        group.appendChild(badge);
-      }
-      const title = el("title");
-      title.textContent = node.title;
-      group.appendChild(title);
       group.dataset.fixed = String(fixedIds.has(node.id));
       activity.decorate(group, node);
       group.addEventListener("focus", () => updateLabels());
       group.addEventListener("blur", () => updateLabels());
       group.addEventListener("pointerenter", () => { group.classList.add("is-hovered"); updateLabels(); });
       group.addEventListener("pointerleave", () => { group.classList.remove("is-hovered"); updateLabels(); });
-      if (ring) group.insertBefore(ring, glyph);
 
       const select = (additive = false, userGesture = false) => {
         const opening = userGesture && root.querySelector('[data-map-inspector]').hidden;

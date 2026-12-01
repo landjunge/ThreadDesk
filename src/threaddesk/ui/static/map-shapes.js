@@ -185,6 +185,67 @@ window.ThreadDeskMapShapes = dimensions => {
     return `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   };
 
+  const ACTOR_COLORS = {ink: "#8b909a", moss: "#6f8f78", clay: "#a68462",
+    sea: "#6d8ea3", plum: "#8d7ea8", sand: "#b1a27a"};
+
+  const drawEdge = (relation, from, to, fromRadius, toRadius) => {
+    const style = EDGE[relation.kind] || EDGE.related_to;
+    const path = el("path", {
+      class: `map-edge map-edge-${style.tone}${style.flow ? " map-edge-flow" : ""}`,
+      d: edgePath(from, to, fromRadius, toRadius),
+      "stroke-width": style.width,
+      "stroke-dasharray": style.dash,
+      "marker-end": style.arrow ? `url(#map-arrow-${style.tone})` : null,
+      "data-relation": relation.kind,
+    });
+    const label = el("title");
+    label.textContent = relation.kind;
+    path.appendChild(label);
+    return {path, style};
+  };
+
+  const drawNode = (node, point, appearance) => {
+    const tone = toneOf(node);
+    const ai = node.kind === "agent" || Boolean(appearance?.ai);
+    const group = el("g", {
+      class: `map-node map-node-${shapeOf(node)} map-tone-${tone}${ai ? " is-ai" : ""}`,
+      transform: `translate(${point.x.toFixed(1)} ${point.y.toFixed(1)})`,
+      "data-status": node.status, "data-kind": node.kind, "data-tone": tone,
+      "data-node-id": node.id,
+      "aria-label": `${node.title}, ${node.kind}, ${node.status}`,
+    });
+    const halo = outline(node);
+    halo.setAttribute("class", "map-node-halo");
+    const shape = outline(node);
+    shape.setAttribute("class", "map-node-shape");
+    const ring = ai ? outline(node) : null;
+    if (ring) ring.setAttribute("class", "map-node-ai-ring");
+    // Symbol im Symbol: der Typ bleibt auch ohne Farbe erkennbar.
+    const glyph = el("path", {class: "map-node-glyph", d: GLYPH[node.kind] || GLYPH.project});
+    const [mx, my] = MARK_AT[shapeOf(node)] || MARK_AT.circle;
+    const mark = el("g", {class: "map-node-mark", transform: `translate(${mx} ${my})`});
+    mark.appendChild(el("circle", {class: "map-node-mark-disc", r: 8}));
+    mark.appendChild(el("path", {class: "map-node-mark-sign", d: MARK[tone] || MARK.idle}));
+    const hit = el("rect", {class: "map-node-hit", fill: "transparent", "pointer-events": "all"});
+    group.append(hit, halo, shape, glyph, mark, caption(node.title));
+    if (appearance) {
+      const badge = el("g", {class: "map-node-actor-mark",
+        transform: `translate(${-mx} ${my})`, "data-actor-tone": appearance.color_token,
+        "pointer-events": "none"});
+      badge.appendChild(el("circle", {r: 6, fill: ACTOR_COLORS[appearance.color_token] || "#8b909a",
+        stroke: "#04070a", "stroke-width": 1}));
+      const actorTitle = el("title");
+      actorTitle.textContent = appearance.name || appearance.label || node.metadata.actor_id;
+      badge.appendChild(actorTitle);
+      group.appendChild(badge);
+    }
+    const title = el("title");
+    title.textContent = node.title;
+    group.appendChild(title);
+    if (ring) group.insertBefore(ring, glyph);
+    return group;
+  };
+
   return {SHAPE, TONE, EDGE, GLYPH, SIZE, MARK, MARK_AT, shapeOf, toneOf, radiusOf,
-    el, outline, caption, defs, backdrop, edgePath};
+    el, outline, caption, defs, backdrop, edgePath, drawEdge, drawNode};
 };
