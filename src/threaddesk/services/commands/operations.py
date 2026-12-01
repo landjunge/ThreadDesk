@@ -141,15 +141,15 @@ def _configure(svc, args, *, command_transport=None):
     book = _bindings(svc)
     # Repeat policy against the current config in the same cross-process
     # mutation unit as save; omitted grants never become stale authority.
-    with book._mutation(args["thread_id"]):
+    with book.sync_lease(args["thread_id"], blocking=False), book._mutation(args["thread_id"]):
         current = _configure_authority(svc, args, command_transport=command_transport)
         args = dict(args)
         identity = args.pop("thread_id")
         if current is not None:
             for key in ("owner_references", "approved_roots"):
                 args.setdefault(key, current.get(key, []))
-        _bindings(svc).save(identity, **args)
-        return _bindings(svc).view(identity)
+        book._save_under_lease(identity, **args)
+        return book.view(identity)
 
 
 def _reauthenticate(svc, args):

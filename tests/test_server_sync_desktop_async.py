@@ -1,13 +1,18 @@
 """Manual sync never blocks the desktop loop or crosses SQLite thread ownership."""
 import asyncio
+import multiprocessing
+import os
 import threading
 
 import httpx
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 
 from threaddesk.api.service import ThreadService
+from threaddesk.core.errors import ManagementError
+from threaddesk.services.commands import CommandApplication
 from threaddesk.server_sync.desktop import BindingBook, install_routes
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.sqlite_store import SQLiteStore
@@ -145,3 +150,79 @@ def test_manual_failure_closes_its_worker_owned_service(tmp_path,backend):
     assert created and all(owner not in loop_threads for owner in created)
     assert all(connection.closed and connection.close_thread==connection.owner for connection in connections)
     if backend is SQLiteStore:assert len(connections)==1
+
+
+def hold_sync_lease(workspace, thread_id, control):
+    with control:
+        core = ThreadService(JsonStore(workspace))
+        with BindingBook(core).sync_lease(thread_id):
+            control.send("held")
+            assert control.poll(10) and control.recv() == "release"
+
+
+@pytest.mark.skipif(not hasattr(os, "O_NOFOLLOW"), reason="POSIX cross-process lease")
+def test_configure_refuses_a_sync_lease_held_by_another_process(tmp_path):
+    app, thread_id, root, *_ = routes(tmp_path, JsonStore)
+    workspace = tmp_path / "desktop"
+    core = ThreadService(JsonStore(workspace))
+    book = BindingBook(core)
+    binding_file = book.root / (thread_id + ".json")
+    original_bytes = binding_file.read_bytes()
+    original_device = book.load(thread_id)["device_id"]
+    sync_requests = []
+
+    def observe_remote_pass(*args):
+        sync_requests.append(args[1])
+        return {"state": "ready"}
+
+    app.state.server_sync_manager.run_once = observe_remote_pass
+    owner = CommandApplication(core, transport="cli")
+    fields = {
+        "url": "https://server.example",
+        "project_id": "",
+        "root": str(root),
+        "token": "",
+    }
+
+    def configure(operation):
+        return owner.call({
+            "version": 1,
+            "workspace_id": owner.workspace_id,
+            "command": "server_sync.configure",
+            "expected_revision": core.get(thread_id).revision,
+            "operation_id": operation,
+            "arguments": {"thread_id": thread_id, **fields, "automatic": False},
+        })
+
+    ctx = multiprocessing.get_context("spawn")
+    local, remote = ctx.Pipe()
+    child = ctx.Process(target=hold_sync_lease, args=(workspace, thread_id, remote))
+    child.start()
+    remote.close()
+    try:
+        assert local.poll(5) and local.recv() == "held"
+        with pytest.raises(ManagementError) as busy:
+            configure("configure-during-sync")
+        assert busy.value.code == "sync_busy"
+        with TestClient(app) as http:
+            path = f"/threads/{thread_id}/server-sync"
+            form = {"action": "configure", **fields}
+            assert http.post(path, data=form).status_code == 409
+            status = http.get("/api" + path)
+            assert status.status_code == 200 and status.json()["configured"]
+        assert binding_file.read_bytes() == original_bytes
+        assert sync_requests == []
+        local.send("release")
+        child.join(5)
+        assert child.exitcode == 0
+    finally:
+        local.close()
+        if child.is_alive():
+            child.terminate()
+            child.join(5)
+
+    assert configure("configure-after-sync")["result"]["configured"]
+    with TestClient(app) as http:
+        assert http.post(path, data=form).status_code == 200
+    assert book.load(thread_id)["device_id"] == original_device
+    assert sync_requests == [thread_id]

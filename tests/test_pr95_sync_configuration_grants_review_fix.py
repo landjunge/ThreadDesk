@@ -216,7 +216,7 @@ def test_remote_save_holds_existing_book_lock_through_final_authority_check(conf
 
     from threaddesk.server_sync.desktop import _BOOK_LOCK
     core, identity, _book, client, _additional, _private = configured
-    original_save = BindingBook.save
+    original_save = BindingBook._save_under_lease
     probes = []
     def save(book, *args, **kwargs):
         def contender():
@@ -228,7 +228,7 @@ def test_remote_save_holds_existing_book_lock_through_final_authority_check(conf
         assert not worker.is_alive()
         assert probes == [False]
         return original_save(book, *args, **kwargs)
-    monkeypatch.setattr(BindingBook, 'save', save)
+    monkeypatch.setattr(BindingBook, '_save_under_lease', save)
     assert remote(core, client, transport, command(core, identity, {'automatic': True}))['ok']
     assert probes == [False]
 
@@ -364,7 +364,7 @@ def test_actual_cli_revoke_cannot_be_overwritten_between_remote_compare_and_save
     core, identity, book, client, _additional, _private = configured
     old = book.load(identity)
     request = owner_cli_request(core, identity, old['owner_references'][0])
-    original_save = BindingBook.save
+    original_save = BindingBook._save_under_lease
     children = []
     def save(current_book, *args, **kwargs):
         marker = tmp_path / 'cli-at-config-mutation'
@@ -373,7 +373,7 @@ def test_actual_cli_revoke_cannot_be_overwritten_between_remote_compare_and_save
         assert process.poll() is None, 'CLI must wait for the remote atomic mutation'
         assert current_book.load(identity)['owner_references'] == old['owner_references']
         return original_save(current_book, *args, **kwargs)
-    monkeypatch.setattr(BindingBook, 'save', save)
+    monkeypatch.setattr(BindingBook, '_save_under_lease', save)
     try:
         response = remote(core, client, transport, command(core, identity, {'automatic': True}))
         assert response['ok']
