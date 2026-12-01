@@ -133,6 +133,13 @@ def test_same_owned_listener_answers_only_fresh_authenticated_readiness(home):
     [
         (b"{}\n", "--family-helper-v1"),
         (b"x" * 1025 + b"\n", "--family-helper-v1"),
+        (
+            (
+                f'{{"schema":"other","schema":"{SCHEMA}","challenge":"{CHALLENGE}",'
+                f'"proof":"{PROOF}"}}\n'
+            ).encode(),
+            "--family-helper-v1",
+        ),
         (b"{}\n", "--family-helper-v2"),
     ],
 )
@@ -159,3 +166,26 @@ def test_alias_is_refused_before_any_fixture_storage_is_created(home):
     finally:
         assert close(child) == 2
     assert not list(real.iterdir())
+
+
+def test_replaced_fixture_root_refuses_readback_and_preserves_both_directories(home):
+    original = home / "original"
+    changed = home / "changed"
+    original.mkdir(mode=0o700)
+    (original / "old.json").write_text("{}")
+    frame = (
+        json.dumps({"schema": SCHEMA, "challenge": CHALLENGE, "proof": PROOF}) + "\n"
+    ).encode()
+    child = start(original, frame)
+    try:
+        receipt = json.loads(wait_frame(child))
+        original.rename(changed)
+        original.mkdir(mode=0o700)
+        (original / "new.json").write_text("{}")
+        with pytest.raises(HTTPError) as error:
+            request(receipt["origin"], headers={"Authorization": f"Bearer {PROOF}"})
+        assert error.value.code == 404
+    finally:
+        assert close(child) == 2
+    assert (changed / "old.json").read_text() == "{}"
+    assert (original / "new.json").read_text() == "{}"

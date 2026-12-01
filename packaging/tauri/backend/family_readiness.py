@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import hmac
 import json
@@ -9,18 +10,24 @@ import os
 from pathlib import Path
 import re
 import select
-import shutil
+import socket
 import stat
 import sys
 import threading
 import time
 
-from threaddesk.services.desktop_runtime import desktop_listener
-from threaddesk.storage.json_store import JsonStore
-
 PROTOCOL = "threaddesk.family.embed.v1"
 LIMIT = 1024
 TOKEN = re.compile(r"[0-9a-f]{64}")
+
+
+def unique_fields(pairs):
+    value = {}
+    for key, field in pairs:
+        if key in value:
+            raise ValueError("duplicate start field")
+        value[key] = field
+    return value
 
 
 def read_start(fd):
@@ -34,7 +41,7 @@ def read_start(fd):
         if not chunk or len(frame) + len(chunk) > LIMIT:
             raise ValueError("invalid frame length")
         frame.extend(chunk)
-    value = json.loads(frame)
+    value = json.loads(frame, object_pairs_hook=unique_fields)
     if not isinstance(value, dict) or set(value) != {"schema", "challenge", "proof"}:
         raise ValueError("invalid frame fields")
     if value["schema"] != PROTOCOL or not all(
@@ -66,7 +73,38 @@ def fixture_home():
     return home
 
 
-def readiness_app(receipt, proof, host):
+@contextmanager
+def fixture_lease():
+    import fcntl
+
+    home = fixture_home()
+    fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        owned = os.fstat(fd)
+
+        def retained():
+            try:
+                current = home.lstat()
+                return (
+                    (current.st_dev, current.st_ino, current.st_uid)
+                    == (owned.st_dev, owned.st_ino, os.getuid())
+                    and stat.S_ISDIR(current.st_mode)
+                    and stat.S_IMODE(current.st_mode) == 0o700
+                    and home == home.resolve(strict=True)
+                )
+            except OSError:
+                return False
+
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if not retained():
+            raise ValueError("fixture root changed")
+        # A readiness-only helper never creates, modifies, or removes workspace paths.
+        yield retained
+    finally:
+        os.close(fd)
+
+
+def readiness_app(receipt, proof, host, retained):
     """Expose one authenticated observation, without starting the product UI."""
     digest = hashlib.sha256(proof.encode("ascii")).digest()
     encoded = json.dumps(receipt, separators=(",", ":")).encode()
@@ -84,6 +122,7 @@ def readiness_app(receipt, proof, host):
             and len(auth) == 1
             and auth[0].startswith(b"Bearer ")
             and hmac.compare_digest(hashlib.sha256(auth[0][7:]).digest(), digest)
+            and retained()
         )
         await send(
             {
@@ -111,54 +150,53 @@ def run() -> int:
         ):
             raise ValueError("private macOS input pipe required")
         challenge, proof = read_start(0)
-        scratch = fixture_home() / "threaddesk-family-v1"
-        scratch.mkdir(
-            mode=0o700
-        )  # exclusive per fixture root, including concurrent startup
-        try:
-            with desktop_listener(JsonStore(scratch)) as listener:
-                host = f"127.0.0.1:{listener.getsockname()[1]}"
-                receipt = {
-                    "schema": PROTOCOL,
-                    "status": "ready",
-                    "challenge": challenge,
-                    "helper_pid": os.getpid(),
-                    "listener_pid": os.getpid(),
-                    "parent_pid": os.getppid(),
-                    "origin": f"http://{host}",
-                }
-                server = uvicorn.Server(
-                    uvicorn.Config(
-                        readiness_app(receipt, proof, host.encode("ascii")),
-                        lifespan="off",
-                        access_log=False,
-                        log_level="critical",
-                        proxy_headers=False,
-                        ws="none",
-                        timeout_graceful_shutdown=1,
-                    )
+        with (
+            fixture_lease() as retained,
+            socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener,
+        ):
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(16)
+            host = f"127.0.0.1:{listener.getsockname()[1]}"
+            receipt = {
+                "schema": PROTOCOL,
+                "status": "ready",
+                "challenge": challenge,
+                "helper_pid": os.getpid(),
+                "listener_pid": os.getpid(),
+                "parent_pid": os.getppid(),
+                "origin": f"http://{host}",
+            }
+            server = uvicorn.Server(
+                uvicorn.Config(
+                    readiness_app(receipt, proof, host.encode("ascii"), retained),
+                    lifespan="off",
+                    access_log=False,
+                    log_level="critical",
+                    proxy_headers=False,
+                    ws="none",
+                    timeout_graceful_shutdown=1,
                 )
-                worker = threading.Thread(
-                    target=server.run, kwargs={"sockets": [listener]}, daemon=True
-                )
-                worker.start()
-                try:
-                    deadline = time.monotonic() + 5
-                    while (
-                        worker.is_alive()
-                        and not server.started
-                        and time.monotonic() < deadline
-                    ):
-                        time.sleep(0.01)
-                    if not server.started:
-                        raise ValueError("listener unavailable")
-                    print(json.dumps(receipt, separators=(",", ":")), flush=True)
-                    os.read(0, 1)  # the parent keeps the write end until teardown
-                finally:
-                    server.should_exit = True
-                    worker.join(timeout=3)
-        finally:
-            shutil.rmtree(scratch)
+            )
+            worker = threading.Thread(
+                target=server.run, kwargs={"sockets": [listener]}, daemon=True
+            )
+            worker.start()
+            try:
+                deadline = time.monotonic() + 5
+                while (
+                    worker.is_alive()
+                    and not server.started
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.01)
+                if not server.started or not retained():
+                    raise ValueError("listener unavailable")
+                print(json.dumps(receipt, separators=(",", ":")), flush=True)
+                if os.read(0, 1) or not retained():
+                    raise ValueError("control pipe or fixture root changed")
+            finally:
+                server.should_exit = True
+                worker.join(timeout=3)
     except (OSError, RuntimeError, ValueError, KeyError):
         # Keep paths, authorization, protocol contents and exception text private.
         print("ThreadDesk Family readiness refused", file=sys.stderr)
