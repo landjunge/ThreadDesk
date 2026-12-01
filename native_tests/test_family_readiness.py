@@ -26,6 +26,8 @@ PROOF = "b" * 64
 BOOT = "/_native/webview-bootstrap"
 SESSION = "/_native/webview-session"
 GRAPH = SESSION + "/graph"
+GRAPH_VIEW = SESSION + "/graph-view"
+GRAPH_ASSETS = SESSION + "/graph-assets/"
 BOOT_HEADER = "X-ThreadDesk-Bootstrap"
 
 
@@ -328,6 +330,7 @@ def test_private_graph_projects_only_the_helpers_disposable_store(home):
 
     seeded = ThreadService(JsonStore(home))
     foreign = seeded.create_node("project", "Foreign synthetic project")
+
     def profile_bytes():
         return {
             path.relative_to(home): path.read_bytes()
@@ -339,6 +342,8 @@ def test_private_graph_projects_only_the_helpers_disposable_store(home):
     child, origin, secret = webview_start(home)
     try:
         denied(origin, GRAPH, {BOOT_HEADER: secret})
+        denied(origin, GRAPH_VIEW)
+        denied(origin, GRAPH_ASSETS + "map-shapes.js")
         with request(origin, BOOT, {BOOT_HEADER: secret}) as response:
             cookie = response.headers["Set-Cookie"].split(";", 1)[0]
         headers = {"Cookie": cookie}
@@ -346,6 +351,28 @@ def test_private_graph_projects_only_the_helpers_disposable_store(home):
         denied(origin, SESSION + "/%67raph", headers)
         denied(origin, GRAPH, {**headers, "Origin": "https://example.invalid"})
         denied(origin, GRAPH, headers, "POST")
+        denied(origin, GRAPH_VIEW, {**headers, "Origin": "http://127.0.0.1:1"})
+        denied(origin, GRAPH_VIEW, headers, "POST")
+        denied(origin, GRAPH_ASSETS + "map-shapes.js", headers, "POST")
+        denied(origin, GRAPH_ASSETS + "map.js", headers)
+        denied(origin, SESSION + "/api/graph/views", headers)
+        with request(origin, GRAPH_VIEW, headers) as response:
+            assert response.headers["Content-Type"] == "text/html; charset=utf-8"
+            assert response.headers["Cache-Control"] == "no-store"
+            assert "default-src 'none'" in response.headers["Content-Security-Policy"]
+            assert (
+                "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+            )
+            html = response.read()
+            assert b"data-map-world" in html
+            assert b"data-map-inspector" not in html
+            assert b"map-shapes.js" in html
+        with request(origin, GRAPH_ASSETS + "map-shapes.js", headers) as response:
+            assert response.headers["X-Content-Type-Options"] == "nosniff"
+            assert (
+                response.read()
+                == (ROOT / "src/threaddesk/ui/static/map-shapes.js").read_bytes()
+            )
         with request(origin, GRAPH, headers) as response:
             raw = response.read()
             assert response.headers["Cache-Control"] == "no-store"
@@ -354,7 +381,10 @@ def test_private_graph_projects_only_the_helpers_disposable_store(home):
         assert graph["filters"]["limit"] == 8 and graph["returned"] == 2
         assert graph["activity_status"] == "ready"
         project, task = graph["nodes"]
-        assert (project["kind"], project["title"]) == ("project", "Family fixture project")
+        assert (project["kind"], project["title"]) == (
+            "project",
+            "Family fixture project",
+        )
         assert (task["kind"], task["title"]) == ("task", "Family fixture task")
         (edge,) = graph["relations"]
         assert (edge["kind"], edge["source_id"], edge["target_id"]) == (

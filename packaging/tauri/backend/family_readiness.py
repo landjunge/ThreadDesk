@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from importlib.resources import files
 from pathlib import Path
 
 PROTOCOL = "threaddesk.family.embed.v1"
@@ -24,6 +25,12 @@ TOKEN = re.compile(r"[0-9a-f]{64}")
 BOOTSTRAP_PATH = "/_native/webview-bootstrap"
 SESSION_PATH = "/_native/webview-session"
 GRAPH_PATH = SESSION_PATH + "/graph"
+GRAPH_VIEW = SESSION_PATH + "/graph-view"
+GRAPH_ASSETS = SESSION_PATH + "/graph-assets/"
+GRAPH_CSP = (
+    b"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    b"base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+)
 SESSION_STATE = b'{"schema":"threaddesk.family.webview-session.v1","state":"active"}'
 
 
@@ -121,17 +128,57 @@ def synthetic_graph():
     from threaddesk.services.graph_read import GraphReadService
     from threaddesk.storage.json_store import JsonStore
 
-    with tempfile.TemporaryDirectory(prefix="threaddesk-family-graph-", dir="/private/tmp") as root:
+    with tempfile.TemporaryDirectory(
+        prefix="threaddesk-family-graph-", dir="/private/tmp"
+    ) as root:
         store = JsonStore(Path(root))
         threads = ThreadService(store)
         project = threads.create_node("project", "Family fixture project")
         task = threads.create_node("task", "Family fixture task")
         threads.connect(project.id, task.id, "contains")
         graph = GraphReadService(store).query(threads.graph(), limit=8)
-        return json.dumps(graph, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        return json.dumps(graph, separators=(",", ":"), ensure_ascii=True).encode(
+            "ascii"
+        )
 
 
-def webview_session(host, retained, bootstrap_secret, graph):
+def graph_view_responses():
+    from jinja2 import Environment, PackageLoader, select_autoescape
+
+    from threaddesk.core.i18n import translate
+
+    styles = ("style.css", "polish.css", "graph-workspace.css", "family-graph.css")
+    scripts = (
+        "map-viewport.js",
+        "map-layout.js",
+        "map-shapes.js",
+        "map-labels.js",
+        "family-graph.js",
+    )
+    static = files("threaddesk.ui").joinpath("static")
+    responses = {
+        GRAPH_ASSETS + name: (content_type, static.joinpath(name).read_bytes())
+        for names, content_type in (
+            (styles, b"text/css; charset=utf-8"),
+            (scripts, b"text/javascript; charset=utf-8"),
+        )
+        for name in names
+    }
+    environment = Environment(
+        loader=PackageLoader("threaddesk.ui", "templates"),
+        autoescape=select_autoescape(),
+    )
+    page = environment.get_template("family_graph.html").render(
+        t=translate,
+        family_graph=True,
+        styles=[GRAPH_ASSETS + name for name in styles],
+        scripts=[GRAPH_ASSETS + name for name in scripts],
+    )
+    responses[GRAPH_VIEW] = (b"text/html; charset=utf-8", page.encode())
+    return responses
+
+
+def webview_session(host, retained, bootstrap_secret, graph, fallback):
     """Keep one private session for this listener's lifetime."""
     bootstrap = hashlib.sha256(bootstrap_secret).digest()
     session = None
@@ -139,8 +186,11 @@ def webview_session(host, retained, bootstrap_secret, graph):
     # nonpersistent WebView store in addition to this port-specific name.
     cookie_name = b"threaddesk_family_" + host.rsplit(b":", 1)[1]
     origin = b"http://" + host
+    graph_responses = graph_view_responses()
+    session_routes = {SESSION_PATH, GRAPH_PATH, *graph_responses}
+    routes = {BOOTSTRAP_PATH, *session_routes}
 
-    async def app(scope, send):
+    async def app(scope, receive, send):
         nonlocal bootstrap, session
         fields = {}
         for key, value in scope.get("headers", []):
@@ -169,7 +219,9 @@ def webview_session(host, retained, bootstrap_secret, graph):
                 for key in fields
             )
         )
-        path = scope["path"]
+        path = scope.get("path")
+        if path not in routes:
+            return await fallback(scope, receive, send)
         permitted = (
             scope.get("method") == "GET"
             and scope.get("scheme") == "http"
@@ -181,7 +233,6 @@ def webview_session(host, retained, bootstrap_secret, graph):
         cookie = fields.get(b"cookie", [])
         secret = fields.get(b"x-threaddesk-bootstrap", [])
         headers = [
-            (b"content-type", b"application/json"),
             (b"cache-control", b"no-store"),
         ]
         accepted = False
@@ -204,7 +255,7 @@ def webview_session(host, retained, bootstrap_secret, graph):
                     )
                 )
                 accepted = True
-        elif permitted and path in {SESSION_PATH, GRAPH_PATH} and not secret and len(cookie) == 1:
+        elif permitted and path in session_routes and not secret and len(cookie) == 1:
             name, _, token = cookie[0].partition(b"=")
             accepted = (
                 session is not None
@@ -212,6 +263,20 @@ def webview_session(host, retained, bootstrap_secret, graph):
                 and len(token) == 64
                 and hmac.compare_digest(hashlib.sha256(token).digest(), session)
             )
+        content_type, body = b"application/json", b""
+        if accepted:
+            if path in graph_responses:
+                content_type, body = graph_responses[path]
+            else:
+                body = graph if path == GRAPH_PATH else SESSION_STATE
+        headers.extend(
+            (
+                (b"content-type", content_type),
+                (b"content-security-policy", GRAPH_CSP),
+                (b"x-content-type-options", b"nosniff"),
+                (b"referrer-policy", b"same-origin"),
+            )
+        )
         await send(
             {
                 "type": "http.response.start",
@@ -219,20 +284,17 @@ def webview_session(host, retained, bootstrap_secret, graph):
                 "headers": headers,
             }
         )
-        body = graph if path == GRAPH_PATH else SESSION_STATE
-        await send({"type": "http.response.body", "body": body if accepted else b""})
+        await send({"type": "http.response.body", "body": body})
 
     return app
 
 
-def readiness_app(receipt, proof, host, retained, *, webview=None):
+def readiness_app(receipt, proof, host, retained):
     """Expose one authenticated observation, without starting the product UI."""
     digest = hashlib.sha256(proof.encode("ascii")).digest()
     encoded = json.dumps(receipt, separators=(",", ":")).encode()
 
     async def app(scope, receive, send):
-        if webview is not None and scope.get("path") in {BOOTSTRAP_PATH, SESSION_PATH, GRAPH_PATH}:
-            return await webview(scope, send)
         headers = scope.get("headers", [])
         auth = [value for key, value in headers if key == b"authorization"]
         hosts = [value for key, value in headers if key == b"host"]
@@ -298,21 +360,20 @@ def run() -> int:
                 return not owner_closed.is_set() and retained()
 
             private_response = receipt
-            webview = None
+            app = readiness_app(receipt, proof, host.encode("ascii"), available)
             if webview_requested:
                 bootstrap = secrets.token_hex(32)
-                webview = webview_session(
+                app = webview_session(
                     host.encode("ascii"),
                     available,
                     bootstrap.encode("ascii"),
                     synthetic_graph(),
+                    app,
                 )
                 private_response = {**receipt, "webview_bootstrap_secret": bootstrap}
             server = uvicorn.Server(
                 uvicorn.Config(
-                    readiness_app(
-                        receipt, proof, host.encode("ascii"), available, webview=webview
-                    ),
+                    app,
                     lifespan="off",
                     access_log=False,
                     log_level="critical",
