@@ -10,6 +10,23 @@
       <span class="status status-{{ current.status }}">{{ current.status }}</span>
     </div>
     <p class="thread-description">{{ current.description or t('detail.description_placeholder') }}</p>
+    {% if current.status != "archived" %}
+    <div class="status-row" role="group" aria-label="{{ t('detail.family_collections') }}">
+      {% for slot in ("K1", "K2", "K3") %}
+      {% set marked = slot in current.family_slots %}
+      <form method="post" action="/threads/{{ current.id }}/family-mark"
+            hx-post="/threads/{{ current.id }}/family-mark" hx-target="#workspace" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+        <input type="hidden" name="expected_revision" value="{{ current.revision }}" />
+        <input type="hidden" name="operation_id" value="{{ mutation_id() }}" />
+        <input type="hidden" name="slot" value="{{ slot }}" />
+        <input type="hidden" name="marked" value="{{ 'false' if marked else 'true' }}" />
+        <button id="family-mark-{{ current.id }}-{{ slot }}" type="submit" class="chip{% if marked %} is-on{% endif %}"
+                aria-pressed="{{ 'true' if marked else 'false' }}">{{ slot }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
     <a class="btn btn-ghost btn-compact" href="/threads/{{ current.id }}/server-sync">{{ t('sync.title') }}</a>
     <details class="np-disclosure thread-edit" data-disclosure="thread-edit">
       <summary>{{ t('ui.edit_thread') }}</summary>

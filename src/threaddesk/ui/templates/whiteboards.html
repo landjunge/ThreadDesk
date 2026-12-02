@@ -14,6 +14,9 @@
     <li data-whiteboard-id="{{ board.id }}" data-whiteboard-status="{{ board.status }}">
       <a href="{{ board.ui_path }}">{{ board.title }}</a>
       <span>{{ t('board.state.' ~ board.status) }}</span>
+      {% if board.family_slots %}
+      <span aria-label="{{ t('detail.family_collections') }} {{ board.family_slots | join(', ') }}">{{ board.family_slots | join(' · ') }}</span>
+      {% endif %}
       <form method="post" action="/threads/{{ board.id }}/whiteboard/{{ 'unarchive' if board.status == 'archived' else 'open' }}" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
         <input type="hidden" name="operation_id" value="{{ mutation_id() }}" />

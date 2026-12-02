@@ -23,6 +23,8 @@
       <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
     <input type="hidden" name="actor_type" value="human" />
     <textarea
+      id="board-draft-{{ current.id }}"
+      {% if request.url.path.endswith('/family-mark') %}hx-preserve{% endif %}
       name="content"
       rows="2"
       required

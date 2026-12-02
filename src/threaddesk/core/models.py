@@ -161,6 +161,9 @@ class Snapshot:
         )
 
 
+FAMILY_SLOTS = ("K1", "K2", "K3")
+
+
 @dataclass
 class Thread:
     id: str
@@ -172,6 +175,7 @@ class Thread:
     context: ThreadContext = field(default_factory=ThreadContext)
     current_snapshot_id: str | None = None
     revision: int = 0
+    family_slots: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -184,10 +188,12 @@ class Thread:
             "context": self.context.to_dict(),
             "current_snapshot_id": self.current_snapshot_id,
             "revision": self.revision,
+            **({"family_slots": list(self.family_slots)} if self.family_slots else {}),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Thread:
+        slots = data.get("family_slots")
         return cls(
             id=data["id"],
             title=data["title"],
@@ -198,6 +204,7 @@ class Thread:
             context=ThreadContext.from_dict(data.get("context")),
             current_snapshot_id=data.get("current_snapshot_id"),
             revision=int(data.get("revision") or 0),
+            family_slots=tuple(slot for slot in FAMILY_SLOTS if isinstance(slots, list) and slot in slots),
         )
 
 
