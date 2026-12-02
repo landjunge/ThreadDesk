@@ -22,6 +22,19 @@ Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser.
 - Der Sprachenkatalog steuert Deutsch und Englisch sowie Klartext und Fachsprache. Zustandsanzeigen brauchen aussagekräftigen Text zusätzlich zur Farbe. Der rohe Threadstatus `idea` in der deutschen Ansicht ist ein beobachteter Ist-Fall. Eine von der Oberfläche angezeigte Rückgabe, eine ausdrückliche Ergebnisentscheidung und die Abnahme des gesamten Auftrags bleiben getrennte Zustände. Eine unklare Schreibantwort behält ihren sichtbaren Status bis zur Klärung der ursprünglichen Anfrage.
 
 - Während ein Datei- oder Metadatenabgleich die Projektbindung belegt, weist die Desktop-Synchronisierung das Speichern der Konfiguration sofort mit HTTP 409 ab. Der lesbare Bindungsstatus bleibt verfügbar.
+- Die KiraBridge-Sammlungen K1, K2 und K3 lassen sich im Kopf des aktiven Threads unabhängig umschalten. `aria-pressed` kennzeichnet die Auswahl. Die Whiteboard-Liste zeigt die Markierungen desselben Threads. Die Auswahl ist Arbeitsbereichsmetadatum und verwendet den vorhandenen revisionsgebundenen Thread-Schreibweg. Raumrollen und Dateifreigaben bleiben davon unabhängig.
+
+Die lesenden Befehle `family.workspace.list` und `family.links.list` verwenden den
+vorhandenen autorisierten Befehlsdienst für den exakten Arbeitsbereich. Sie liefern
+seitenweise Markierungen und direkte, im Arbeitsbereich lesbare Beziehungen.
+Die Projektion enthält Thread-, Graph- und Bibliotheksidentitäten, Titel,
+Status und fachliche Beziehungen. Bibliotheksdateien bleiben bei ihren Originalen.
+Lokale Rohpfade, Inhalte und Zugangsdaten sind aus der Projektion ausgeschlossen.
+Die Abhängigkeitsansicht kann Thread-, Graph- und Bibliotheksknoten aufklappen.
+Dateistatus und Revision folgen dem aktuellen Bibliotheksdatensatz. Jede
+Sammlungs- und Abhängigkeitsliste liefert einen Snapshot-Fingerabdruck.
+Folgeabrufe können diesen mitgeben und melden bei inzwischen geänderten
+Ergebnissen einen Revisionskonflikt. Der Client kann die Liste neu laden.
 
 ## Fenstergrößen und Family-Abnahme / Window sizes and family acceptance
 

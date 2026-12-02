@@ -742,6 +742,8 @@ CATALOG: dict[str, dict[str, str]] = {
     "snapshots.load": {"de": "Laden", "en": "Load"},
     # --- Aktiver Thread ---
     "detail.active_thread": {"de": "Aktiver Thread", "en": "Active thread"},
+    "detail.family_collections": {"de": "KiraBridge-Sammlungen", "en": "KiraBridge collections"},
+    "ui.family_mark_saved": {"de": "KiraBridge-Markierung gespeichert.", "en": "KiraBridge mark saved."},
     "detail.rename": {"de": "Umbenennen", "en": "Rename"},
     "detail.ok": {"de": "OK", "en": "OK"},
     "detail.confirm_archive": {

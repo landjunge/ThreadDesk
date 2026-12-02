@@ -75,6 +75,7 @@ class WhiteboardService:
                 "title": thread.title, "state": state(thread),
                 "status": "archived" if thread.status == "archived" else state(thread),
                 "revision": thread.revision, "updated_at": thread.updated_at,
+                "family_slots": list(thread.family_slots),
                 "entry_count": len(entries), "ui_path": "/?thread=" + identity + "#notes",
                 "lifecycle_scope": "owning_thread", "visibility_evidence": "saved_state_only"}
 
