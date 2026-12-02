@@ -91,7 +91,7 @@ def test_room_conflict_resolution_is_exact_replayable_and_keeps_private_payload(
     from threaddesk.services.commands import CommandApplication
     application = CommandApplication(ThreadService(right))
     application.call({"version": 1, "workspace_id": application.workspace_id, "command": "thread_manage",
-                      "arguments": {"action": "create", "data": {"title": "Unrelated local context"}},
+                      "arguments": {"action": "create", "data": {"parent_thread_id": None, "title": "Unrelated local context"}},
                       "operation_id": "unrelated-global-create", "expected_revision": 0})
     service = TrashService(right)
     conflict = service.sync_conflicts()[0]

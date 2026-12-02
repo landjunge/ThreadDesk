@@ -36,7 +36,7 @@ def call(app, command, arguments, operation_id=None, revision=None):
 
 
 def prepared(app):
-    created = call(app, "thread_manage", {"action": "create", "data": {"title": "Private title"}}, "create", 0)
+    created = call(app, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "Private title"}}, "create", 0)
     args = {"action": "set_note", "id": created["thread_id"], "data": {"text": "PRIVATE_NOTE_PURGE_TEST_20261027"}}
     changed = call(app, "thread_manage", args, "note", created["revision"])
     entry = call(app, "trash.move", {"kind": "thread", "object_id": created["thread_id"]}, "move", changed["revision"])["entry"]
@@ -156,7 +156,7 @@ def test_unknown_or_unconfirmed_result_is_kept_while_known_copies_reduce(app, sh
 
 
 def test_actual_public_prompt_without_owner_id_is_kept_while_thread_is_purged(app):
-    created = call(app, "thread_manage", {"action": "create", "data": {"title": "Prompt source"}}, "create", 0)
+    created = call(app, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "Prompt source"}}, "create", 0)
     changed = call(app, "thread_manage", {"action": "set_note", "id": created["thread_id"],
         "data": {"text": "PRIVATE_OPAQUE_PROMPT_NOTE"}}, "note", created["revision"])
     prompt = call(app, "generate_prompt", {"id": created["thread_id"], "target": "grok",
@@ -229,7 +229,7 @@ def test_blocked_receipt_with_reducible_path_is_not_rewritten(app):
 
 def test_purge_reduces_prior_generations_but_preserves_other_thread_result(app):
     entry, _, _ = prepared(app)
-    other = call(app, "thread_manage", {"action": "create", "data": {"title": "Other private thread"}}, "other", 0)
+    other = call(app, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "Other private thread"}}, "other", 0)
     other_before = deepcopy(app.store.get_management_operation("other"))
     call(app, "trash.restore", {"trash_id": entry["trash_id"], "generation": 1}, "restore", 1)
     current = call(app, "trash.move", {"kind": "thread", "object_id": entry["object_id"]}, "move-again", entry["object_revision"])["entry"]
@@ -267,7 +267,7 @@ def test_graph_payload_receipts_reduce_only_exact_target(app, kind):
 
 def test_native_knowledge_replay_after_explicit_node_and_thread_purge(app):
     from threaddesk.services.mcp import McpBridge
-    created = call(app, "thread_manage", {"action": "create", "data": {"title": "Knowledge owner"}}, "create", 0)
+    created = call(app, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "Knowledge owner"}}, "create", 0)
     request = {"operation_id": "knowledge", "id": created["thread_id"], "expected_revision": created["revision"],
                "action": "record", "data": {"source_ref": "conversation:test", "source_revision": "message-1",
                                              "kind": "decision", "title": "Private decision", "status": "confirmed"}}

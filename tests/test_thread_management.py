@@ -19,6 +19,8 @@ def bridge(request, tmp_path):
 
 
 def mutation(bridge, operation, action, thread=None, data=None):
+    if action == "create":
+        data = {"parent_thread_id": None, **(data or {})}
     args = {"operation_id": operation, "action": action, "expected_revision": thread["revision"] if thread else 0, "data": data or {}}
     if thread:
         args["id"] = thread["id"]
@@ -68,7 +70,7 @@ def test_stale_legacy_edit_and_operation_collision(bridge):
     denied = bridge.call("thread_manage", {"operation_id": "stale", "action": "set_note", "id": first["id"], "expected_revision": first["revision"], "data": {"text": "Must not replace"}})
     assert denied["code"] == "revision_conflict"
     assert denied["details"]["actual_revision"] == first["revision"] + 1
-    collision = bridge.call("thread_manage", {"operation_id": "first", "action": "create", "expected_revision": 0, "data": {"title": "Different"}})
+    collision = bridge.call("thread_manage", {"operation_id": "first", "action": "create", "expected_revision": 0, "data": {"parent_thread_id": None, "title": "Different"}})
     assert collision["code"] == "operation_conflict"
     assert bridge.svc.get(first["id"]).context.notes == ""
     current = bridge.svc.get(first["id"])
@@ -100,7 +102,7 @@ def test_receipt_survives_process_reopen(bridge):
     reopened = McpBridge(ThreadService(type(bridge.svc.store)(bridge.svc.store.root)))
     actual = mutation(reopened, "persistent-create", "create", data={"title": "Synthetic"})
     assert actual["duplicate"] and actual["thread_id"] == expected["thread_id"]
-    rpc = handle(reopened, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "thread_manage", "arguments": {"operation_id": "persistent-create", "action": "create", "expected_revision": 0, "data": {"title": "Collision"}}}})
+    rpc = handle(reopened, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "thread_manage", "arguments": {"operation_id": "persistent-create", "action": "create", "expected_revision": 0, "data": {"parent_thread_id": None, "title": "Collision"}}}})
     assert json.loads(rpc["result"]["content"][0]["text"])["code"] == "operation_conflict"
 
 
@@ -115,7 +117,7 @@ def test_json_recovery_replays_state_not_mutation(tmp_path, monkeypatch):
         if count == 2:
             raise OSError("synthetic interruption after commit plan and first data write")
     monkeypatch.setattr(bridge.svc.store, "_atomic_json", power_loss)
-    interrupted = bridge.call("thread_manage", {"operation_id": "crash-create", "action": "create", "expected_revision": 0, "data": {"title": "Recover once"}})
+    interrupted = bridge.call("thread_manage", {"operation_id": "crash-create", "action": "create", "expected_revision": 0, "data": {"parent_thread_id": None, "title": "Recover once"}})
     assert interrupted["isError"] and (tmp_path / ".management-commit.json").exists()
     reopened = McpBridge(ThreadService(JsonStore(tmp_path)))
     recovered = mutation(reopened, "crash-create", "create", data={"title": "Recover once"})
@@ -196,7 +198,7 @@ def test_real_stdio_peer_uses_fixed_home_and_operation_receipts(tmp_path):
     calls = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
-        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "thread_manage", "arguments": {"operation_id": "stdio-create", "action": "create", "expected_revision": 0, "data": {"title": "Synthetic stdio only"}}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "thread_manage", "arguments": {"operation_id": "stdio-create", "action": "create", "expected_revision": 0, "data": {"parent_thread_id": None, "title": "Synthetic stdio only"}}}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "thread_operation_status", "arguments": {"operation_id": "stdio-create"}}},
     ]
     env = {**os.environ, "PYTHONPATH": str(source), "THREADDESK_HOME": str(tmp_path), "THREADDESK_STORAGE": "json"}
@@ -209,3 +211,14 @@ def test_real_stdio_peer_uses_fixed_home_and_operation_receipts(tmp_path):
     receipt = json.loads(messages[2]["result"]["content"][0]["text"])
     assert receipt["result"] == created and receipt["found"]
     assert len(JsonStore(tmp_path).list_threads()) == 1
+
+
+def test_create_requires_explicit_parent_thread_id(bridge):
+    args = {"operation_id": "no-parent", "action": "create", "expected_revision": 0, "data": {"title": "Loose"}}
+    denied = bridge.call("thread_manage", args)
+    assert denied["code"] == "validation_error" and "parent_thread_id" in denied["error"]
+    assert bridge.svc.list() == []
+    top = bridge.call("thread_manage", {**args, "operation_id": "top", "data": {"title": "Top", "parent_thread_id": None}})
+    assert top["ok"]
+    child = bridge.call("thread_manage", {**args, "operation_id": "child", "data": {"title": "Child", "parent_thread_id": top["result"]["thread_id"]}})
+    assert child["ok"]

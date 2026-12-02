@@ -25,7 +25,7 @@ def _management_schema() -> dict[str, Any]:
         "snapshot_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"},
         "related_thread_ids": {"type": "array", "maxItems": 100, "uniqueItems": True, "items": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}},
     }
-    required = {"create": ["title"], "set_note": ["text"], "add_file": ["path"], "remove_file": ["path"], "restore_snapshot": ["snapshot_id"]}
+    required = {"create": ["title", "parent_thread_id"], "set_note": ["text"], "add_file": ["path"], "remove_file": ["path"], "restore_snapshot": ["snapshot_id"]}
     variants = []
     for action, names in FIELDS.items():
         data = {"type": "object", "additionalProperties": False, "properties": {key: fields[key] for key in sorted(names)}}
@@ -455,6 +455,12 @@ class McpBridge:
                 state = {**state, "result": {**receipt, "thread": _public(Thread.from_dict(receipt["thread"]))}}
             return state
         if name == "thread_manage":
+            data = args.get("data") if isinstance(args, dict) else None
+            if isinstance(args, dict) and args.get("action") == "create" and isinstance(data, dict) \
+                    and "parent_thread_id" not in data:
+                raise ManagementError(
+                    "validation_error",
+                    "Neue Threads brauchen parent_thread_id (Elternboard). Ein bewusst oberstes Board wird mit parent_thread_id=null angelegt.")
             result = manage(self.svc, args)
             if result["thread"] is not None:
                 result = {**result, "thread": _public(Thread.from_dict(result["thread"]))}

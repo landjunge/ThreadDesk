@@ -117,7 +117,7 @@ def test_large_trash_list_renders_next_page_and_restores_original_identity(desk)
 def test_paged_unicode_mutation_reuses_exact_operation_and_replay_creates_no_second_thread(desk):
     _store, open_page = desk
     description = "Ä🧭漢" * 3000
-    arguments = {"action": "create", "data": {"title": "Single paged mutation", "description": description}}
+    arguments = {"action": "create", "data": {"parent_thread_id": None, "title": "Single paged mutation", "description": description}}
     with open_page() as (page, _url, calls):
         first = command(page, "thread_manage", arguments, operation="unicode-create", revision=0)
         repeated = command(page, "thread_manage", arguments, operation="unicode-create", revision=0)
