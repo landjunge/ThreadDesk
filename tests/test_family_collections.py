@@ -83,7 +83,7 @@ def test_dependency_pages_use_exact_visible_records_and_current_workspace(desk):
     page_one = _read(bridge, "td_family__links__list", {**args, "limit": 1})
     assert page_one["items"][0]["target"]["id"] == parent.id
     assert page_one["total"] == 3 and page_one["next_offset"] == 1
-    rest = _read(bridge, "td_family__links__list", {**args, "offset": 1})
+    rest = _read(bridge, "td_family__links__list", {**args, "offset": 1, "snapshot": page_one["snapshot"]})
     assert [row["target"]["id"] for row in rest["items"]] == [project.id, related.id]
     assert rest["next_offset"] is None
     assert all(archived.id != row["target"]["id"] for row in rest["items"])
@@ -99,6 +99,12 @@ def test_dependency_pages_use_exact_visible_records_and_current_workspace(desk):
     assert bridge.call("td_family__links__list", {"workspace_id": "ws-foreign",
                        "arguments": args})["code"] == "workspace_mismatch"
     assert bridge.call("thread_manage", _mark(desk.get(focus.id), "denied-mark", "K2", False))["code"] == "permission_required"
+    desk.archive(parent.id)
+    changed = bridge.call("td_family__links__list", {
+        "workspace_id": workspace_identity(desk.store),
+        "arguments": {**args, "offset": 1, "snapshot": page_one["snapshot"]},
+    })
+    assert changed["code"] == "revision_conflict"
 
 
 def test_stored_library_attachment_is_found_without_a_graph_projection(desk, tmp_path, monkeypatch):
@@ -120,6 +126,19 @@ def test_stored_library_attachment_is_found_without_a_graph_projection(desk, tmp
     assert expected["id"] == stored["record_id"] and expected["source_path"] == stored["open_path"]
     assert str(tmp_path) not in repr(link) and contents.decode() not in repr(link)
     assert local.read_bytes() == contents
+    file_links = _read(McpBridge(desk), "td_family__links__list", {"kind": "file", "id": expected["id"]})
+    assert [(row["target"]["id"], row["direction"]) for row in file_links["items"]] == [
+        (thread.id, "incoming"),
+    ]
+    monkeypatch.setattr(desk, "graph", lambda: {
+        "nodes": [{"kind": "document", "id": expected["id"], "title": "Stale graph",
+                   "status": "active", "revision": 999_999,
+                   "metadata": {"thread_id": thread.id, "library_record_id": expected["id"]}}],
+        "relations": [],
+    })
+    projected = _read(McpBridge(desk), "td_family__links__list",
+                      {"kind": "thread", "id": thread.id})["items"][0]["target"]
+    assert projected == expected
 
 
 def test_original_ui_form_and_board_show_same_mark(tmp_path, monkeypatch):

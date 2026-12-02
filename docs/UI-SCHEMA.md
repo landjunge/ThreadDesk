@@ -30,6 +30,11 @@ seitenweise Markierungen und direkte, im Arbeitsbereich lesbare Beziehungen.
 Die Projektion enthält Thread-, Graph- und Bibliotheksidentitäten, Titel,
 Status und fachliche Beziehungen. Bibliotheksdateien bleiben bei ihren Originalen.
 Lokale Rohpfade, Inhalte und Zugangsdaten sind aus der Projektion ausgeschlossen.
+Die Abhängigkeitsansicht kann Thread-, Graph- und Bibliotheksknoten aufklappen.
+Dateistatus und Revision folgen dem aktuellen Bibliotheksdatensatz. Jede
+Sammlungs- und Abhängigkeitsliste liefert einen Snapshot-Fingerabdruck.
+Folgeabrufe können diesen mitgeben und melden bei inzwischen geänderten
+Ergebnissen einen Revisionskonflikt. Der Client kann die Liste neu laden.
 
 ## Fenstergrößen und Family-Abnahme / Window sizes and family acceptance
 

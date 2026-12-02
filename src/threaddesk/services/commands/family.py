@@ -1,8 +1,10 @@
 """Metadata-only reads for ThreadDesk's marked Family collections."""
 
+import json
+from hashlib import sha256
 from urllib.parse import quote
 
-from threaddesk.core.errors import NotFound
+from threaddesk.core.errors import ManagementError, NotFound
 from threaddesk.core.models import FAMILY_SLOTS
 from threaddesk.services.commands.model import CommandSpec
 from threaddesk.services.commands.schemas import ID, PAGE, choice, obj, page
@@ -10,16 +12,19 @@ from threaddesk.services.library_import import LibraryImporter
 from threaddesk.services.thread_management import organization
 from threaddesk.services.whiteboard_lifecycle import PREFIX, WhiteboardService
 
+_SNAPSHOT = {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+
 
 def specifications():
     yield CommandSpec(
         "family.workspace.list", "family", "List marked ThreadDesk threads and boards in one collection.",
-        obj({"slot": choice(*FAMILY_SLOTS), **PAGE}, ("slot",)), marked_threads,
+        obj({"slot": choice(*FAMILY_SLOTS), "snapshot": _SNAPSHOT, **PAGE}, ("slot",)), marked_threads,
         scope="workspace.read",
     )
     yield CommandSpec(
         "family.links.list", "family", "List one exact ThreadDesk object's readable dependencies and links.",
-        obj({"kind": choice("thread", "node"), "id": ID, **PAGE}, ("kind", "id")), links,
+        obj({"kind": choice("thread", "node", "file"), "id": ID, "snapshot": _SNAPSHOT, **PAGE},
+            ("kind", "id")), links,
         scope="workspace.read",
     )
 
@@ -46,9 +51,14 @@ def marked_threads(service, arguments):
         (thread for thread in service.list() if arguments["slot"] in thread.family_slots),
         key=lambda thread: (thread.title.casefold(), thread.id),
     )
-    result = page(threads, arguments)
-    result["items"] = [_thread_row(thread, boards) for thread in result["items"]]
-    return result
+    return _snapshot_page([_thread_row(thread, boards) for thread in threads], arguments)
+
+
+def _snapshot_page(rows, arguments):
+    fingerprint = sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    if arguments.get("snapshot", fingerprint) != fingerprint:
+        raise ManagementError("revision_conflict", "Family view changed. Reload the first page.")
+    return {**page(rows, arguments), "snapshot": fingerprint}
 
 
 def links(service, arguments):
@@ -87,13 +97,17 @@ def links(service, arguments):
             continue
         key = ("file", record["id"])
         attachments[key] = record
-        nodes.setdefault(key, {
+        nodes[key] = {
             "kind": "document", "title": record["filename"], "status": "stored",
             "revision": record.get("revision"), "metadata": {"thread_id": record["thread_id"]},
-        })
+        }
+    nodes = {key: value for key, value in nodes.items() if key[0] != "file" or key in attachments}
+    identities = {
+        identity: key for identity, key in identities.items() if key[0] != "file" or key in attachments
+    }
 
     source = (arguments["kind"], arguments["id"])
-    if source[0] == "node" and source not in nodes:
+    if source[0] in {"node", "file"} and source not in nodes:
         raise NotFound("Graph node not found")
 
     connected = set()
@@ -155,4 +169,4 @@ def links(service, arguments):
             for kind, direction, key in connected]
     rows.sort(key=lambda row: (row["target"]["title"].casefold(), row["target"]["kind"],
                                row["target"]["id"], row["relation"], row["direction"]))
-    return page(rows, arguments)
+    return _snapshot_page(rows, arguments)
