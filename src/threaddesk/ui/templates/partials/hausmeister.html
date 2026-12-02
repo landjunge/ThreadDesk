@@ -6,6 +6,8 @@
     {% if hausmeister.observed_at %}<time datetime="{{ hausmeister.observed_at }}" title="{{ hausmeister.observed_at }}">{{ t("hausmeister.observed_time", time=hausmeister.observed_at[11:19]) }}</time>{% endif %}
     {% if hausmeister.phase in ["waiting_for_order", "waiting_for_quiet", "working", "paused"] %}
     · {{ t("hausmeister.phase." ~ hausmeister.phase) }}
+    {% elif hausmeister.phase == "error" %}
+    · {{ t("hausmeister.job_unconfirmed") }}
     {% endif %}
   </p>
   <form class="inline-form" hx-post="/hausmeister/toggle" hx-target="#workspace" hx-swap="innerHTML">

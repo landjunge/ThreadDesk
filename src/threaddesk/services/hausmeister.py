@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import json
 import os
 import threading
@@ -13,6 +15,7 @@ from threaddesk.core.errors import InvalidState, NotFound, SecretRejected
 from threaddesk.core.models import new_id, now_iso
 from threaddesk.core.secrets import reject_secrets
 from threaddesk.services.actors import ActorRegistry
+from threaddesk.services.module_data import locked_artifact
 from threaddesk.services.modules import ModuleManifest, ModuleRegistry, ModuleRuntime
 from threaddesk.services.ollama_local import OllamaError, complete, list_models
 
@@ -29,16 +32,22 @@ MANIFEST = ModuleManifest(
 SETTINGS = "hausmeister.json"
 QUEUE = "hausmeister-queue.json"
 ACTIVITY = "hausmeister-activity.json"
+QUEUE_LOCK = "hausmeister-queue.lock"
+CONSUMER_LOCK = "hausmeister-consumer.lock"
 AGENT_TYPE = "local-assistant"
 ACTOR_NAME = "Hausmeister"
 IDLE_AFTER_SECONDS = 600
 LOAD_LIMIT = 1.5
 ACTIVITY_GAP_SECONDS = 15
 SURFACE_KINDS = frozenset({"pointer", "click", "key", "scroll", "touch"})
-OPEN = frozenset({"waiting", "paused", "running"})
+RUNNABLE = frozenset({"waiting", "paused"})
+OPEN = RUNNABLE | {"running", "unknown"}
 PROBE_WAIT_SECONDS = 0.5
 # Discovery is a short setup/status snapshot, never a continuous health check.
 MODEL_STATUS_TTL_SECONDS = 30.0
+CONSUMER_INTERVAL_SECONDS = 60.0
+# Leave recent legacy jobs alone. Older running records have an unknown effect.
+ABANDONED_AFTER_SECONDS = 300.0
 
 
 @dataclass(frozen=True)
@@ -202,7 +211,13 @@ class Hausmeister:
         return registry.add_agent(ACTOR_NAME, person["id"], AGENT_TYPE, provider="ollama")
 
     def run(self, thread_id: str, order: str) -> dict[str, Any]:
-        """Read, ask local Ollama, then append the housekeeper's own notes."""
+        """Run an immediate request with the same exclusion as queued work."""
+        with locked_artifact(self.store, CONSUMER_LOCK, blocking=False) as acquired:
+            if not acquired:
+                return {"ok": False, "error": "hausmeister_busy", "entries": []}
+            return self._run(thread_id, order)
+
+    def _run(self, thread_id: str, order: str, job: dict[str, Any] | None = None) -> dict[str, Any]:
         self.install()
         order = _order(order)
         installed = self.registry.get(MANIFEST.id)
@@ -223,7 +238,7 @@ class Hausmeister:
         result = self.runtime.run(
             MANIFEST.id,
             "whiteboard:append",
-            lambda context: self._work(context, thread_id, order, model, actor),
+            lambda context: self._work(context, thread_id, order, model, actor, job),
         )
         if not result.ok:
             return {"ok": False, "error": _safe_error(result.error), "entries": []}
@@ -234,14 +249,10 @@ class Hausmeister:
         if not self.registry.get(MANIFEST.id).enabled:
             return {"ok": False, "error": "module_disabled", "job": None}
         order = _order(order)
-        existing = self._open_match(thread_id, order)
-        if existing is not None:
-            return {"ok": True, "error": "", "job": existing, "duplicate": True}
-        job = _job(thread_id, order, task_id)
-        jobs = self.jobs()
-        jobs.append(job)
-        self._write_jobs(jobs)
-        return {"ok": True, "error": "", "job": job, "duplicate": False}
+        found, created = self._open_or_add(thread_id, order, task_id)
+        if found["status"] == "unknown":
+            return {"ok": False, "error": "hausmeister_job_unconfirmed", "job": found, "duplicate": True}
+        return {"ok": True, "error": "", "job": found, "duplicate": not created}
 
     def run_now(self, thread_id: str, order: str, task_id: str | None = None) -> dict[str, Any]:
         """Start at once. Idle time is not required."""
@@ -249,39 +260,39 @@ class Hausmeister:
         if not self.registry.get(MANIFEST.id).enabled:
             return {"ok": False, "error": "module_disabled", "entries": []}
         order = _order(order)
-        job = self._open_match(thread_id, order) or _job(thread_id, order, task_id)
-        if job not in self.jobs():
-            jobs = self.jobs()
-            jobs.append(job)
-            self._write_jobs(jobs)
-        self._mark(job["id"], "running")
-        result = self.run(thread_id, order)
-        self._mark(job["id"], "done" if result["ok"] else "error", result.get("error", ""))
-        result["job_id"] = job["id"]
-        return result
+        with locked_artifact(self.store, CONSUMER_LOCK, blocking=False) as acquired:
+            if not acquired:
+                return {"ok": False, "error": "hausmeister_busy", "entries": []}
+            job, _ = self._open_or_add(thread_id, order, task_id)
+            if job["status"] not in RUNNABLE:
+                return self._existing_result(job)
+            return self._execute_job(job)
 
     def tick(self, snapshot: IdleSnapshot) -> dict[str, Any]:
         """Start the next open job only while the machine is quiet."""
         self.install()
         if not self.registry.get(MANIFEST.id).enabled:
             return {"ok": False, "error": "module_disabled", "started": False, "phase": "off"}
+        with locked_artifact(self.store, CONSUMER_LOCK, blocking=False) as acquired:
+            if not acquired:
+                return {"ok": True, "error": "", "started": False, "phase": "working"}
+            closed = self._abandon_stale()
+            return {**self._tick(snapshot), "abandoned": closed}
+
+    def _tick(self, snapshot: IdleSnapshot) -> dict[str, Any]:
         job = self._next_open()
         if job is None:
             return {"ok": True, "error": "", "started": False, "phase": "waiting_for_order"}
         if not machine_is_quiet(snapshot):
-            if job["status"] == "running":
-                self._mark(job["id"], "paused")
-            phase = "paused" if job["status"] in {"running", "paused"} else "waiting_for_quiet"
+            phase = "paused" if job["status"] == "paused" else "waiting_for_quiet"
             return {"ok": True, "error": "", "started": False, "phase": phase}
         if not self._stored_model():
             return {"ok": False, "error": "ollama_model_missing", "started": False, "phase": "no_model"}
-        self._mark(job["id"], "running")
         current = self.snapshot_fn() if self.snapshot_fn else snapshot
         if not machine_is_quiet(current):
-            self._mark(job["id"], "paused")
+            self._mark(job["id"], "paused", expected=RUNNABLE)
             return {"ok": True, "error": "", "started": False, "phase": "paused"}
-        result = self.run(job["thread_id"], job["order"])
-        self._mark(job["id"], "done" if result["ok"] else "error", result.get("error", ""))
+        result = self._execute_job(job)
         return {
             "ok": result["ok"],
             "error": result.get("error", ""),
@@ -291,6 +302,31 @@ class Hausmeister:
             "entries": result.get("entries", []),
         }
 
+    def _execute_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        job_id = job["id"]
+        claimed = self._mark(job_id, "running")
+        if claimed is None:
+            return {"ok": False, "error": "hausmeister_job_unconfirmed", "entries": [], "job_id": job_id}
+        result = self._run(claimed["thread_id"], claimed["order"], claimed)
+        status = "done" if result["ok"] else "error"
+        if result["error"] == "hausmeister_job_unconfirmed":
+            status = "unknown"
+        receipt = [item["id"] for item in result["entries"]] if result["ok"] else None
+        if not self._mark(job_id, status, result["error"], expected={"running"}, receipt=receipt):
+            return {"ok": False, "error": "hausmeister_job_unconfirmed", "entries": [], "job_id": job_id}
+        return {**result, "job_id": job_id}
+
+    def _existing_result(self, job: dict[str, Any]) -> dict[str, Any]:
+        ids = job.get("entry_ids")
+        if job["status"] == "done" and isinstance(ids, list) and ids and all(isinstance(item, str) for item in ids):
+            entries = {item.external_key: item for item in self.store.list_whiteboard(job["thread_id"])}
+            notes = [entries.get(f"hausmeister:{job['id']}:{number}") for number in range(len(ids))]
+            if all(note is not None and note.id == identity for note, identity in zip(notes, ids)):
+                return {"ok": True, "error": "", "entries": [note.to_dict() for note in notes],
+                        "actor_id": notes[0].actor_id, "job_id": job["id"]}
+        error = job.get("error") if job["status"] == "error" else "hausmeister_job_unconfirmed"
+        return {"ok": False, "error": _safe_error(error), "entries": [], "job_id": job["id"]}
+
     def jobs(self) -> list[dict[str, Any]]:
         path = self.store.artifact_path(QUEUE)
         if not path.exists():
@@ -299,27 +335,45 @@ class Hausmeister:
         jobs = value.get("jobs") if isinstance(value, dict) else None
         return [dict(item) for item in jobs] if isinstance(jobs, list) else []
 
-    def _work(self, context: Any, thread_id: str, order: str, model: str, actor: dict[str, Any]) -> dict[str, Any]:
+    def _work(self, context: Any, thread_id: str, order: str, model: str, actor: dict[str, Any],
+              job: dict[str, Any] | None = None) -> dict[str, Any]:
         thread = context.read_thread(thread_id)
         board = context.read_whiteboard(thread_id)
+        prefix = f"hausmeister:{job['id']}:" if job else ""
+        if prefix and any((entry.get("external_key") or "").startswith(prefix) for entry in board):
+            raise InvalidState("hausmeister_job_unconfirmed")
         reply = complete(model, _prompt(thread, board, order), self.transport, timeout=90.0)
         pieces = _pieces(reply, len(board))
         if not pieces:
             raise InvalidState("hausmeister_empty")
-        task_id = _task_id(board)
+        task_id = (job.get("task_id") if job else None) or _task_id(board)
         written = []
-        for piece in pieces:
-            item = context.append_whiteboard(
-                thread_id,
-                actor=ACTOR_NAME,
-                actor_type=AGENT_TYPE,
-                entry_type="note",
-                content=piece["content"],
-                actor_id=actor["id"],
-                task_id=task_id,
-                metadata={"role": piece["role"], "source": AGENT_TYPE},
-            )
-            written.append(item["entry"])
+        try:
+            # Use the store's writer only for the local effect, after model I/O.
+            transaction = nullcontext() if not job and self.store.in_transaction else self.store.transaction()
+            with transaction:
+                if prefix and any(
+                    (entry.get("external_key") or "").startswith(prefix)
+                    for entry in context.read_whiteboard(thread_id)
+                ):
+                    raise InvalidState("hausmeister_job_unconfirmed")
+                for number, piece in enumerate(pieces):
+                    item = context.append_whiteboard(
+                        thread_id,
+                        actor=ACTOR_NAME,
+                        actor_type=AGENT_TYPE,
+                        entry_type="note",
+                        content=piece["content"],
+                        actor_id=actor["id"],
+                        task_id=task_id,
+                        metadata={"role": piece["role"], "source": AGENT_TYPE},
+                        external_key=f"{prefix}{number}" if prefix else None,
+                    )
+                    written.append(item["entry"])
+        except Exception as exc:
+            if job:
+                raise InvalidState("hausmeister_job_unconfirmed") from exc
+            raise
         return {"entries": written}
 
     def _phase(self, enabled: bool, ollama_ok: bool | None, model: str) -> str:
@@ -338,28 +392,77 @@ class Hausmeister:
             return "paused"
         if any(item["status"] == "waiting" for item in jobs):
             return "waiting_for_quiet"
+        if any(item["status"] == "unknown" for item in jobs):
+            return "error"
         return "waiting_for_order"
 
     def _next_open(self) -> dict[str, Any] | None:
-        open_jobs = [item for item in self.jobs() if item.get("status") in {"waiting", "paused"}]
+        open_jobs = [item for item in self.jobs() if item.get("status") in RUNNABLE]
         open_jobs.sort(key=lambda item: (item.get("created_at", ""), item.get("id", "")))
         return open_jobs[0] if open_jobs else None
 
-    def _open_match(self, thread_id: str, order: str) -> dict[str, Any] | None:
-        for item in self.jobs():
-            if item.get("thread_id") == thread_id and item.get("order") == order and item.get("status") in OPEN:
-                return item
-        return None
+    def _open_or_add(self, thread_id: str, order: str, task_id: str | None) -> tuple[dict[str, Any], bool]:
+        def change(jobs: list[dict[str, Any]]) -> tuple[tuple[dict[str, Any], bool], bool]:
+            if task_id:
+                for item in jobs:
+                    if item.get("task_id") == task_id:
+                        if item["thread_id"] != thread_id or item["order"] != order:
+                            raise InvalidState("hausmeister_task_conflict")
+                        return (item, False), False
+            for item in jobs:
+                if item.get("thread_id") != thread_id or item.get("order") != order or item.get("status") not in OPEN:
+                    continue
+                if task_id and (item.get("task_id") or item["status"] == "unknown"):
+                    continue  # This is a new, explicitly identified request.
+                bind = bool(task_id and item["status"] in RUNNABLE)
+                if bind:
+                    item["task_id"] = task_id
+                return (item, False), bind
+            job = _job(thread_id, order, task_id)
+            jobs.append(job)
+            return (job, True), True
 
-    def _mark(self, job_id: str, status: str, error: str = "") -> None:
-        jobs = self.jobs()
-        for item in jobs:
-            if item["id"] != job_id:
-                continue
-            item["status"] = status
-            item["updated_at"] = now_iso()
-            item["error"] = error
-        self._write_jobs(jobs)
+        return self._edit_jobs(change)
+
+    def _mark(self, job_id: str, status: str, error: str = "", *, expected=RUNNABLE,
+              receipt: list[str] | None = None) -> dict[str, Any] | None:
+        def change(jobs: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, bool]:
+            for item in jobs:
+                if item["id"] == job_id and item["status"] in expected:
+                    item["status"] = status
+                    item["updated_at"] = now_iso()
+                    item["error"] = error
+                    if receipt is not None:
+                        item["entry_ids"] = receipt
+                    return item, True
+            return None, False
+
+        return self._edit_jobs(change)
+
+    def _abandon_stale(self, now: float | None = None) -> list[str]:
+        """Under the execution lock, mark old running records with uncertain effects."""
+        moment = time.time() if now is None else now
+
+        def change(jobs: list[dict[str, Any]]) -> tuple[list[str], bool]:
+            closed = []
+            for item in jobs:
+                if item.get("status") == "running" and moment - _stamp(item.get("updated_at")) >= ABANDONED_AFTER_SECONDS:
+                    item["status"] = "unknown"
+                    item["updated_at"] = now_iso()
+                    item["error"] = "interrupted"
+                    closed.append(item["id"])
+            return closed, bool(closed)
+
+        return self._edit_jobs(change)
+
+    def _edit_jobs(self, change: Callable[[list[dict[str, Any]]], tuple[Any, bool]]) -> Any:
+        """One read-change-write of the queue under a lock shared by all writers."""
+        with locked_artifact(self.store, QUEUE_LOCK):
+            jobs = self.jobs()
+            outcome, dirty = change(jobs)
+            if dirty:
+                self._write_jobs(jobs)
+            return outcome
 
     def _write_jobs(self, jobs: list[dict[str, Any]]) -> None:
         self.store.write_json_artifact(QUEUE, {"version": 1, "jobs": jobs})
@@ -371,6 +474,74 @@ class Hausmeister:
         value = json.loads(path.read_text(encoding="utf-8"))
         model = value.get("model") if isinstance(value, dict) else ""
         return model if isinstance(model, str) else ""
+
+
+def _stamp(value: Any) -> float:
+    """Epoch seconds of a stored timestamp; unreadable means long ago."""
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return 0.0
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.timestamp()
+
+
+class HausmeisterConsumer:
+    """The one queue consumer, owned by the app lifecycle of desktop and CLI.
+
+    Each pass takes a lock of the store, so two consumers of one store (two
+    starts, two processes) never work at the same time. A pass closes stale
+    "running" jobs as unknown and starts at most one waiting job when the
+    machine is quiet. Without a queue file it touches nothing.
+    """
+
+    def __init__(self, store_factory: Callable[[], Any], interval: float = CONSUMER_INTERVAL_SECONDS,
+                 transport: Any = None) -> None:
+        self.store_factory = store_factory
+        self.interval = max(0.05, interval)
+        self.transport = transport
+        self.stopped = threading.Event()
+        self.thread: threading.Thread | None = None
+        self.last_error = ""
+
+    def tick(self) -> dict[str, Any]:
+        if self.stopped.is_set():
+            return {"ran": False, "reason": "stopped"}
+        store = None
+        try:
+            store = self.store_factory()
+            if not store.artifact_path(QUEUE).exists():
+                return {"ran": False, "reason": "no_queue"}
+            home = Hausmeister(store, self.transport, snapshot_fn=lambda: live_snapshot(store))
+            result = home.tick(live_snapshot(store))
+            self.last_error = ""
+            return {"ran": bool(result.get("started")), "reason": result.get("phase", ""),
+                    "abandoned": result.get("abandoned", []), "job_id": result.get("job_id", "")}
+        except Exception as exc:  # noqa: BLE001 -- one failed pass must not end the consumer
+            self.last_error = type(exc).__name__
+            return {"ran": False, "reason": "error", "error": self.last_error}
+        finally:
+            if store is not None and hasattr(store, "connection"):
+                store.connection.close()
+
+    def start(self) -> None:
+        if self.thread is not None:
+            return
+
+        def loop() -> None:
+            while not self.stopped.wait(self.interval):
+                self.tick()
+
+        self.thread = threading.Thread(target=loop, name="hausmeister-consumer", daemon=True)
+        self.thread.start()
+
+    def stop(self) -> bool:
+        """Stop after the pass in progress, including its durable result."""
+        self.stopped.set()
+        if self.thread is not None:
+            self.thread.join()
+        return True
 
 
 def _job(thread_id: str, order: str, task_id: str | None) -> dict[str, Any]:
@@ -491,6 +662,7 @@ def _safe_error(value: str | None) -> str:
         "ollama_model_missing",
         "ollama_forbidden",
         "hausmeister_empty",
+        "hausmeister_job_unconfirmed",
         "actor_kind_mismatch",
     }:
         return value
