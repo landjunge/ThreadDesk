@@ -18,7 +18,7 @@ def app(tmp_path, request):
 
 def test_lost_command_completion_adopts_exact_thread_owner_without_replay(app, monkeypatch):
     request = {"version": 1, "workspace_id": app.workspace_id, "command": "thread_manage",
-               "arguments": {"action": "create", "data": {"title": "Committed owner"}},
+               "arguments": {"action": "create", "data": {"parent_thread_id": None, "title": "Committed owner"}},
                "operation_id": "lost-completion", "expected_revision": 0}
     original = app._save
     lost = [False]
@@ -48,14 +48,14 @@ def test_lost_command_completion_adopts_exact_thread_owner_without_replay(app, m
 
 def test_reconcile_requires_existing_matching_workspace_bound_reservation(app, monkeypatch):
     request = {"version": 1, "workspace_id": app.workspace_id, "command": "thread_manage",
-               "arguments": {"action": "create", "data": {"title": "No reservation"}},
+               "arguments": {"action": "create", "data": {"parent_thread_id": None, "title": "No reservation"}},
                "operation_id": "not-started", "expected_revision": 0}
     with pytest.raises(ManagementError) as absent:
         app.reconcile(request)
     assert absent.value.code == "operation_not_found"
     assert not app.store.list_threads()
     app.call(request)
-    wrong = {**request, "arguments": {"action": "create", "data": {"title": "Different request"}}}
+    wrong = {**request, "arguments": {"action": "create", "data": {"parent_thread_id": None, "title": "Different request"}}}
     with pytest.raises(ManagementError) as conflict:
         app.reconcile(wrong)
     assert conflict.value.code == "operation_conflict"

@@ -30,7 +30,7 @@ def invoke(app, command, arguments=None, **fields):
 
 
 def create(app, title="Command project", operation="create-project"):
-    return invoke(app, "thread_manage", {"action": "create", "data": {"title": title}},
+    return invoke(app, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": title}},
                   operation_id=operation, expected_revision=0)["result"]["thread"]
 
 
@@ -59,14 +59,14 @@ def test_catalogue_pages_are_bounded_and_cover_existing_mcp(application):
 
 def test_native_thread_replay_conflict_and_wrong_workspace(application):
     thread = create(application)
-    repeated = invoke(application, "thread_manage", {"action": "create", "data": {"title": "Command project"}},
+    repeated = invoke(application, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "Command project"}},
                       operation_id="create-project", expected_revision=0)
     assert repeated["duplicate"] and repeated["result"]["thread"]["id"] == thread["id"]
     with pytest.raises(ManagementError, match="different request") as conflict:
         create(application, title="Different payload")
     assert conflict.value.code == "operation_conflict"
     request = {"version": 1, "workspace_id": "ws-unrelated", "command": "thread_manage", "operation_id": "wrong-workspace",
-               "arguments": {"action": "create", "data": {"title": "Must not exist"}}, "expected_revision": 0}
+               "arguments": {"action": "create", "data": {"parent_thread_id": None, "title": "Must not exist"}}, "expected_revision": 0}
     with pytest.raises(ManagementError) as mismatch:
         application.call(request)
     assert mismatch.value.code == "workspace_mismatch"

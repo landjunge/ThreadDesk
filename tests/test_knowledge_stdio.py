@@ -80,7 +80,7 @@ def test_real_stdio_knowledge_and_restart_receipt(tmp_path, backend):
                 "operation_id": "stdio-create",
                 "expected_revision": 0,
                 "action": "create",
-                "data": {"title": "Synthetic stdio context"},
+                "data": {"title": "Synthetic stdio context", "parent_thread_id": None},
             },
         )
         request = {

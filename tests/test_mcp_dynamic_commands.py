@@ -185,7 +185,7 @@ def test_external_schema_refs_are_rejected_without_network_or_handler_execution(
 
 def test_native_create_then_whiteboard_write_replay_conflict_and_independent_readback(service):
     bridge = McpBridge(service)
-    created = invoke(bridge, "thread_manage", {"action": "create", "data": {"title": "MCP fixture"}},
+    created = invoke(bridge, "thread_manage", {"action": "create", "data": {"parent_thread_id": None, "title": "MCP fixture"}},
                      operation_id="mcp-create", expected_revision=0)
     assert created["ok"], created
     thread = created["result"]["result"]["thread"]
@@ -208,7 +208,7 @@ def test_native_create_then_whiteboard_write_replay_conflict_and_independent_rea
             reopened.svc.store.connection.close()
     bad = bridge.call(tool_name("get_thread"), {"workspace_id": "ws-wrong", "arguments": {"id": thread["id"]}})
     assert bad["code"] == "workspace_mismatch"
-    mismatch = invoke(bridge, "thread_manage", {"operation_id": "other", "action": "create", "data": {"title": "Rejected"}}, operation_id="mismatch", expected_revision=0)
+    mismatch = invoke(bridge, "thread_manage", {"operation_id": "other", "action": "create", "data": {"parent_thread_id": None, "title": "Rejected"}}, operation_id="mismatch", expected_revision=0)
     assert mismatch["code"] == "validation_error"
 
 

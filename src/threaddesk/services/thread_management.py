@@ -118,7 +118,7 @@ def manage(svc, arguments: dict[str, Any]) -> dict[str, Any]:
                     raise ManagementError("revision_conflict", "Thread wurde zwischenzeitlich geändert.", expected_revision=args["expected_revision"], actual_revision=thread.revision)
             if action == "create":
                 thread = svc.create(data["title"], data.get("description", ""))
-                if set(data) & {"project_id", "parent_thread_id"}:
+                if any(data.get(key) is not None for key in ("project_id", "parent_thread_id")):
                     thread = organize_in_transaction(svc, thread.id, {key: data[key] for key in ("project_id", "parent_thread_id") if key in data})
             elif action == "update":
                 if "title" in data:
