@@ -46,10 +46,11 @@ from threaddesk.core.models import (
 from threaddesk.server_sync.desktop import install_routes as install_sync_routes
 from threaddesk.server_sync.store import SyncError
 from threaddesk.services.actors import ActorRegistry
+from threaddesk.services import hausmeister as hausmeister_module
 from threaddesk.services.hausmeister import (
     SURFACE_KINDS,
     Hausmeister,
-    live_snapshot,
+    HausmeisterConsumer,
     note_activity,
 )
 from threaddesk.services.library_bridge import contract as library_bridge_contract
@@ -585,15 +586,21 @@ def create_app() -> FastAPI:
         bootstrap_profile()
         app.state.server_sync_manager.start()
         app.state.library_runtime.start()
+        # The only Hausmeister consumer. Desktop, tray and `serve` all build
+        # this app, so every start path gets exactly this one.
+        app.state.hausmeister_consumer.start()
         try:
             yield
         finally:
+            app.state.hausmeister_consumer.stop()
             app.state.library_runtime.stop()
             app.state.server_sync_manager.stop()
 
     app = FastAPI(title="ThreadDesk", docs_url=None, redoc_url=None,
                   dependencies=[Depends(require_ui_csrf)], lifespan=lifespan)
     app.state.hausmeister_probes = {}
+    app.state.hausmeister_consumer = HausmeisterConsumer(
+        lambda: _svc().store, interval=hausmeister_module.CONSUMER_INTERVAL_SECONDS)
     app.add_middleware(LocalHTTPAccess)
     from threaddesk.ui.library_router import library_router
     app.include_router(library_router(_svc))
@@ -1439,16 +1446,6 @@ def run(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = False
 
     import uvicorn
 
-    def _idle() -> None:
-        while True:
-            time.sleep(60)
-            try:
-                store = ThreadService().store
-                Hausmeister(store).tick(live_snapshot(store))
-            except Exception:
-                continue
-
-    threading.Thread(target=_idle, name="hausmeister-idle", daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(
         create_app(), host=host, port=port, log_level="info", proxy_headers=False,
     ))
