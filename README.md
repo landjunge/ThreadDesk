@@ -46,6 +46,7 @@
 - **Organize project work.** Keep notes, decisions and whiteboard entries in threads. Follow relationships in the activity graph and restore accidentally removed threads from the trash.
 - **Find files and knowledge.** Import complete files from folders, selections or ZIP archives. The local index records file names, origin and excerpts from supported text formats.
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
+- **Housekeeper (development source).** **Run now** starts without waiting for idle time when the Housekeeper is free. **Do later** queues the job for an idle period. Both paths share a lock so only one job runs per data store. If an outcome is unconfirmed, check the existing job and the whiteboard before submitting another request. ThreadDesk skips automatic retries for unconfirmed jobs.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
 
 ## Downloads
@@ -85,6 +86,7 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
+- **Hausmeister (Entwicklungsstand).** **Jetzt ausführen** startet ohne Wartezeit auf Leerlauf, wenn der Hausmeister frei ist. **Später erledigen** merkt den Auftrag für eine Leerlaufphase vor. Beide Wege nutzen dieselbe Sperre, sodass pro Datenspeicher nur ein Auftrag gleichzeitig läuft. Ist der Ausgang ungeklärt, prüfe den vorhandenen Auftrag und das Whiteboard, bevor du einen weiteren Auftrag absendest. ThreadDesk nimmt ungeklärte Aufträge von der automatischen Wiederholung aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
 ### Downloads

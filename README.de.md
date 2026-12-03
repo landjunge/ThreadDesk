@@ -44,6 +44,7 @@
 - **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
+- **Hausmeister (Entwicklungsstand).** **Jetzt ausführen** startet ohne Wartezeit auf Leerlauf, wenn der Hausmeister frei ist. **Später erledigen** merkt den Auftrag für eine Leerlaufphase vor. Beide Wege nutzen dieselbe Sperre, sodass pro Datenspeicher nur ein Auftrag gleichzeitig läuft. Ist der Ausgang ungeklärt, prüfe den vorhandenen Auftrag und das Whiteboard, bevor du einen weiteren Auftrag absendest. ThreadDesk nimmt ungeklärte Aufträge von der automatischen Wiederholung aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
 ## Downloads

@@ -301,6 +301,10 @@ CATALOG: dict[str, dict[str, str]] = {
         "de": "Auftrag nicht ausgeführt",
         "en": "Job was not run",
     },
+    "hausmeister.job_unconfirmed": {
+        "de": "Ausgang des Auftrags ist ungeklärt",
+        "en": "Job outcome is unconfirmed",
+    },
     "ui.hausmeister_done": {"de": "Auftrag angehängt", "en": "Job appended"},
     "room.title": {"de": "Raum", "en": "Room"},
     "room.instance": {"de": "Diese Installation", "en": "This installation"},

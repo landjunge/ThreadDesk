@@ -46,10 +46,11 @@ from threaddesk.core.models import (
 from threaddesk.server_sync.desktop import install_routes as install_sync_routes
 from threaddesk.server_sync.store import SyncError
 from threaddesk.services.actors import ActorRegistry
+from threaddesk.services import hausmeister as hausmeister_module
 from threaddesk.services.hausmeister import (
     SURFACE_KINDS,
     Hausmeister,
-    live_snapshot,
+    HausmeisterConsumer,
     note_activity,
 )
 from threaddesk.services.library_bridge import contract as library_bridge_contract
@@ -585,9 +586,14 @@ def create_app() -> FastAPI:
         bootstrap_profile()
         app.state.server_sync_manager.start()
         app.state.library_runtime.start()
+        # The only Hausmeister consumer. Desktop, tray and `serve` all build
+        # this app, so every start path gets exactly this one.
+        consumer = HausmeisterConsumer(lambda: _svc().store, interval=hausmeister_module.CONSUMER_INTERVAL_SECONDS)
+        consumer.start()
         try:
             yield
         finally:
+            await run_in_threadpool(consumer.stop)
             app.state.library_runtime.stop()
             app.state.server_sync_manager.stop()
 
@@ -1165,6 +1171,8 @@ def create_app() -> FastAPI:
             "ollama_unavailable": "hausmeister.unreachable",
             "ollama_model_missing": "hausmeister.no_model",
             "hausmeister_rejected": "hausmeister.failed",
+            "hausmeister_busy": "hausmeister.phase.working",
+            "hausmeister_job_unconfirmed": "hausmeister.job_unconfirmed",
         }.get(code, "hausmeister.failed")
         # 200, damit HTMX die Meldung in den Schreibtisch tauscht. Bei 400
         # bleibt die Seite stehen und der Auftrag sieht aus, als wäre nichts passiert.
@@ -1439,16 +1447,6 @@ def run(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = False
 
     import uvicorn
 
-    def _idle() -> None:
-        while True:
-            time.sleep(60)
-            try:
-                store = ThreadService().store
-                Hausmeister(store).tick(live_snapshot(store))
-            except Exception:
-                continue
-
-    threading.Thread(target=_idle, name="hausmeister-idle", daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(
         create_app(), host=host, port=port, log_level="info", proxy_headers=False,
     ))
