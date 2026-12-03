@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Iterable, Mapping, Protocol
 
 from threaddesk.core.models import (
     GraphEvent,
@@ -39,6 +39,9 @@ class SnapshotStore(Protocol):
 
 
 class WhiteboardStore(Protocol):
+    def whiteboard_read_snapshot(self) -> AbstractContextManager[str]: ...
+    def whiteboard_snapshot_thread(self, thread_id: str) -> Thread: ...
+    def workplan_status_rows(self, thread_id: str, *, limit: int) -> Iterable[dict[str, Any]]: ...
     def read_whiteboard_page(
         self, thread_id: str, *, metadata_only: bool = False,
         entry_id: str | None = None, offset: int = 0, limit: int = 50,

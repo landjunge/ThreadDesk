@@ -39,9 +39,11 @@ def _plain_entry_id(entry_id: str) -> bool:
     )
 
 
-def _lock_exclusive(lock: IO[bytes]) -> None:
+def _lock_exclusive(lock: IO[bytes], *, initialize=True) -> None:
     """Hold the next ordinal until this append has stored its file."""
     if lock.seek(0, os.SEEK_END) == 0:
+        if not initialize:
+            raise InvalidState("management_lock_path")
         lock.write(b" ")
         lock.flush()
     lock.seek(0)
@@ -104,7 +106,7 @@ class JsonStore(JsonLifecycleStore):
             self._recover()
 
     @contextmanager
-    def _locked(self):
+    def _locked(self, *, recover=True):
         with self._mutex:
             if self._lock_depth:
                 self._lock_depth += 1
@@ -125,14 +127,23 @@ class JsonStore(JsonLifecycleStore):
                                              _allow_unc_controls=True)
                 else:
                     tree = _SourceTree(self.root)
-                with tree as source, self._control_lock(source) as (lock, validate):
+                with tree as source, self._control_lock(source, create=recover) as (lock, validate):
                     validate()
-                    _lock_exclusive(lock)
+                    _lock_exclusive(lock, initialize=recover)
                     self._lock_depth = 1
                     self._control_source = source
                     try:
                         validate()
-                        self._recover()
+                        if recover:
+                            self._recover()
+                        else:
+                            try:
+                                self._journal.lstat()
+                            except FileNotFoundError:
+                                pass
+                            else:
+                                raise ManagementError("workplan_snapshot_unavailable",
+                                                      "A workspace commit needs recovery")
                         try:
                             yield
                         except BaseException as exc:
@@ -148,14 +159,16 @@ class JsonStore(JsonLifecycleStore):
                 raise InvalidState("management_control_path") from exc
 
     @contextmanager
-    def _control_lock(self, source):
+    def _control_lock(self, source, *, create):
         if os.name == "nt":
-            with source.control_lock() as result:
+            with source.control_lock(create=create) as result:
                 yield result
             return
         source._check_root()
-        fd = os.open(".management.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
-                     0o600, dir_fd=source.fd)
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+        if create:
+            flags |= os.O_CREAT
+        fd = os.open(".management.lock", flags, 0o600, dir_fd=source.fd)
         try:
             before = os.fstat(fd)
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
@@ -653,6 +666,54 @@ class JsonStore(JsonLifecycleStore):
             for _, path in selected]
         # No snapshot is promised across this scan/reread or separate pages.
         return page_result(items, len(rows), offset=offset, limit=limit)
+
+    @contextmanager
+    def whiteboard_read_snapshot(self):
+        with self._locked(recover=False):
+            if self.in_transaction:
+                raise ManagementError("workplan_snapshot_unavailable", "A workspace write is active")
+            yield "json"
+
+    def whiteboard_snapshot_thread(self, thread_id):
+        self.require_live_object("thread", thread_id)
+        path = self._thread_path(thread_id)
+        if not path.exists():
+            raise NotFound(f"Thread nicht gefunden: {thread_id}")
+        thread = Thread.from_dict(self._read_workplan_document(path))
+        anchor_path = self.root / "thread-revisions" / f"{thread_id}.json"
+        if anchor_path.exists() or anchor_path.is_symlink():
+            anchor = self._read_workplan_document(anchor_path)
+            if anchor != {"revision": thread.revision, "content_hash": self._thread_digest(thread)}:
+                # The normal get_thread path would reconcile and persist this legacy write.
+                raise ManagementError("workplan_snapshot_unavailable", "Whiteboard revision needs reconciliation")
+        return thread
+
+    def _read_workplan_document(self, path):
+        relative = path.relative_to(self.root).as_posix()
+        source = self._control_source
+        stamp = source.info(relative)
+        return json.loads(source.read(relative, stamp, limit=262144))
+
+    def workplan_status_rows(self, thread_id, *, limit):
+        folder = self._whiteboard_dir(thread_id)
+        if folder != self.whiteboard_dir.resolve() / thread_id:
+            raise InvalidState("workplan_whiteboard_entry")
+        if not folder.exists():
+            return
+        scanned = 0
+        for index, path in enumerate(folder.iterdir()):
+            if index >= limit + 128:
+                raise ManagementError("workplan_scan_limit", "Whiteboard scan exceeds the limit")
+            if path.suffix != ".json":
+                continue
+            scanned += 1
+            if scanned > limit:
+                raise ManagementError("workplan_scan_limit", "Whiteboard scan exceeds the limit")
+            row = self._read_workplan_document(path)
+            if not isinstance(row, dict) or row.get("id") != path.stem:
+                raise InvalidState("workplan_whiteboard_entry")
+            yield {key: row.get(key) for key in
+                   ("id", "thread_id", "created_at", "expires_at", "metadata")}
 
     def append_whiteboard_entry(self, entry: WhiteboardEntry) -> tuple[WhiteboardEntry, bool]:
         with self._locked():

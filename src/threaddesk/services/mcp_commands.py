@@ -6,6 +6,7 @@ import hashlib
 import re
 
 from threaddesk.core.errors import ManagementError
+from threaddesk.services.commands.dispatcher import WORKPLAN_STATUS_COMMAND
 from threaddesk.services.commands.schemas import ID, REV, TEXT, obj
 from threaddesk.services.commands.validation import bounded, encode, validate, MAX_REQUEST, invalid
 
@@ -98,6 +99,12 @@ class McpCommands:
         return app.registry.revision(app.scopes, "mcp")
 
     def call(self, name, arguments):
+        app = self.application
+        command = WORKPLAN_STATUS_COMMAND if name == tool_name(WORKPLAN_STATUS_COMMAND) else None
+        with app.command_read_context(command):
+            return self._call(name, arguments)
+
+    def _call(self, name, arguments):
         app = self.application
         identity = self._names(self._records()).get(name)
         if identity is None:

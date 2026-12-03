@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +14,7 @@ from threaddesk.services.commands.model import workspace_identity
 from threaddesk.services.commands.validation import command_request_digest, encode, envelope, invalid, validate
 
 RESULT_BUDGET = 24000
+WORKPLAN_STATUS_COMMAND = "whiteboard.workplan_status"
 
 
 @dataclass(frozen=True)
@@ -68,12 +70,21 @@ class CommandApplication:
     def call(self, request, *, read_only=False):
         from threaddesk.services.commands.errors import normalized
         try:
-            return self._call(request, read_only=read_only)
+            command = request.get("command") if isinstance(request, dict) else None
+            with self.command_read_context(command):
+                return self._call(request, read_only=read_only)
         except Exception as exc:
             error = normalized(exc)
             if error is exc:
                 raise
             raise error from exc
+
+    def command_read_context(self, command):
+        from threaddesk.storage.json_store import JsonStore
+        if command == WORKPLAN_STATUS_COMMAND and isinstance(self.store, JsonStore):
+            # Catalog validation reads registry artifacts before invoking the handler.
+            return self.store.whiteboard_read_snapshot()
+        return nullcontext()
 
     def _prepare(self, request, *, read_only=False, check_catalog=True):
         req = envelope(request)

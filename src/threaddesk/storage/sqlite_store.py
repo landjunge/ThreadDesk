@@ -300,6 +300,42 @@ class SQLiteStore(SQLiteLifecycleStore, MigratedOwnerDocuments):
         items = [convert(self._load(row)) for row in rows]
         return page_result(items, total, offset=offset, limit=limit)
 
+    @contextmanager
+    def whiteboard_read_snapshot(self):
+        if self.connection.in_transaction:
+            raise ManagementError("workplan_snapshot_unavailable", "A workspace write is active")
+        self.connection.execute("BEGIN")
+        try:
+            yield "sqlite"
+        finally:
+            self.connection.rollback()
+
+    def whiteboard_snapshot_thread(self, thread_id):
+        return self.get_thread(thread_id)
+
+    def workplan_status_rows(self, thread_id, *, limit):
+        rows = self.connection.execute(
+            """SELECT id, json_extract(payload, '$.id') AS payload_id,
+                      json_extract(payload, '$.thread_id') AS thread_id,
+                      json_extract(payload, '$.created_at') AS created_at,
+                      json_extract(payload, '$.expires_at') AS expires_at,
+                      json_type(payload, '$.metadata') AS metadata_type,
+                      json_type(payload, '$.metadata.workplan_loop') AS status_type,
+                      json_extract(payload, '$.metadata.workplan_loop',
+                                   '$.metadata.workplan_loop') AS status_value
+                 FROM whiteboard_entries WHERE thread_id = ? LIMIT ?""",
+            (thread_id, limit + 1),
+        )
+        for index, row in enumerate(rows):
+            if index >= limit:
+                raise ManagementError("workplan_scan_limit", "Whiteboard scan exceeds the limit")
+            if row["payload_id"] != row["id"] or row["metadata_type"] not in (None, "null", "object"):
+                raise InvalidState("workplan_whiteboard_entry")
+            metadata = ({} if row["status_type"] is None
+                        else {"workplan_loop": json.loads(row["status_value"])[0]})
+            yield {**{key: row[key] for key in ("id", "thread_id", "created_at", "expires_at")},
+                   "metadata": metadata}
+
     def append_whiteboard_entry(self, entry: WhiteboardEntry) -> tuple[WhiteboardEntry, bool]:
         if not self._transaction_depth:
             with self.transaction():

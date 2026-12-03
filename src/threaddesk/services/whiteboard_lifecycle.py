@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import datetime, timezone
 
 from threaddesk.core.errors import ManagementError, NotFound
 from threaddesk.core.models import KnowledgeNode, Relation, now_iso
@@ -18,6 +19,9 @@ from threaddesk.core.models import KnowledgeNode, Relation, now_iso
 KEY = "whiteboard"
 PREFIX = "wb-"
 _THREAD_ID = re.compile(r"(?<![0-9a-fA-F])[0-9a-fA-F]{12}(?![0-9a-fA-F])")
+_ENTRY_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_WORKPLAN_SCAN_LIMIT = 4096
+_WORKPLAN_STATUS_FIELDS = {"version", "thread_id", "session_id", "turn_id", "state"}
 
 
 def state(thread):
@@ -28,6 +32,30 @@ def state(thread):
 def require_writable(thread):
     if thread.status == "archived" or state(thread) == "closed":
         raise ManagementError("whiteboard_closed", "Whiteboard zuerst wiederherstellen beziehungsweise öffnen.")
+
+
+def _workplan_status_entry(row, binding):
+    metadata = row["metadata"]
+    if metadata is None or (isinstance(metadata, dict) and "workplan_loop" not in metadata):
+        return None
+    value = metadata.get("workplan_loop") if isinstance(metadata, dict) else None
+    if isinstance(value, dict):
+        pair = value.get("thread_id"), value.get("session_id")
+        if all(isinstance(part, str) and part for part in pair) and pair != binding[:2]:
+            return None
+        turn = value.get("turn_id")
+        if isinstance(turn, str) and turn and turn != binding[2]:
+            return None
+        if (pair == binding[:2] and turn == binding[2] and set(value) == _WORKPLAN_STATUS_FIELDS
+                and type(value["version"]) is int and value["version"] == 1
+                and value["state"] in ("open", "blocked", "completed")):
+            try:
+                stamp = row["created_at"]
+                if isinstance(stamp, str) and datetime.fromisoformat(stamp.replace("Z", "+00:00")).tzinfo is not None:
+                    return {key: row[key] for key in ("id", "thread_id", "created_at")} | {"value": value}
+            except ValueError:
+                pass
+    raise ManagementError("workplan_status_invalid", "A potentially matching workplan status is malformed")
 
 
 def effective_entries(entries):
@@ -78,6 +106,37 @@ class WhiteboardService:
                 "family_slots": list(thread.family_slots),
                 "entry_count": len(entries), "ui_path": "/?thread=" + identity + "#notes",
                 "lifecycle_scope": "owning_thread", "visibility_evidence": "saved_state_only"}
+
+    def workplan_status(self, id, thread_id, session_id, turn_id):
+        from threaddesk.services.whiteboard import _expired_value
+
+        binding = thread_id, session_id, turn_id
+        with self.store.whiteboard_read_snapshot() as backend:
+            thread = self.store.whiteboard_snapshot_thread(id)
+            if thread.id != id:
+                raise ManagementError("workplan_binding_invalid", "Whiteboard identity does not match")
+            status = "archived" if thread.status == "archived" else state(thread)
+            entries = []
+            if status == "open":
+                now = datetime.now(timezone.utc)
+                seen = set()
+                for row in self.store.workplan_status_rows(id, limit=_WORKPLAN_SCAN_LIMIT):
+                    entry_id = row["id"]
+                    if (row["thread_id"] != id or not isinstance(entry_id, str)
+                            or not _ENTRY_ID.fullmatch(entry_id) or entry_id in seen):
+                        raise ManagementError("workplan_binding_invalid", "Whiteboard entry identity does not match")
+                    seen.add(entry_id)
+                    if _expired_value(row["expires_at"], now):
+                        continue
+                    entry = _workplan_status_entry(row, binding)
+                    if entry is not None:
+                        entries.append(entry)
+                if self.store.whiteboard_snapshot_thread(id) != thread:
+                    raise ManagementError("workplan_snapshot_changed", "Whiteboard changed during the read")
+            return {"schema": "threaddesk.whiteboard-workplan-status.v1",
+                    "backend": backend, "thread_id": id, "revision": thread.revision,
+                    "status": status, "metadata_entries": sorted(entries, key=lambda row: row["id"]),
+                    "complete": True}
 
     def list(self, *, include_archived=False):
         return [self.get(thread.id) for thread in self.store.list_threads(include_archived=include_archived)
