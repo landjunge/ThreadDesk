@@ -58,6 +58,8 @@
 
 The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) documents its checksums and build metadata.
 
+In the macOS development build, the magnet in the center of the title bar keeps compatible family windows aligned as you move or resize them. The product icons bring each app forward. Turn the magnet off to arrange windows independently. [Desktop adapter](packaging/tauri/README.md#family-window-adapter--familienfensteradapter)
+
 ## Installation
 
 1. Download the DMG from the official release and compare the SHA-256 checksum. On an Intel Mac running macOS 11 or later, open the DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
@@ -96,6 +98,8 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
+
+Im macOS-Entwicklungsstand hält der Magnet in der Mitte der Titelleiste kompatible Familienfenster beim Verschieben und Skalieren deckungsgleich. Die Produkt-Icons holen die jeweilige App nach vorn. Schalte den Magneten aus, um die Fenster unabhängig anzuordnen. [Desktop-Adapter](packaging/tauri/README.md#family-window-adapter--familienfensteradapter)
 
 ### Installation
 
