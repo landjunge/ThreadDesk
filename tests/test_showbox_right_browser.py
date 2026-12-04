@@ -75,6 +75,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         expect(showbox).to_have_attribute("data-showbox-version", "1")
 
         page.locator(".preferences > summary").click()
+        expect(page.locator("[data-thread-showbox-campaign]")).to_have_value("")
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, "w") as package:
             package.writestr("projekt.json", json.dumps({
@@ -89,6 +90,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         expect(page.locator("[data-thread-showbox-campaign]")).to_have_value("privat")
         page.locator("[data-thread-showbox-campaign]").select_option("")
         expect(showbox).to_have_attribute("data-showbox-campaign", "pilot")
+        expect(page.locator("[data-thread-showbox-campaign]")).to_have_value("")
         page.locator("[data-thread-showbox-toggle]").uncheck()
         expect(control).to_be_hidden()
         expect(tools).to_be_visible()
