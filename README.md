@@ -54,7 +54,7 @@
 | Status | Availability |
 | --- | --- |
 | **Released** | The buttons above show available installers by platform. [Releases and checksums](https://github.com/landjunge/ThreadDesk/releases) |
-| **Development source** | Work on search, the family app bar and project workflows continues in source. New graph-view title drafts are retained in the same local browser profile and workspace until submitted. While a sync is running, Desktop Configure reports that the binding is busy and leaves the saved settings intact. The optional right Showbox shares one player between the browser and the Mac app. The technical documentation describes the scope and limits. |
+| **Development source** | Work on search, the family app bar and project workflows continues in source. New graph-view title drafts are retained in the same local browser profile and workspace until submitted. While a sync is running, Desktop Configure reports that the binding is busy and leaves the saved settings intact. The optional left and right Showboxes share one player between the browser and the Mac app. The technical documentation describes the scope and limits. |
 | **In preparation** | Shared server and voice workflows depend on configured peers and their permissions. |
 
 The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) documents its checksums and build metadata.
@@ -94,7 +94,7 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 | Stand | Verfügbarkeit |
 | --- | --- |
 | **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
-| **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionale Showbox rechts verwendet im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
+| **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.

@@ -1,0 +1,12 @@
+{% macro tabs(side, normal_label, showbox_label) %}
+<div class="thread-showbox-tabs" role="tablist" aria-label="{{ showbox_label }}" data-thread-showbox-tabs="{{ side }}" hidden>
+  <button class="btn btn-ghost btn-compact" id="thread-tools-{{ side }}-tab" type="button" role="tab" aria-selected="true" aria-controls="thread-tools-{{ side }}-pane" data-thread-showbox-tab="tools">{{ normal_label }}</button>
+  <button class="btn btn-ghost btn-compact" id="thread-showbox-{{ side }}-tab" type="button" role="tab" aria-selected="false" aria-controls="thread-showbox-{{ side }}-pane" tabindex="-1" data-thread-showbox-tab="showbox">{{ showbox_label }}</button>
+</div>
+{% endmacro %}
+
+{% macro pane(side) %}
+<div id="thread-showbox-{{ side }}-pane" role="tabpanel" aria-labelledby="thread-showbox-{{ side }}-tab" hidden>
+  <div data-thread-showbox-host="{{ side }}" data-showbox-base-url="{{ showbox_base_url }}"></div>
+</div>
+{% endmacro %}

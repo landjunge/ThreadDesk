@@ -110,11 +110,9 @@
 
   <div class="desk-side" tabindex="0" role="region" aria-label="{{ t('ui.tools') }}">
     {% if showbox_base_url %}
-    <div class="thread-showbox-tabs" role="tablist" aria-label="{{ t('ui.tools') }}" data-thread-showbox-tabs hidden>
-      <button class="btn btn-ghost btn-compact" id="thread-tools-tab" type="button" role="tab" aria-selected="true" aria-controls="thread-tools-pane" data-thread-showbox-tab="tools">{{ t('showbox.tools') }}</button>
-      <button class="btn btn-ghost btn-compact" id="thread-showbox-tab" type="button" role="tab" aria-selected="false" aria-controls="thread-showbox-pane" tabindex="-1" data-thread-showbox-tab="showbox">{{ t('showbox.right') }}</button>
-    </div>
-    <div id="thread-tools-pane">
+    {% from "partials/showbox.html" import tabs, pane with context %}
+    {{ tabs('rechts', t('showbox.tools'), t('showbox.right')) }}
+    <div id="thread-tools-rechts-pane">
     {% endif %}
     <h2 class="tools-heading">{{ t('ui.tools') }}</h2>
     <p class="muted tools-hint">{{ t('ui.tools_hint') }}</p>
@@ -145,9 +143,7 @@
     </details>
     {% if showbox_base_url %}
     </div>
-    <div id="thread-showbox-pane" role="tabpanel" aria-labelledby="thread-showbox-tab" hidden>
-      <div data-thread-showbox-host data-showbox-base-url="{{ showbox_base_url }}"></div>
-    </div>
+    {{ pane('rechts') }}
     {% endif %}
   </div>
 </article>
