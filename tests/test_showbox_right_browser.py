@@ -45,6 +45,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         expect(tools).to_be_visible()
         control.click()
         expect(showbox).to_have_attribute("data-showbox-version", "1")
+        assert page.locator("#thread-tools-tab").bounding_box()["y"] == control.bounding_box()["y"]
         expect(showbox.get_by_role("button")).to_have_count(4)
         assert showbox.locator(".showbox-icon").first.evaluate(
             "element => [element.getBoundingClientRect().width, element.getBoundingClientRect().height]"

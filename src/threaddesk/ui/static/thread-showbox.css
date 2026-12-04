@@ -1,13 +1,17 @@
 .thread-showbox-tabs {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   gap: var(--space-1);
   margin-bottom: var(--space-3);
 }
 
+.thread-showbox-tabs [role="tab"] {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
 .thread-showbox-tabs [aria-selected="true"] {
-  border-color: var(--border-strong);
+  border-color: var(--brand, var(--border-strong));
   background: var(--bg-raised);
 }
 
