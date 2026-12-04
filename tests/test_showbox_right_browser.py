@@ -1,5 +1,6 @@
 """Exercise the actual desk adapter with an isolated campaign feed."""
 
+import base64
 import hashlib
 import io
 import json
@@ -85,18 +86,26 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
 
         page.locator(".preferences > summary").click()
         expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value("")
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w") as package:
-            package.writestr("projekt.json", json.dumps({
-                "app": "threaddesk", "seite": "rechts", "kampagne": "privat",
-                "version": "1", "format": 1, "dauer_ms": 6000, "medien": {},
-                "ebenen": [{"typ": "text", "text": "Private Testkampagne"}, None, None],
-            }))
-        page.locator("[data-thread-showbox-import=rechts]").set_input_files({
-            "name": "testkampagne.zip", "mimeType": "application/zip", "buffer": archive.getvalue(),
-        })
-        expect(showbox).to_have_attribute("data-showbox-campaign", "privat")
-        expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value("privat")
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
+        )
+        for compression in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            campaign = f"privat-{compression}"
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w", compression=compression) as package:
+                package.writestr("projekt.json", json.dumps({
+                    "app": "threaddesk", "seite": "rechts", "kampagne": campaign,
+                    "version": "1", "format": 1, "dauer_ms": 6000,
+                    "medien": {"medien/punkt.png": {"bytes": len(png), "sha256": hashlib.sha256(png).hexdigest()}},
+                    "ebenen": [{"typ": "bild", "medium": "medien/punkt.png"}, None, None],
+                }))
+                package.writestr("medien/punkt.png", png)
+            page.locator("[data-thread-showbox-import=rechts]").set_input_files({
+                "name": "testkampagne.zip", "mimeType": "application/zip", "buffer": archive.getvalue(),
+            })
+            expect(showbox).to_have_attribute("data-showbox-campaign", campaign)
+            expect(showbox.locator("img")).to_have_js_property("naturalWidth", 1)
+            expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value(campaign)
         expect(page.locator("[data-thread-showbox-campaign=links]")).to_have_value("")
         page.locator("[data-thread-showbox-campaign=rechts]").select_option("")
         expect(showbox).to_have_attribute("data-showbox-campaign", "pilot")
