@@ -10,6 +10,11 @@
     <link rel="stylesheet" href="/static/polish.css" />
     <link rel="stylesheet" href="/static/networkpunkt-appbar.css" />
     <link rel="stylesheet" href="/static/five-tool-host.css" />
+    {% if showbox_base_url %}
+    <link rel="stylesheet" href="/static/showbox.css" />
+    <link rel="stylesheet" href="/static/thread-showbox.css" />
+    <script type="module" src="/static/thread-showbox.js"></script>
+    {% endif %}
     <script type="module" src="/static/threaddesk-product-header.js"></script>
     {% block page_styles %}{% endblock %}
     <script src="/static/networkpunkt.js" defer></script>
@@ -64,6 +69,21 @@
                aria-current="{{ 'true' if value == register else 'false' }}">{{ t('register.' ~ value) }}</button></form>
             {% endfor %}
           </nav>
+          {% if showbox_base_url %}
+          <label class="thread-showbox-setting" hidden>
+            <input type="checkbox" data-thread-showbox-toggle checked />
+            {{ t("showbox.show_right") }}
+          </label>
+          <div class="thread-showbox-import" data-thread-showbox-campaign-settings hidden>
+            <label>{{ t("showbox.campaign") }}
+              <select data-thread-showbox-campaign><option value="">{{ t("showbox.automatic") }}</option></select>
+            </label>
+            <label>{{ t("showbox.import") }}
+              <input type="file" accept=".zip,application/zip" data-thread-showbox-import />
+            </label>
+            <p data-thread-showbox-import-status data-error="{{ t('showbox.import_error') }}" role="status" hidden></p>
+          </div>
+          {% endif %}
             </div>
           </details>
           <button type="button" class="btn btn-ghost btn-compact" data-help-open>
