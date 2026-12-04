@@ -13,6 +13,7 @@
 .map-page.has-selection .map-node { opacity:1; }
 .map-page.has-selection .map-node:not(.is-near):not(.is-selected) .map-node-shape { opacity:.5; }
 .map-page.has-selection .map-node:not(.is-near):not(.is-selected) .map-node-halo { opacity:.1; }
+.map-inspector { flex-basis:var(--family-sidebar-width); }
 .map-inspector .map-detail { max-height:none; }
 @media (max-width:1000px) {
   .map-toolbar { gap:8px 12px; }
@@ -24,7 +25,7 @@
   .map-page .map-toolbar .map-actions { justify-content:flex-start; }
   .graph-filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .map-workspace { position:relative; }
-  .map-inspector { position:absolute; inset:0 0 0 auto; width:min(320px,100%); z-index:2; }
+  .map-inspector { position:absolute; inset:0 0 0 auto; width:min(var(--family-sidebar-width),100%); z-index:2; }
 }
 
 /* The menu overlays the workspace instead of shrinking its drawing area. */

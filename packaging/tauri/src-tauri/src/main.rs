@@ -30,9 +30,13 @@ const SUMMARY_RESERVE: u64 = 128;
 const MAX_HANDSHAKE_BYTES: usize = 4096;
 
 struct Backend(Mutex<Child>);
+#[cfg(target_os = "macos")]
+mod family_magnet;
+#[cfg(any(not(target_os = "macos"), test))]
 mod family_switch;
 struct FamilyHost {
     origin: String,
+    #[cfg(not(target_os = "macos"))]
     home: PathBuf,
     busy: Arc<AtomicBool>,
 }
@@ -53,12 +57,17 @@ async fn family_switch(
     {
         return Err("Family switch is restricted to the owned local main window".into());
     }
-    // The browser supplies only target. PID and executable path are native-owned.
-    let home = host.home.clone();
-    let busy = host.busy.clone();
-    tauri::async_runtime::spawn_blocking(move || family_switch::switch(&home, &target, busy))
-        .await
-        .unwrap_or_else(|_| Ok("uncertain".into()))
+    // The browser supplies only the target. Window identity and application resolution are native-owned.
+    #[cfg(target_os = "macos")]
+    return family_magnet::focus(window, &target, host.busy.clone()).await;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let home = host.home.clone();
+        let busy = host.busy.clone();
+        tauri::async_runtime::spawn_blocking(move || family_switch::switch(&home, &target, busy))
+            .await
+            .unwrap_or_else(|_| Ok("uncertain".into()))
+    }
 }
 
 /// The same workspace the rest of ThreadDesk already uses.
@@ -531,8 +540,13 @@ fn main() {
                     .local(false).window("main").remote(format!("{}/*", origin))
                     .permission("allow-family-switch"))
                     .map_err(|error| error.to_string())?;
-                app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                app.manage(FamilyHost {
+                    origin: origin.clone(),
+                    #[cfg(not(target_os = "macos"))]
+                    home: app.path().home_dir().map_err(|error| error.to_string())?,
+                    busy: Arc::new(AtomicBool::new(false)),
+                });
+                let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
@@ -541,10 +555,16 @@ fn main() {
                     "#)
                     .title("ThreadDesk")
                     .inner_size(1360.0, 780.0)
-                    .min_inner_size(940.0, 640.0)
-                    .background_color(tauri::window::Color(13, 14, 19, 255))
-                    .build()
-                    .map_err(|error| error.to_string())?;
+                    .background_color(tauri::window::Color(13, 14, 19, 255));
+                #[cfg(not(target_os = "macos"))]
+                builder.min_inner_size(940.0, 640.0).build().map_err(|error| error.to_string())?;
+                #[cfg(target_os = "macos")]
+                {
+                    let window = builder.visible(false).build().map_err(|error| error.to_string())?;
+                    family_magnet::attach(&window).map_err(|error| error.to_string())?;
+                    window.show().map_err(|error| error.to_string())?;
+                    window.set_focus().map_err(|error| error.to_string())?;
+                }
                 Ok(())
             })();
             if let Err(error) = window_setup {
