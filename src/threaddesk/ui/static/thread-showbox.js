@@ -11,6 +11,7 @@ let selectedTab = "tools";
 let mountedHost;
 let player;
 let lastCampaignList;
+let explicitCampaign;
 
 function readPreference() {
   try {
@@ -52,12 +53,17 @@ function updateWorkspace() {
 
   player?.destroy();
   mountedHost = host;
+  explicitCampaign = null;
   player = host ? mountShowbox(host, {
     app: "threaddesk",
     seite: "rechts",
     baseUrl: host.dataset.showboxBaseUrl,
     locale: document.documentElement.lang,
-    onStatus: () => queueMicrotask(updateCampaignSettings),
+    onStatus: ({ selection }) => {
+      if (mountedHost !== host) return;
+      explicitCampaign = selection;
+      queueMicrotask(updateCampaignSettings);
+    },
   }) : undefined;
   updateCampaignSettings();
 }
@@ -73,7 +79,7 @@ function updateCampaignSettings() {
     campaignSelect.replaceChildren(automatic, ...options);
     lastCampaignList = list;
   }
-  campaignSelect.value = player.getSelectedCampaign() ?? "";
+  campaignSelect.value = explicitCampaign ?? "";
 }
 
 async function changeCampaign(action) {
