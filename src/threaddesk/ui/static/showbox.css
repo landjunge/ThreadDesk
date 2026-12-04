@@ -9,7 +9,7 @@
   isolation: isolate;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--showbox-radius, 6px);
+  border-radius: var(--np-radius);
   background: var(--showbox-background, transparent);
 }
 
@@ -57,7 +57,7 @@
   height: 26px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -110,6 +110,6 @@
 .showbox-status {
   margin: 0;
   padding: 0 4px 4px;
-  font-size: 0.75rem;
+  font-size: var(--np-meta);
   line-height: 1.4;
 }

@@ -85,7 +85,8 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         expect(showbox).to_have_attribute("data-showbox-version", "1")
 
         page.locator(".preferences > summary").click()
-        expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value("")
+        campaign_select = page.locator("[data-thread-showbox-campaign=rechts]")
+        expect(campaign_select).to_have_value("")
         png = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="
         )
@@ -100,16 +101,37 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
                     "ebenen": [{"typ": "bild", "medium": "medien/punkt.png"}, None, None],
                 }))
                 package.writestr("medien/punkt.png", png)
+            filename = f"testkampagne-{compression}.zip"
+            if compression == zipfile.ZIP_DEFLATED:
+                page.evaluate("""filename => {
+                    const read = File.prototype.arrayBuffer;
+                    File.prototype.arrayBuffer = function () {
+                      if (this.name !== filename) return read.call(this);
+                      return new Promise(resolve => {
+                        window.finishShowboxZip = () => resolve(read.call(this));
+                      });
+                    };
+                }""", filename)
             page.locator("[data-thread-showbox-import=rechts]").set_input_files({
-                "name": "testkampagne.zip", "mimeType": "application/zip", "buffer": archive.getvalue(),
+                "name": filename, "mimeType": "application/zip", "buffer": archive.getvalue(),
             })
+            if compression == zipfile.ZIP_DEFLATED:
+                page.wait_for_function("typeof window.finishShowboxZip === 'function'")
+                expect(showbox).to_have_attribute("data-showbox-campaign", f"privat-{zipfile.ZIP_STORED}")
+                campaign_select.select_option("")
+                expect(left_showbox).to_have_attribute("data-showbox-version", "11")
+                page.evaluate("window.finishShowboxZip()")
+                expect(campaign_select.locator(f'option[value="{campaign}"]')).to_have_count(1)
+                expect(showbox).to_have_attribute("data-showbox-campaign", "pilot")
+                expect(campaign_select).to_have_value("")
+                campaign_select.select_option(campaign)
             expect(showbox).to_have_attribute("data-showbox-campaign", campaign)
             expect(showbox.locator("img")).to_have_js_property("naturalWidth", 1)
-            expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value(campaign)
+            expect(campaign_select).to_have_value(campaign)
         expect(page.locator("[data-thread-showbox-campaign=links]")).to_have_value("")
-        page.locator("[data-thread-showbox-campaign=rechts]").select_option("")
+        campaign_select.select_option("")
         expect(showbox).to_have_attribute("data-showbox-campaign", "pilot")
-        expect(page.locator("[data-thread-showbox-campaign=rechts]")).to_have_value("")
+        expect(campaign_select).to_have_value("")
         page.locator("[data-thread-showbox-toggle=rechts]").uncheck()
         expect(control).to_be_hidden()
         expect(tools).to_be_visible()

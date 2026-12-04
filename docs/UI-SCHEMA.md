@@ -53,6 +53,12 @@ python -m pytest -q tests/test_family_design_browser.py \
 
 Bei einem vorhandenen System-Chromium kann `THREADDESK_CHROMIUM` auf dessen ausführbare Datei zeigen. Der erste Befehlssatz deckt den Family-Header, DE/EN, 940/1358 Pixel, Tastaturfokus und das Beibehalten eines synthetischen Entwurfs bei simuliertem nativen Wechsel ab. Die [Coverage-Matrix](usability/COVERAGE.md) ordnet die vorhandenen Prüfungen den Abläufen zu.
 
+Der [Showbox-Browsertest](../tests/test_showbox_right_browser.py) prüft beide Seiten, Tastaturbedienung und Ausblenden, automatische Veröffentlichung und Rücksprung, den letzten gültigen Stand bei Ausfall und fehlerhaftem Paket sowie ZIP-Importe mit und ohne Komprimierung. Er prüft auch, dass eine während des Imports gewählte automatische Kampagne anschließend aktiv ist.
+
+```sh
+python -m pytest -q tests/test_showbox_right_browser.py
+```
+
 Gezielt betroffene Workflows lassen sich mit folgenden vorhandenen Fixtures prüfen:
 
 ```sh
