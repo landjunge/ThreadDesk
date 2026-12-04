@@ -90,20 +90,19 @@ Independent editor forms may finish in a different order from their requests. Th
 
 ## Family window adapter / Familienfensteradapter
 
-The native `family_switch` command accepts only one of the five catalog IDs. It is
-allowed only in the owned `main` webview at the exact backend origin established
-by the native ready handshake. Navigation to other origins is rejected. No shell
-plugin, generic process command or broad loopback capability is exposed.
+The native `family_switch` command is allowed only in the owned `main` webview
+at the exact backend origin established by the ready handshake. Navigation to
+other origins is rejected. On macOS it accepts the six Family product IDs,
+including `kiros`, and resolves their fixed bundle IDs through Launch Services.
+Only the visible foreground ThreadDesk window can initiate a switch. Opening the
+target brings its window forward and preserves the other windows and webviews.
 
-The native host invokes `~/.local/bin/kirabridge --principal local family switch
-TARGET --source-pid PID` directly; PID is the Tauri host's own PID. The existing
-broker binds the registered installation, process/start identity and UID again at
-the effect boundary. Exit zero alone is insufficient: top-level JSON must contain
-`success:true`, matching `active_product`, finite `actual_outer_bounds` with
-positive width/height, and `visible_family_windows:1`. Invalid replies or unknown
-execution outcomes never trigger an automatic retry. Only the broker transfers
-outer bounds and hides/shows registered family windows. The host does not issue
-Close/Quit or reload the webview when switching. 4AllPass lock policy is unchanged.
+On macOS the center title-bar button joins the shared Family window magnet. The
+initial outer frame uses the available screen area. A running family shares the
+same frame while the magnet is enabled. Re-enabling it shares the current
+ThreadDesk frame. Only ThreadDesk's own `NSWindow` is modified. See the
+[UI schema](../../docs/UI-SCHEMA.md) for sizing and the state protocol. Other
+platforms retain the existing KiraBridge broker with its five fixed target IDs.
 
 The shared 1.2.2 native host waits 31 seconds in the UI, covering the Rust bridge's
 30-second receipt deadline plus one second of dispatch/delivery overhead. A valid
@@ -111,17 +110,14 @@ receipt from that same attempt after two seconds still resolves the pending UI.
 Only a later explicit click starts another switch. UNKNOWN and expiry keep the
 target blocked; there is no automatic retry or time-based recovery.
 
-Closing `main` hides it; macOS Reopen shows/focuses the same window. Explicit Quit
-still destroys the app and ends its own backend. Browser-only use remains separate
-and reports unavailable native targets. Two installed ThreadDesk copies are not
-interchangeable: the broker's default target is `~/Applications/ThreadDesk.app`;
-`/Applications/ThreadDesk.app` must not be silently substituted or terminated.
+Closing `main` hides it. macOS Reopen shows and focuses the same window. Explicit
+Quit ends the app and its own backend. Browser-only use reports unavailable
+native targets.
 
-Deutsch: Der Browser übergibt ausschließlich eine feste Produkt-ID. Pfad, argv und
-PID entstehen im nativen Host; der Broker prüft den tatsächlichen Aufrufer und die
-Fensterwirkung. Fehler bleiben Fehler, UNKNOWN wird nicht blind wiederholt.
-Schließen blendet das eigene Fenster aus, Reopen erhält UI/Backend. Installation,
-Fünfer-Laufzeitabnahme und Freigabe der Pakete erfolgen separat beim Koordinator.
+Der Browser übergibt ausschließlich eine feste Produkt-ID. macOS bringt die
+zugehörige App in den Vordergrund. Der Magnetschalter in der Mitte der Titelleiste
+steuert die gemeinsame Fenstergeometrie. Schließen blendet das eigene Fenster
+aus, erneutes Öffnen zeigt dieselbe Arbeitsfläche.
 
 For a local test bundle, commit the intended source, perform steps 1–3, then use
 `tauri build --debug --bundles app` from `packaging/tauri` with the existing pinned

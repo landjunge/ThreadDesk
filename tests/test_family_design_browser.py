@@ -5,7 +5,7 @@ from http_ui_client import choose_language
 from test_design_browser import design_browser  # noqa: F401
 
 
-@pytest.mark.parametrize("width", [940, 1358])
+@pytest.mark.parametrize("width", [820, 940, 1358])
 @pytest.mark.parametrize("language", ["de", "en"])
 def test_family_header_compact_columns_and_details(design_browser, width, language):
     browser, url = design_browser
@@ -15,22 +15,23 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
     try:
         choose_language(page, url, language)
         page.goto(url + "/", wait_until="networkidle")
-        expect(page.locator('.np-appbar-button')).to_have_count(5)
+        expect(page.locator('.np-appbar-host button')).to_have_count(6)
         result=page.evaluate("""() => {
           const box=s=>document.querySelector(s).getBoundingClientRect();
-          const header=box('.topbar'), bar=box('.np-appbar'), body=box('.shell');
+          const header=box('.topbar'), bar=box('.np-appbar-host'), body=box('.shell');
           return {center:(bar.left+bar.right)/2, viewport:innerWidth,
             headerHeight:header.height, bodyHeight:body.height,
             documentWidth:document.documentElement.scrollWidth,
-            buttons:[...document.querySelectorAll('.np-appbar-button')].map(e=>[e.offsetWidth,e.offsetHeight]),
+            buttons:[...document.querySelectorAll('.np-appbar-host button')].map(e=>[e.offsetWidth,e.offsetHeight]),
             columns:['.sidebar','.desk-head','.desk-side'].map(s=>{const r=box(s);return [r.left,r.right,r.width];})};
         }""")
         assert abs(result['center']-width/2)<=1, result
-        assert result['headerHeight']<=104, result
+        assert result['headerHeight']==100, result
         assert result['bodyHeight']==664, result
         assert result['documentWidth']<=width, result
         assert all(v==[44,44] for v in result['buttons']), result
         assert all(left>=0 and right<=width and size>=190 for left,right,size in result['columns']), result
+        assert result['columns'][0][2] == result['columns'][-1][2] == 240, result
         for code in ['DE','EN']:
             expect(page.locator('.topbar-language button', has_text=code)).to_be_visible()
         details=page.locator('[data-disclosure="files"]')
@@ -63,5 +64,9 @@ def test_native_switch_does_not_navigate_or_lose_unsaved_ui(design_browser):
         assert page.locator('[data-app-id="kirabridge"] .np-appbar-ring').get_attribute('data-connected')=='false'
         page.locator('[data-app-id="kirabridge"]').dispatch_event('click')
         assert page.evaluate('nativeTargets.length')==1
+        page.locator('[data-app-id="kiros"]').click()
+        page.wait_for_function("nativeTargets.at(-1) === 'kiros'")
+        expect(page.get_by_role("dialog", name="KirOS")).to_be_visible()
+        assert field.input_value() == "Unsaved synthetic draft"
     finally:
         page.close()

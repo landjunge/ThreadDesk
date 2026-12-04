@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'packaging/tauri/backend/**'
+      - 'packaging/tauri/src-tauri/**'
       - 'native_tests/test_family_readiness.py'
       - '.github/workflows/family-readiness-macos.yml'
       - 'pyproject.toml'
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - 'packaging/tauri/backend/**'
+      - 'packaging/tauri/src-tauri/**'
       - 'native_tests/test_family_readiness.py'
       - '.github/workflows/family-readiness-macos.yml'
       - 'pyproject.toml'
@@ -42,6 +44,11 @@ jobs:
         run: |
           test "$(uname -m)" = x86_64
           python -m pytest -q -ra native_tests/test_family_readiness.py --junitxml=test-results/family-readiness.xml
+      - name: Verify the native window magnet
+        working-directory: packaging/tauri/src-tauri/src/macos
+        run: |
+          xcrun swiftc -swift-version 5 FamilyWindowMagnet.swift ThreadDeskMagnetHost.swift tests/main.swift -o "$RUNNER_TEMP/threaddesk-magnet"
+          KIRABRIDGE_FAMILY_HOME="$RUNNER_TEMP/family-magnet" "$RUNNER_TEMP/threaddesk-magnet"
       - name: Reject missing or skipped native evidence
         run: |
           python - <<'PY'
