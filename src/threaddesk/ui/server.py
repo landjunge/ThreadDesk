@@ -664,6 +664,9 @@ def create_app() -> FastAPI:
     templates.env.globals["languages"] = i18n.LANGUAGES
     templates.env.globals["language_names"] = i18n.LANGUAGE_NAMES
     templates.env.globals["registers"] = i18n.REGISTERS
+    templates.env.globals["showbox_base_url"] = os.environ.get(
+        "THREADDESK_SHOWBOX_BASE_URL", "https://v2202608211799501333.goodsrv.de/showbox/v1/"
+    )
     templates.env.globals.update(
         build_label=VisibleBuildLabel(), build_description=BUILD_DESCRIPTION, build_id=BUILD_ID,
     )

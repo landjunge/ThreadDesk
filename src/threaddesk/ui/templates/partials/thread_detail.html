@@ -92,6 +92,11 @@
   {% include "partials/notes.html" %}
 
   <div class="desk-side" tabindex="0" role="region" aria-label="{{ t('ui.tools') }}">
+    {% if showbox_base_url %}
+    {% from "partials/showbox.html" import tabs, pane with context %}
+    {{ tabs('rechts', t('showbox.tools'), t('showbox.right')) }}
+    <div id="thread-tools-rechts-pane">
+    {% endif %}
     <h2 class="tools-heading">{{ t('ui.tools') }}</h2>
     <p class="muted tools-hint">{{ t('ui.tools_hint') }}</p>
     <details class="np-disclosure tool-disclosure" data-disclosure="files">
@@ -119,6 +124,10 @@
       <summary>{{ t('packet.title') }}</summary>
       {% include "partials/packet.html" %}
     </details>
+    {% if showbox_base_url %}
+    </div>
+    {{ pane('rechts') }}
+    {% endif %}
   </div>
 </article>
 {% else %}

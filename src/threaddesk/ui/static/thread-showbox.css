@@ -1,0 +1,45 @@
+.thread-showbox-tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+.thread-showbox-tabs [role="tab"] {
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+.sidebar > .thread-showbox-tabs {
+  margin-bottom: 0;
+}
+
+.thread-showbox-tools-vertical {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.thread-showbox-tabs [aria-selected="true"] {
+  border-color: var(--brand, var(--border-strong));
+  background: var(--bg-raised);
+}
+
+.thread-showbox-setting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  margin-top: var(--space-2);
+}
+
+.thread-showbox-import label {
+  display: grid;
+  gap: var(--space-1, 4px);
+  margin-block: var(--space-2, 8px);
+}
+
+.thread-showbox-import select,
+.thread-showbox-import input {
+  max-width: 100%;
+}

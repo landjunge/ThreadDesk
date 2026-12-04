@@ -16,12 +16,21 @@
 </div>
 {% endif %}
 <aside class="sidebar" tabindex="0" aria-label="{{ t('list.title') }}">
+  {% if showbox_base_url %}
+  {% from "partials/showbox.html" import tabs, pane with context %}
+  {{ tabs('links', t('list.title'), t('showbox.left')) }}
+  <div id="thread-tools-links-pane" class="thread-showbox-tools-vertical">
+  {% endif %}
   {% include "partials/thread_list.html" %}
   {% include "partials/gate.html" %}
   <details class="np-disclosure room-disclosure" data-disclosure="room">
     <summary>{{ t('room.title') }} <span class="np-meta">{{ t('room.state.' ~ room.state) }}</span></summary>
     {% include "partials/room.html" %}
   </details>
+  {% if showbox_base_url %}
+  </div>
+  {{ pane('links') }}
+  {% endif %}
 </aside>
 <main id="main" class="main">
   {% include "partials/thread_detail.html" %}

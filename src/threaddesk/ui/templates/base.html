@@ -10,6 +10,11 @@
     <link rel="stylesheet" href="/static/polish.css" />
     <link rel="stylesheet" href="/static/networkpunkt-appbar.css" />
     <link rel="stylesheet" href="/static/five-tool-host.css" />
+    {% if showbox_base_url %}
+    <link rel="stylesheet" href="/static/showbox.css" />
+    <link rel="stylesheet" href="/static/thread-showbox.css" />
+    <script type="module" src="/static/thread-showbox.js"></script>
+    {% endif %}
     <script type="module" src="/static/threaddesk-product-header.js"></script>
     {% block page_styles %}{% endblock %}
     <script src="/static/networkpunkt.js" defer></script>
@@ -64,6 +69,26 @@
                aria-current="{{ 'true' if value == register else 'false' }}">{{ t('register.' ~ value) }}</button></form>
             {% endfor %}
           </nav>
+          {% if showbox_base_url %}
+          {% for side, show_label, campaign_label in [
+            ('links', t("showbox.show_left"), t("showbox.campaign_left")),
+            ('rechts', t("showbox.show_right"), t("showbox.campaign_right"))
+          ] %}
+          <label class="thread-showbox-setting" hidden>
+            <input type="checkbox" data-thread-showbox-toggle="{{ side }}" checked />
+            {{ show_label }}
+          </label>
+          <div class="thread-showbox-import" data-thread-showbox-campaign-settings="{{ side }}" hidden>
+            <label>{{ campaign_label }}
+              <select data-thread-showbox-campaign="{{ side }}"><option value="">{{ t("showbox.automatic") }}</option></select>
+            </label>
+            <label>{{ t("showbox.import") }}
+              <input type="file" accept=".zip,application/zip" data-thread-showbox-import="{{ side }}" />
+            </label>
+            <p data-thread-showbox-import-status="{{ side }}" data-error="{{ t('showbox.import_error') }}" role="status" hidden></p>
+          </div>
+          {% endfor %}
+          {% endif %}
             </div>
           </details>
           <button type="button" class="btn btn-ghost btn-compact" data-help-open>

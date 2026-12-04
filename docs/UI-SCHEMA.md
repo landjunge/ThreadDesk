@@ -16,6 +16,8 @@ Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser.
 
 ## Rollen und Bedienelemente / Controls and state
 
+- Die beiden festen Schreibtischspalten bieten „Showbox links“ und „Showbox rechts“. Threads und Werkzeuge bleiben die Standardansichten. Beide Seiten nutzen dieselben [Wiedergabe-Assets](../src/threaddesk/ui/static/showbox.mjs) im Browser und im Tauri-WebView. Jede Showbox lässt sich in den Einstellungen ausblenden. Die reguläre Ansicht erscheint dann wieder ohne Registerzeile. Pfeiltasten sowie Pos1 und Ende wechseln die jeweils sichtbaren Register. Kampagnenwahl, ZIP-Import und Cache liegen getrennt pro Seite im Browserprofil. Der paketierte Mac verwendet seinen bestehenden stabilen Profilport. Für eine Installation ohne Showbox kann der Betreiber `THREADDESK_SHOWBOX_BASE_URL` leer setzen.
+
 - Die gemeinsame [NetzwerkPunkt-Bedienbasis](../src/threaddesk/ui/static/networkpunkt.css) verwendet Systemschrift mit 12, 14, 16 und 24 CSS-Pixeln und Abstände von 4, 8, 12, 16, 24 und 32 Pixeln. Bedienelemente mit einer Zeile sind 40 Pixel hoch. Die fünf Family-Ziele haben 44 × 44 Pixel. Standardaktionen, primäre Aktionen und Statusauswahlen teilen Maße und Fokusdarstellung. Ihre jeweilige Semantik bleibt bei Navigation oder Umbau erhalten.
 - Navigationslinks zeigen den aktuellen Ort mit `aria-current`. Statuschips und umschaltbare Graphaktionen kennzeichnen ihren Zustand mit `aria-pressed`. Aufklappbare Bereiche verwenden beschriftete `details`-Elemente. Der Graph-Inspektor verwendet `aria-expanded` und die Tabs „Auswahl“ und „Dateien“. Fokus und Bedienung bleiben auch bei ausgeblendeter Scrollbar sichtbar beziehungsweise per Tastatur zugänglich. Die Tastenhilfe bindet den Fokus und gibt ihn beim Schließen an den Auslöser zurück.
 - [Gate](../src/threaddesk/ui/templates/partials/gate.html) zeigt Ausführungs- und Übergabezähler, Tagesgrenzen und Abkühlzeit. [Raum](../src/threaddesk/ui/templates/partials/room.html) zeigt Verbindung, Abgleich und vorhandene Raumrollen. Ein Raum mit Leserechten macht neue Einträge privat. Die Teiloption im [Whiteboard](../src/threaddesk/ui/templates/partials/whiteboard.html) bleibt dann deaktiviert. Ein Gate-Zähler, eine Raumrolle und eine bestätigte Graph-Aktivität beantworten unterschiedliche Fragen.
@@ -50,6 +52,12 @@ python -m pytest -q tests/test_family_design_browser.py \
 ```
 
 Bei einem vorhandenen System-Chromium kann `THREADDESK_CHROMIUM` auf dessen ausführbare Datei zeigen. Der erste Befehlssatz deckt den Family-Header, DE/EN, 940/1358 Pixel, Tastaturfokus und das Beibehalten eines synthetischen Entwurfs bei simuliertem nativen Wechsel ab. Die [Coverage-Matrix](usability/COVERAGE.md) ordnet die vorhandenen Prüfungen den Abläufen zu.
+
+Der [Showbox-Browsertest](../tests/test_showbox_right_browser.py) prüft beide Seiten, Tastaturbedienung und Ausblenden, automatische Veröffentlichung und Rücksprung, den letzten gültigen Stand bei Ausfall und fehlerhaftem Paket sowie ZIP-Importe mit und ohne Komprimierung. Eine während des Imports gewählte automatische Kampagne bleibt anschließend aktiv. Der Abruf beginnt nur für die geöffnete Showbox oder die Seite, deren Kampagnen-Einstellungen gerade bedient werden.
+
+```sh
+python -m pytest -q tests/test_showbox_right_browser.py
+```
 
 Gezielt betroffene Workflows lassen sich mit folgenden vorhandenen Fixtures prüfen:
 
