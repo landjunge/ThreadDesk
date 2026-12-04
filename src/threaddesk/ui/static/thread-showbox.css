@@ -10,6 +10,16 @@
   white-space: nowrap;
 }
 
+.sidebar > .thread-showbox-tabs {
+  margin-bottom: 0;
+}
+
+.thread-showbox-tools-vertical {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
 .thread-showbox-tabs [aria-selected="true"] {
   border-color: var(--brand, var(--border-strong));
   background: var(--bg-raised);
