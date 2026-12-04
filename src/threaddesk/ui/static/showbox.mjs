@@ -525,7 +525,7 @@ function layerOpacity(metadata, time, reduced) {
 }
 
 export function mountShowbox(host, {
-  app, seite, baseUrl, pollIntervalMs = 30_000, locale = "de", onStatus,
+  app, seite, baseUrl, pollIntervalMs = 30_000, locale = "de", onStatus, canSync = () => true,
 }) {
   requireValue(APPS.has(app) && SIDES.has(seite), "Invalid Showbox channel");
   requireValue(integer(pollIntervalMs, 250, 3_600_000), "Invalid Showbox sync interval");
@@ -716,7 +716,7 @@ export function mountShowbox(host, {
 
   async function sync() {
     await restored;
-    if (scope.signal.aborted) return;
+    if (scope.signal.aborted || !canSync()) return;
     if (!baseUrl) {
       showStatus(active ? "ready" : "unavailable");
       return;

@@ -9,6 +9,7 @@ function initializeChannel(toggle) {
   const campaignSelect = setting("campaign");
   const campaignImport = setting("import");
   const campaignStatus = setting("import-status");
+  const preferences = toggle.closest("details");
   let selectedTab = "tools";
   let mountedHost;
   let player;
@@ -61,6 +62,8 @@ function initializeChannel(toggle) {
       seite: side,
       baseUrl: host.dataset.showboxBaseUrl,
       locale: document.documentElement.lang,
+      canSync: () => selectedTab === "showbox"
+        || (preferences.open && campaignSettings.matches(":focus-within")),
       onStatus: ({ selection }) => {
         if (mountedHost !== host) return;
         explicitCampaign = selection;
@@ -118,6 +121,7 @@ function initializeChannel(toggle) {
     const id = campaignSelect.value || null;
     changeCampaign(controller => controller.selectCampaign(id));
   });
+  campaignSettings.addEventListener("focusin", () => { player?.refresh(); });
   campaignImport.addEventListener("change", async () => {
     const file = campaignImport.files[0];
     if (file) await changeCampaign(controller => controller.importCampaign(file));
@@ -133,6 +137,7 @@ function initializeChannel(toggle) {
     if (!tab) return;
     selectedTab = tab.dataset.threadShowboxTab;
     showSelectedTab();
+    if (selectedTab === "showbox") player?.refresh();
   });
   document.addEventListener("keydown", (event) => {
     const tab = localTab(event.target);

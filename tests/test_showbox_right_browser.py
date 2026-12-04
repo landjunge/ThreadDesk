@@ -15,6 +15,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
     browser, url = design_browser
     page = browser.new_page(viewport={"width": 940, "height": 664})
     state = {"publication": 1, "version": "1", "bad_digest": False, "offline": False}
+    polled_sides = []
 
     def serve_campaign(route):
         left = "/links/" in route.request.url
@@ -32,6 +33,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         }
         body = json.dumps(project).encode()
         if route.request.url.endswith("current.json"):
+            polled_sides.append(side)
             checksum = "0" * 64 if not left and state["bad_digest"] else hashlib.sha256(body).hexdigest()
             body = json.dumps({
                 "app": "threaddesk", "seite": side, "kampagne": "pilot",
@@ -49,10 +51,24 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         left_tab = page.locator("#thread-showbox-links-tab")
         left_showbox = page.locator("[data-showbox-app=threaddesk][data-showbox-seite=links]")
         showbox = page.locator("[data-showbox-app=threaddesk][data-showbox-seite=rechts]")
+        preferences = page.locator(".preferences > summary")
+        campaign_select = page.locator("[data-thread-showbox-campaign=rechts]")
         expect(tools).to_be_visible()
+        expect(left_showbox).to_have_count(1)
+        expect(showbox).to_have_count(1)
+        page.clock.fast_forward(31_000)
+        assert polled_sides == []
+
         left_tab.click()
         expect(left_showbox).to_have_attribute("data-showbox-version", "11")
         assert page.locator("#thread-tools-links-tab").bounding_box()["y"] == left_tab.bounding_box()["y"]
+        assert polled_sides == ["links"]
+        preferences.click()
+        campaign_select.focus()
+        expect(showbox).to_have_attribute("data-showbox-version", "1")
+        expect(tools).to_be_visible()
+        assert polled_sides == ["links", "rechts"]
+        preferences.click()
         control.click()
         expect(showbox).to_have_attribute("data-showbox-version", "1")
         assert page.locator("#thread-tools-rechts-tab").bounding_box()["y"] == control.bounding_box()["y"]
@@ -64,6 +80,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         expect(page.locator("#thread-tools-rechts-tab")).to_be_focused()
         expect(tools).to_be_visible()
         control.click()
+        page.wait_for_load_state("networkidle")
 
         state.update(publication=2, version="2")
         page.clock.fast_forward(31_000)
@@ -78,14 +95,14 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         page.reload()
         control.click()
         expect(showbox).to_have_attribute("data-showbox-version", "2")
+        page.wait_for_load_state("networkidle")
 
         state.update(publication=4, version="1", bad_digest=False, offline=False)
         page.clock.fast_forward(31_000)
         expect(showbox).to_have_attribute("data-showbox-publication", "4")
         expect(showbox).to_have_attribute("data-showbox-version", "1")
 
-        page.locator(".preferences > summary").click()
-        campaign_select = page.locator("[data-thread-showbox-campaign=rechts]")
+        preferences.click()
         expect(campaign_select).to_have_value("")
         png = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=="

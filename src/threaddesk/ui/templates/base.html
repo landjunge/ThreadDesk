@@ -70,13 +70,16 @@
             {% endfor %}
           </nav>
           {% if showbox_base_url %}
-          {% for side, label_suffix in [('links', 'left'), ('rechts', 'right')] %}
+          {% for side, show_label, campaign_label in [
+            ('links', t("showbox.show_left"), t("showbox.campaign_left")),
+            ('rechts', t("showbox.show_right"), t("showbox.campaign_right"))
+          ] %}
           <label class="thread-showbox-setting" hidden>
             <input type="checkbox" data-thread-showbox-toggle="{{ side }}" checked />
-            {{ t("showbox.show_" ~ label_suffix) }}
+            {{ show_label }}
           </label>
           <div class="thread-showbox-import" data-thread-showbox-campaign-settings="{{ side }}" hidden>
-            <label>{{ t("showbox.campaign_" ~ label_suffix) }}
+            <label>{{ campaign_label }}
               <select data-thread-showbox-campaign="{{ side }}"><option value="">{{ t("showbox.automatic") }}</option></select>
             </label>
             <label>{{ t("showbox.import") }}
