@@ -331,7 +331,7 @@ overwrite fallback.
 | Issued source / ausgestellter Stand | `issue_handoff`, `get_issued_handoff`, `bind_handoff_run` | No |
 | Bound questions / Rückfragen | `record_handoff_question`, `answer_handoff_question` | No; recorded answer is not agent resume |
 | Knowledge / Wiedereinstieg | `knowledge_manage`, `get_reentry` | No |
-| Owner search / Suche | read-only `search_threads`, read-only `search_entries` | No; owner-enabled local search (`threaddesk search --enable`) and derived whiteboard search (`td search-entries`), local stdio only |
+| Owner search / Suche | `search_threads`, `search_entries`, `search_all` | No; local stdio only. Thread-field search requires owner-enabled local search. `search_all` combines bounded thread and whiteboard-entry results and reports per-source mode, completeness, coverage and whether more results are available. Partial results are not empty-result proof. Searches may update derived indexes, never canonical thread or entry records. |
 | Return inbox / Nutzerentscheidung | `import_return`, `list_returns`, `get_return`, `review_return` | No |
 | Existing Gnom binding / callback | `bind_gnom_job`, `receive_gnom_callback`, `list_gnom_jobs` | No |
 | Local gate / board | `check_gate`, `dashboard` | No; ThreadDesk LocalGate is not the TollGate product |
