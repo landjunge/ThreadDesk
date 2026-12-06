@@ -1,6 +1,7 @@
 """Inert Authority Envelope import, without caller-selected file access."""
 from threaddesk.core.authority_event import EVENT_TYPES, REQUIRED, SOURCE_TOOLS
 from threaddesk.graph import AuthorityGraph
+from threaddesk.services.authority_projection import project_snapshot
 from threaddesk.services.commands.model import CommandSpec
 from threaddesk.services.commands.schemas import TEXT, array, choice, obj
 
@@ -23,9 +24,22 @@ def specifications():
         "Validate supplied Authority Envelope v1 events and return an inert graph snapshot. Verifies event hashes; does not grant authority, persist events, execute, or read/write caller-selected paths.",
         obj({"events": array(event, 1000)}, ("events",)), _import,
     )
+    yield CommandSpec(
+        "authority.projection", "authority",
+        "Validate supplied Authority Envelope v1 events and return a knowledge-map-shaped projection "
+        "(nodes/relations) so tool-family activity can be layered onto the ThreadDesk map. "
+        "Does not grant authority, persist events, execute, or read/write caller-selected paths.",
+        obj({"events": array(event, 1000)}, ("events",)), _projection,
+    )
 
 
 def _import(_service, args):
     graph = AuthorityGraph()
     added = graph.ingest(args["events"])
     return {**graph.snapshot().to_dict(), "imported": added}
+
+
+def _projection(_service, args):
+    graph = AuthorityGraph()
+    graph.ingest(args["events"])
+    return project_snapshot(graph.snapshot())
