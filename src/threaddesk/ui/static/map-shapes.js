@@ -185,6 +185,22 @@ window.ThreadDeskMapShapes = dimensions => {
     return `M${x1.toFixed(1)} ${y1.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   };
 
+  // Subtle group region behind each project/tool cluster so related nodes read
+  // as one area. Purely visual; nodes and edges stay on top.
+  const clusterBackdrop = (region) => {
+    const group = el("g", {class: "map-cluster", "data-cluster-key": region.key});
+    const rect = el("rect", {
+      class: "map-cluster-backdrop",
+      x: region.x, y: region.y, width: region.width, height: region.height, rx: 28,
+    });
+    const label = el("text", {
+      class: "map-cluster-label", x: region.x + 18, y: region.y + 26, "text-anchor": "start",
+    });
+    label.textContent = region.name;
+    group.append(rect, label);
+    return group;
+  };
+
   const ACTOR_COLORS = {ink: "#8b909a", moss: "#6f8f78", clay: "#a68462",
     sea: "#6d8ea3", plum: "#8d7ea8", sand: "#b1a27a"};
 
@@ -247,5 +263,5 @@ window.ThreadDeskMapShapes = dimensions => {
   };
 
   return {SHAPE, TONE, EDGE, GLYPH, SIZE, MARK, MARK_AT, shapeOf, toneOf, radiusOf,
-    el, outline, caption, defs, backdrop, edgePath, drawEdge, drawNode};
+    el, outline, caption, defs, backdrop, edgePath, drawEdge, drawNode, clusterBackdrop};
 };

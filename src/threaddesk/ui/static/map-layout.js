@@ -193,6 +193,31 @@
       occupy(placed);
     });
 
+    // Expose the derived regions (read-only side channel on the result Map) so
+    // the renderer can draw a subtle backdrop per group. Iterating the Map is
+    // unaffected by this custom property.
+    const regions = [];
+    clusterList.forEach(cluster => {
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, count = 0;
+      cluster.nodes.forEach(node => {
+        const point = points.get(node.id);
+        if (!point) return;
+        minX = Math.min(minX, point.x); maxX = Math.max(maxX, point.x);
+        minY = Math.min(minY, point.y); maxY = Math.max(maxY, point.y);
+        count += 1;
+      });
+      if (!count) return;
+      regions.push({
+        key: cluster.key,
+        name: named.get(cluster.key) || cluster.key,
+        x: minX - 96, y: minY - 128,
+        width: Math.max(0, maxX - minX) + 192,
+        height: Math.max(0, maxY - minY) + 256,
+        ids: cluster.nodes.map(node => node.id),
+      });
+    });
+    points.clusters = regions;
+
     return points;
   };
 })();

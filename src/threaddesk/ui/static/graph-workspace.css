@@ -51,6 +51,9 @@
 .map-page:not([data-color-mode="status"]) .map-node[data-tone="fresh"] .map-node-mark { color:var(--tone-fresh); }
 .map-node.has-future-time .map-node-shape { stroke-dasharray:3 3; }
 .map-node[data-fixed="true"] .map-node-shape { stroke-width:2px; }
+.map-cluster-backdrop { fill:var(--bg-elevated); fill-opacity:.42; stroke:var(--border-strong); stroke-opacity:.6; stroke-width:1px; }
+.map-cluster-label { font-size:var(--text-xs); letter-spacing:.06em; text-transform:uppercase; fill:var(--fg-muted); opacity:.75; pointer-events:none; }
+.map-page.has-selection .map-cluster-backdrop { fill-opacity:.22; }
 [data-map-detail-activity] { white-space:pre-line; }
 .map-node-list { flex:1 1 0; min-width:0; overflow:auto; border:1px solid var(--border-strong); padding:12px; }
 .map-node-list h2 { margin-top:0; }
