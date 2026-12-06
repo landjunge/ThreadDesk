@@ -108,20 +108,31 @@ class EntryIndex:
             if path.is_file() and not path.is_symlink():
                 path.unlink()
 
-    def scan(self, *, abort_thread=None, deadline=None):
+    def scan(self, *, abort_thread=None, deadline=None, manifests=None):
+        """Index every board, stopping at the deadline if there is one.
+
+        No resume cursor on purpose: skipping the boards before a stored position would
+        also skip a board whose content changed, and a stale index that quietly keeps
+        answering is worse than a slow one. ``manifests`` lets a caller that has already
+        swept the files hand the result over, so one search does not stat everything
+        three times, and ``unseen_boards`` plus ``direct_hits`` keep an unfinished scan
+        from turning into a wrong answer.
+        """
         if not self._fts:
             return self.status()
         self._meta("complete", "0")
         self._meta("generation", "")
         on_disk = set(self._thread_ids())
         stored = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
+        swept = dict(manifests or {})
         for thread_id in sorted(on_disk | stored):
             if deadline is not None and monotonic() >= deadline:
                 return {**self.status(), "rebuilding": True}
             if thread_id not in on_disk:
                 self._transaction(lambda gone=thread_id: self._delete_thread(gone))
                 continue
-            manifest = self._manifest(thread_id)
+            manifest = swept.get(thread_id) or self._manifest(thread_id)
+            swept[thread_id] = manifest
             if self._current(thread_id) == manifest[:3]:
                 continue
             self._transaction(
@@ -129,8 +140,87 @@ class EntryIndex:
                 abort=abort_thread == thread_id,
             )
         self._meta("generation", self._fingerprint())
-        self._meta("complete", "1" if self._fts and not self.check() else "0")
-        return self.status()
+        self._meta("complete", "1" if self._fts and not self.check(swept) else "0")
+        return {**self.status(), "rebuilding": False}
+
+    def coverage(self):
+        """How much of the workspace the index has actually seen."""
+        total = len(self._thread_ids())
+        scanned = self._db.execute("SELECT COUNT(*) FROM thread_manifest").fetchone()[0]
+        complete = bool(self._fts and self._meta_get("complete") == "1")
+        return {
+            "scanned_boards": min(scanned, total),
+            "total_boards": total,
+            "may_be_incomplete": not complete or scanned < total,
+        }
+
+    def unseen_boards(self):
+        """Boards that exist on disk but have no manifest row yet.
+
+        These are exactly the boards a query cannot match through FTS, so they are what
+        a direct pass has to read while the index is still being built.
+        """
+        stored = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
+        return [thread_id for thread_id in self._thread_ids() if thread_id not in stored]
+
+    def manifests(self):
+        """One sweep of the workspace: thread ids with their manifest, no repeats."""
+        return {thread_id: self._manifest(thread_id) for thread_id in self._thread_ids()}
+
+    def direct_hits(self, text, *, limit=20, deadline=None, thread_id=None, actor=None,
+                    entry_type=None, since=None, until=None, include_archived=False):
+        """Match boards the index has not seen yet, straight from the canonical files.
+
+        The index is derived data, so while it is still being built a real entry can be
+        invisible and the caller gets "no hits" for text that is on disk. This reads the
+        files directly, within the caller's deadline, so an incomplete index never turns
+        into a wrong answer. The JSON files stay the only authority.
+        """
+        if not self._fts or not isinstance(text, str) or not text.strip():
+            return []
+        terms = [term.casefold() for term in text.split()]
+        if any(len(term) < 3 for term in terms):
+            return []
+        wanted = self._direct_targets(thread_id)
+        out = []
+        for board in wanted:
+            if deadline is not None and monotonic() >= deadline:
+                break
+            if board != thread_id and thread_id is not None:
+                continue
+            # Records carry no status; it belongs to the thread, as in _write_thread.
+            board_status = self._status_of(self.root / "threads" / f"{board}.json")
+            for record in self._records(board):
+                folded = record["text"].casefold()
+                if not all(term in folded for term in terms):
+                    continue
+                if actor is not None and record["actor"] != actor:
+                    continue
+                if entry_type is not None and record["entry_type"] != entry_type:
+                    continue
+                if not include_archived and board_status == "archived":
+                    continue
+                if since is not None and record["created_at"] < str(since):
+                    continue
+                if until is not None and record["created_at"] > str(until):
+                    continue
+                snippet, start, end = self._snippet(
+                    board, record["source_rel"], record["field"], terms
+                )
+                out.append(EntryHit(
+                    board, record["entry_id"] or "", record["ordinal"], record["field"],
+                    record["actor"], record["entry_type"], record["created_at"],
+                    self._title(board), snippet, start, end, record["source_hash"],
+                ))
+                if len(out) >= limit:
+                    return out
+        return out
+
+    def _direct_targets(self, thread_id):
+        if thread_id is not None:
+            known = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
+            return [thread_id] if thread_id not in known else []
+        return self.unseen_boards()
 
     def query(self, text, *, limit=20, cursor=None, thread_id=None, actor=None,
               entry_type=None, since=None, until=None, include_archived=False, sort="rank"):
@@ -206,7 +296,12 @@ class EntryIndex:
         complete = self._fts and self._meta_get("complete") == "1"
         return EntryPage(hits=hits, mode="fts5", complete=complete, next_cursor=nxt, generation=generation)
 
-    def check(self):
+    def check(self, manifests=None):
+        """Compare stored manifests against the workspace.
+
+        ``manifests`` is the caller's own sweep; passing it keeps one search from
+        stat-ing every entry file a second and third time.
+        """
         stored = {
             row[0]: row[1:]
             for row in self._db.execute(
@@ -217,7 +312,7 @@ class EntryIndex:
         seen = set()
         for thread_id in self._thread_ids():
             seen.add(thread_id)
-            current = self._manifest(thread_id)
+            current = (manifests or {}).get(thread_id) or self._manifest(thread_id)
             row = stored.get(thread_id)
             if row is None:
                 problems.append({"thread_id": thread_id, "problem": "missing"})
