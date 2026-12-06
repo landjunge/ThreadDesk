@@ -35,7 +35,11 @@
   let renderer = null, scene, camera, nodeMesh = null, edgeLines = null;
   let instancedIds = [], byIdMap = new Map(), selectedId = null;
   let controller = null, raycaster = null, pointer = {x: 0, y: 0};
-  let requestId = 0;
+  let requestId = 0, rafId = 0;
+  let currentGraph = null;
+  let qualityTier = 1;            // 1 = high (WebGL2), 0 = low (WebGL1/reduced)
+  let frameCount = 0, fpsStart = 0;
+  const fpsEl = root.querySelector("[data-map3d-fps]");
   const state = {query: "", kind: "", status: ""};
 
   const detailTitle = root.querySelector("[data-map3d-detail-title]");
@@ -46,6 +50,7 @@
 
   function dispose() {
     requestId += 1;
+    cancelAnimationFrame(rafId);
     if (nodeMesh) { nodeMesh.geometry.dispose(); nodeMesh.material.dispose(); nodeMesh = null; }
     if (edgeLines) { edgeLines.geometry.dispose(); edgeLines.material.dispose(); edgeLines = null; }
     if (renderer) { renderer.dispose(); renderer = null; }
@@ -57,6 +62,7 @@
   function build(graph, container) {
     const positions = window.ThreadDeskMap3dLayout(graph.nodes, graph.relations);
     const isWebGL2 = !!document.createElement("canvas").getContext("webgl2");
+    qualityTier = isWebGL2 ? 1 : 0;
     const segments = isWebGL2 ? 8 : 4;
     const maxPixelRatio = isWebGL2 ? Math.min(2, window.devicePixelRatio || 1) : 1;
 
@@ -71,6 +77,7 @@
     const width = container.clientWidth || 800, height = container.clientHeight || 600;
     renderer.setSize(width, height);
     renderer.setClearColor(0x070f14, 1);
+    frameCount = 0; fpsStart = 0;
 
     scene = new THREE.Scene();
     scene.background = null;
@@ -160,7 +167,22 @@
 
   function animate() {
     if (!renderer) return;
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    // FPS probe for performance reporting and automatic quality reduction:
+    // after ~90 rendered frames (~1.5s) report the measured rate and drop to
+    // the reduced tier when it cannot hold 24 FPS (the iMac-2015 reference).
+    if (frameCount === 0) fpsStart = performance.now();
+    frameCount += 1;
+    if (frameCount === 90) {
+      const elapsed = performance.now() - fpsStart;
+      const fps = (frameCount * 1000) / Math.max(1, elapsed);
+      if (fpsEl) fpsEl.textContent = `≈ ${Math.round(fps)} FPS`;
+      if (fps < 24 && qualityTier === 1) {
+        qualityTier = 0;
+        const graph = currentGraph;
+        if (graph) { dispose(); build(graph, root.querySelector("[data-map3d-stage]")); }
+      }
+    }
     controller && controller.update();
     renderer.render(scene, camera);
   }
@@ -263,6 +285,7 @@
       const graph = await response.json();
       if (ticket !== requestId) return;
       if (!graph || !Array.isArray(graph.nodes)) throw Error("graph_unavailable");
+      currentGraph = graph;
       const container = root.querySelector("[data-map3d-stage]");
       dispose();
       build(graph, container);
