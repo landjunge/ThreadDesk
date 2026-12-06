@@ -653,9 +653,11 @@ class ThreadService:
             value = IssuedHandoffs(self).get(**arguments)
         return {"found": value is not None, "issued": value}
 
-    def bind_handoff_run(self, arguments: dict) -> dict:
+    def bind_handoff_run(self, arguments: dict, *, authenticated_principal=None) -> dict:
         from threaddesk.services.issued_handoffs import IssuedHandoffs
-        return IssuedHandoffs(self).bind(arguments)
+        return IssuedHandoffs(self).bind(
+            arguments, authenticated_principal=authenticated_principal
+        )
 
     def receive_return(self, payload: dict, *, strict_binding: bool = False) -> dict:
         from threaddesk.services.return_inbox import ReturnInbox

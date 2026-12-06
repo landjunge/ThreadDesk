@@ -368,7 +368,8 @@ its own value (currently1), not the thread revision. The original `task_id`
 {"handoff_id":"<issued-id>","handoff_revision":1,
  "task_id":"<original-thread-id>:task","bridge_task_id":"kb-task-1",
  "run_id":"accepted-run-1","worker":"codex","expected_thread_revision":7,
- "principal_ref":"configured-chatgpt","operator_scope":"configured-workspace",
+ "principal_ref":"<SHA256 of canonical authenticated KiraBridge principal>",
+ "operator_scope":"<KiraBridge-signed operator scope>",
  "request_hash":"<64-lowercase-hex-sha256>"}
 ```
 
@@ -377,9 +378,32 @@ Strings are nonempty and bounded to512 characters; revisions are integers.
 `request_hash` fingerprints the Bridge execution request, not external identity.
 The run ID first records the observed accepted task/run; a session or actor claim
 is separate and is **not** an authenticated external-model identity. Same binding
-returns `duplicate:true`; a different run/scope/principal/hash conflicts. The
-local peer is already trusted by its configured OS/Bridge boundary; caller-supplied
-`principal_ref` is an audit reference, not independent multi-tenant authorization.
+returns `duplicate:true`; a different run/scope/principal/hash conflicts. Without
+authenticated transport metadata, a caller-supplied `principal_ref` remains an
+unverified audit claim, not independent multi-tenant authorization.
+
+For tool calls made through the configured local KiraBridge read/dynamic proxy,
+KiraBridge supplies
+`_meta.kirabridge.auth.v1`: a short-lived HMAC assertion bound to its authenticated
+client principal, the exact ThreadDesk workspace, tool name, argument digest,
+connection generation, request ID and (when present) KiraBridge task ID. The key
+is generated per peer connection and passed only to that configured child; the
+assertion is verified before tool dispatch, expires after 30 seconds and each
+request ID is accepted once. This proves which KiraBridge client principal sent
+the request, not a person, model or worker identity. A `bind_handoff_run` with a
+verified assertion must use `principal_ref = SHA256(canonical(principal))` and
+the signed operator scope; the stored `binding_identity` records the verified
+transport principal separately from `actor_claim`, `session_id` and `worker`.
+The stdio server advertises `experimental.threaddesk.kirabridge_auth.version=1`
+at initialize; KiraBridge requires this exact version before local
+`bind_handoff_run` writes.
+Bindings from direct stdio clients without the assertion remain explicitly
+`unverified`. This same-user local-process trust boundary does not protect
+against a compromised KiraBridge process or another process with equivalent
+access to its child environment. The separate file-byte transfer protocol keeps
+its existing operation-ID and durable-receipt contract and is outside this
+principal assertion. The optional remote HandoffPeer uses its separate pinned
+HTTPS/Bearer `subject_ref` contract; this local stdio assertion does not cover it.
 The new protocol does not grant permissions claimed in an imported handoff.
 
 `import_return` keeps its existing payload shape, with optional boolean

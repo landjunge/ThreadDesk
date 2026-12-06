@@ -217,6 +217,7 @@ class IssuedHandoffs:
             "operation_id": operation_id,
             "request_hash": request_hash,
             "binding": None,
+            "binding_identity": None,
             "issued_at": now_iso(),
         }
         self.store.save_issued_handoff(payload["handoff_id"], record)
@@ -304,7 +305,7 @@ class IssuedHandoffs:
             "content_hash": record["content_hash"],
         }
 
-    def bind(self, args):
+    def bind(self, args, *, authenticated_principal=None):
         required = {
             "handoff_id",
             "handoff_revision",
@@ -339,6 +340,30 @@ class IssuedHandoffs:
             raise ManagementError(
                 "validation_error", "request_hash muss ein SHA256-Fingerabdruck sein."
             )
+        if authenticated_principal is None:
+            binding_identity = {
+                "status": "unverified",
+                "source": "no_authenticated_transport_context",
+            }
+        else:
+            principal_ref = digest(authenticated_principal.principal)
+            if args["principal_ref"] != principal_ref:
+                raise ManagementError(
+                    "principal_binding_conflict",
+                    "principal_ref does not match the authenticated KiraBridge principal.",
+                )
+            if args["operator_scope"] != authenticated_principal.operator_scope:
+                raise ManagementError(
+                    "scope_conflict",
+                    "operator_scope does not match the authenticated KiraBridge workspace.",
+                )
+            binding_identity = {
+                "status": "verified_transport_principal",
+                "source": authenticated_principal.scheme,
+                "principal_ref": principal_ref,
+                "operator_scope": authenticated_principal.operator_scope,
+                "bridge_task_id": authenticated_principal.task_id,
+            }
         reject_secrets(json.dumps(args, ensure_ascii=False))
         with self.store.transaction():
             record = self.get(handoff_id=args["handoff_id"])
@@ -364,12 +389,35 @@ class IssuedHandoffs:
                     "binding_conflict", "Übergabe-/Quellzuordnung stimmt nicht überein."
                 )
             if record["binding"] is not None:
-                if record["binding"] != args:
+                prior_identity = record.get("binding_identity")
+                if prior_identity is None:
+                    # Historical bindings predate authenticated KiraBridge context.
+                    prior_identity = {
+                        "status": "unverified",
+                        "source": "legacy_binding",
+                    }
+                    if record["binding"] == args and binding_identity["status"] == "unverified":
+                        return {
+                            "binding": record["binding"],
+                            "binding_identity": prior_identity,
+                            "duplicate": True,
+                        }
+                same_identity = (
+                    prior_identity.get("status") == binding_identity["status"]
+                    and prior_identity.get("source") == binding_identity["source"]
+                    and prior_identity.get("principal_ref") == binding_identity.get("principal_ref")
+                    and prior_identity.get("operator_scope") == binding_identity.get("operator_scope")
+                )
+                if record["binding"] != args or not same_identity:
                     raise ManagementError(
                         "binding_conflict",
                         "Übergabe ist bereits an einen anderen Lauf gebunden.",
                     )
-                return {"binding": record["binding"], "duplicate": True}
+                return {
+                    "binding": record["binding"],
+                    "binding_identity": prior_identity,
+                    "duplicate": True,
+                }
             current = self.store.get_thread(handoff["thread_id"])
             if current.revision != record["source"][
                 "thread_revision"
@@ -379,8 +427,13 @@ class IssuedHandoffs:
                     "Auftragsgrundlage hat sich vor Laufbindung geändert.",
                 )
             record["binding"] = dict(args)
+            record["binding_identity"] = binding_identity
             self.store.save_issued_handoff(handoff["handoff_id"], record)
-            return {"binding": record["binding"], "duplicate": False}
+            return {
+                "binding": record["binding"],
+                "binding_identity": binding_identity,
+                "duplicate": False,
+            }
 
     def check_return(self, payload, *, strict=False):
         if not ID.fullmatch(payload["handoff_id"]):

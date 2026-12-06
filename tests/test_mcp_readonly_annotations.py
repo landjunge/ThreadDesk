@@ -1,6 +1,6 @@
 """MCP read-effect annotations are explicit, not inferred from tool names."""
 
-from threaddesk.services.mcp import McpBridge, TOOLS
+from threaddesk.services.mcp import TOOLS, McpBridge
 
 
 def test_tools_advertise_only_reviewed_read_only_calls():
@@ -9,7 +9,7 @@ def test_tools_advertise_only_reviewed_read_only_calls():
     assert listed is TOOLS
     by_name = {tool["name"]: tool for tool in listed}
     for name in (
-        "list_threads", "get_thread", "current_thread", "get_reentry",
+        "list_threads", "get_thread", "current_thread", "get_reentry", "search_all",
         "list_snapshots", "thread_operation_status", "check_gate",
     ):
         assert by_name[name]["annotations"]["readOnlyHint"] is True
