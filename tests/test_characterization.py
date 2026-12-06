@@ -19,7 +19,6 @@ from threaddesk.services.mcp_commands import tool_name
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.ui import cli
 
-
 FIXTURES = Path(__file__).parent / "fixtures" / "json_store"
 
 
@@ -109,7 +108,7 @@ def test_cli_and_mcp_publish_the_current_command_and_tool_contracts(tmp_path: Pa
     bridge = McpBridge(ThreadService(JsonStore(tmp_path)))
     legacy_names = [
         "library_receive_status", "library_search", "library_file_info", "library_receive",
-        "knowledge_manage", "search_threads", "search_entries", "get_reentry",
+        "knowledge_manage", "search_threads", "search_all", "search_entries", "get_reentry",
         "record_handoff_question", "answer_handoff_question",
         "issue_handoff", "get_issued_handoff", "bind_handoff_run",
         "thread_operation_status", "thread_manage", "list_threads", "get_thread", "current_thread", "switch_thread", "add_note",

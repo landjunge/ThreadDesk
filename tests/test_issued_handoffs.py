@@ -6,6 +6,7 @@ import pytest
 
 from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import ManagementError
+from threaddesk.services.kirabridge_auth import AuthenticatedKiraBridgePrincipal, digest
 from threaddesk.services.mcp import McpBridge
 from threaddesk.services.return_contract import build
 from threaddesk.storage.json_store import JsonStore
@@ -93,8 +94,15 @@ def test_issue_is_durable_and_separate_from_thread_revision(svc):
 def test_binding_and_delivery_remain_unverified(svc):
     handoff = issue(svc)
     proposed = binding(handoff)
-    assert svc.bind_handoff_run(proposed)["duplicate"] is False
-    assert svc.bind_handoff_run(proposed)["duplicate"] is True
+    first = svc.bind_handoff_run(proposed)
+    assert first["duplicate"] is False
+    assert first["binding_identity"] == {
+        "status": "unverified",
+        "source": "no_authenticated_transport_context",
+    }
+    replay = svc.bind_handoff_run(proposed)
+    assert replay["duplicate"] is True
+    assert replay["binding_identity"]["status"] == "unverified"
     with pytest.raises(ManagementError):
         svc.bind_handoff_run({**proposed, "run_id": "other-run"})
     payload = returned(handoff)
@@ -105,6 +113,62 @@ def test_binding_and_delivery_remain_unverified(svc):
     # Known identical delivery stays the original receipt after later user work.
     assert svc.receive_return(payload, strict_binding=True)["duplicate"]
     assert len(svc.returns()) == 1
+
+
+def test_kirabridge_principal_is_verified_separately_from_actor_claim(svc):
+    handoff = issue(svc)
+    workspace_ref = digest(str(svc.store.workspace_path))
+    principal = AuthenticatedKiraBridgePrincipal(
+        principal="local",
+        workspace_ref=workspace_ref,
+        operator_scope=workspace_ref,
+        request_id="a" * 32,
+        connection_id="b" * 32,
+        task_id="td-dynamic-binding",
+        issued_at=1,
+    )
+    arguments = {
+        **binding(handoff),
+        "principal_ref": digest(principal.principal),
+        "operator_scope": principal.operator_scope,
+        "actor_claim": "claimed-codex-agent",
+    }
+
+    result = svc.bind_handoff_run(arguments, authenticated_principal=principal)
+
+    assert result["duplicate"] is False
+    assert result["binding"]["actor_claim"] == "claimed-codex-agent"
+    assert result["binding_identity"] == {
+        "status": "verified_transport_principal",
+        "source": "kirabridge_hmac_v1",
+        "principal_ref": digest("local"),
+        "operator_scope": workspace_ref,
+        "bridge_task_id": "td-dynamic-binding",
+    }
+    stored = svc.get_issued_handoff(handoff_id=handoff["handoff_id"])["issued"]
+    assert stored["binding_identity"]["status"] == "verified_transport_principal"
+    replay_context = AuthenticatedKiraBridgePrincipal(
+        principal=principal.principal,
+        workspace_ref=principal.workspace_ref,
+        operator_scope=principal.operator_scope,
+        request_id="e" * 32,
+        connection_id="f" * 32,
+        task_id="td-dynamic-replay",
+        issued_at=2,
+    )
+    assert svc.bind_handoff_run(arguments, authenticated_principal=replay_context)["duplicate"]
+    with pytest.raises(ManagementError) as wrong_principal:
+        svc.bind_handoff_run(
+            {**arguments, "run_id": "other-run", "principal_ref": "a" * 64},
+            authenticated_principal=principal,
+        )
+    assert wrong_principal.value.code == "principal_binding_conflict"
+    with pytest.raises(ManagementError) as wrong_scope:
+        svc.bind_handoff_run(
+            {**arguments, "run_id": "other-run", "operator_scope": "c" * 64},
+            authenticated_principal=principal,
+        )
+    assert wrong_scope.value.code == "scope_conflict"
 
 
 def test_first_stale_return_rejected_without_any_newer_return(svc):

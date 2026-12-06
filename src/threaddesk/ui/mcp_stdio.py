@@ -38,7 +38,10 @@ def handle(bridge: McpBridge, req: dict[str, Any]) -> dict[str, Any] | None:
             rid,
             {
                 "protocolVersion": "2024-11-05",
-                "capabilities": {"tools": {"listChanged": True}},
+                "capabilities": {
+                    "tools": {"listChanged": True},
+                    "experimental": {"threaddesk.kirabridge_auth": {"version": 1}},
+                },
                 "serverInfo": {"name": "threaddesk", "version": _package_version()},
             },
         )
@@ -48,7 +51,11 @@ def handle(bridge: McpBridge, req: dict[str, Any]) -> dict[str, Any] | None:
         return _msg(rid, {"tools": bridge.list_tools()})
     if method == "tools/call":
         name = str(params.get("name") or "")
-        raw = bridge.call(name, params.get("arguments", {}))
+        raw = bridge.call(
+            name,
+            params.get("arguments", {}),
+            transport_meta=params.get("_meta"),
+        )
         if raw.get("ok"):
             result = raw.get("result")
             text = json.dumps(result, ensure_ascii=False, indent=2)
