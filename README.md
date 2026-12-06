@@ -46,6 +46,7 @@
 - **Organize project work.** Keep notes, decisions and whiteboard entries in threads. Follow relationships in the activity graph and restore accidentally removed threads from the trash.
 - **Collect threads for KiraBridge (in development).** Mark threads with K1, K2 or K3 to find them and their whiteboards in the matching KiraBridge collection. [Interface guide](docs/UI-SCHEMA.md)
 - **Find files and knowledge.** Import complete files from folders, selections or ZIP archives. The local index records file names, origin and excerpts from supported text formats.
+- **Search project context.** Unified MCP search combines thread fields and whiteboard entries in one bounded response and reports coverage limitations.
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
 
@@ -86,6 +87,7 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Threads für KiraBridge sammeln (in Entwicklung).** Markiere Threads mit K1, K2 oder K3, um sie und ihre Whiteboards in der passenden KiraBridge-Sammlung zu finden. [Oberflächenbeschreibung](docs/UI-SCHEMA.md)
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
+- **Projektkontext durchsuchen.** Die einheitliche MCP-Suche bündelt Thread-Felder und Whiteboard-Einträge in einer begrenzten Antwort und weist Abdeckungslücken aus.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
