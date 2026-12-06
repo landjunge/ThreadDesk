@@ -336,6 +336,8 @@ class McpBridge:
         self.allowed_scopes = None if allowed_scopes is None else frozenset(allowed_scopes)
         self.registry = registry
         self._commands = None
+        from threaddesk.services.kirabridge_auth import KiraBridgeAuthVerifier
+        self._kirabridge_auth = KiraBridgeAuthVerifier()
 
     @property
     def commands(self):
@@ -362,16 +364,32 @@ class McpBridge:
     def tools_revision(self):
         return self.commands.revision()
 
-    def call(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    def call(
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        *,
+        transport_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         args = {} if arguments is None else arguments
         try:
+            authenticated_principal = self._kirabridge_auth.verify(
+                transport_meta,
+                tool=name,
+                arguments=args,
+                workspace=(
+                    str(self.svc.store.workspace_path)
+                    if self.svc is not None
+                    else ""
+                ),
+            )
             if self.allowed_scopes is not None and name not in {"command_catalog", "command_query", "command_invoke"} and not name.startswith("td_"):
                 app = self.commands.application
                 spec = app.registry.get(name)
                 available = app.registry.availability(spec, app.scopes, "mcp")
                 if available != "available":
                     raise ManagementError(available, "Command is not currently available")
-            result = self._dispatch(name, args)
+            result = self._dispatch(name, args, authenticated_principal=authenticated_principal)
             read_names = _READ_ONLY_TOOLS | {"library_query"}
             if not name.startswith("td_") and name not in read_names and name not in {"library_manage", "command_invoke"}:
                 from threaddesk.services.library_refresh import refresh_existing
@@ -384,7 +402,7 @@ class McpBridge:
             return {"ok": False, "isError": True, "error": type(exc).__name__}
         return {"ok": True, "isError": False, "result": result}
 
-    def _dispatch(self, name: str, args: dict[str, Any]) -> Any:
+    def _dispatch(self, name: str, args: dict[str, Any], *, authenticated_principal=None) -> Any:
         if name.startswith("td_"):
             return self.commands.call(name, args)
         if name in {"command_catalog", "command_query", "command_invoke"}:
@@ -455,7 +473,9 @@ class McpBridge:
                 raise ManagementError("validation_error", "Unbekanntes Übergabefeld.")
             return self.svc.get_issued_handoff(**args)
         if name == "bind_handoff_run":
-            return self.svc.bind_handoff_run(args)
+            return self.svc.bind_handoff_run(
+                args, authenticated_principal=authenticated_principal
+            )
         if name == "thread_operation_status":
             state = operation_status(self.svc, args)
             if state["found"] and state["result"]["thread"] is not None:
