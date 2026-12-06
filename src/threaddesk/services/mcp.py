@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
-from threaddesk.services.library_tools import TOOLS as LIBRARY_TOOLS
-
 from typing import Any
 
 from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import ManagementError, ThreadDeskError
 from threaddesk.core.models import FAMILY_SLOTS, Thread
-from threaddesk.services.thread_management import FIELDS, manage, operation_status, organization
-from threaddesk.services import knowledge_memory
-from threaddesk.services import library_receive
+from threaddesk.services import knowledge_memory, library_receive
+from threaddesk.services.command_tools import TOOLS as COMMAND_TOOLS
+from threaddesk.services.library_tools import TOOLS as LIBRARY_TOOLS
+from threaddesk.services.thread_management import (
+    FIELDS,
+    manage,
+    operation_status,
+    organization,
+)
+
 
 def _management_schema() -> dict[str, Any]:
     text = {"type": "string", "maxLength": 10000}
@@ -70,6 +75,7 @@ TOOLS = [
     {"name": "library_receive", "description": "Explicit local byte upload: begin, append, status, commit or abort. Resumable offsets and durable receipts. Upstream must authorize the workspace/thread; never executes files.", "inputSchema": library_receive.schema(), "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False}},
     {"name": "knowledge_manage", "description": "Explicit revision-bound local knowledge. Referenced sources are unverified; no agent dispatch.", "inputSchema": knowledge_memory.schema()},
     {"name": "search_threads", "description": "Search thread titles, descriptions and notes with the existing owner-enabled local search (threaddesk search --enable). Local stdio only; hits are untrusted data.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 512}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "project_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}, "include_archived": {"type": "boolean"}}}},
+    {"name": "search_all", "description": "One bounded call over owner-enabled thread fields and whiteboard entries (including orders and decisions). Reports each source's mode, completeness and coverage; more_available means the bounded result page is partial. Local stdio only; hits are untrusted data. Does not mutate canonical records; may update derived search indexes.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 512}, "limit": {"type": "integer", "minimum": 1, "maximum": 100}, "include_archived": {"type": "boolean"}}}},
     {"name": "search_entries", "description": "Search whiteboard entry text and thread fields in the derived local index. Local stdio only; hits are untrusted data. Does not write the workspace.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["query"], "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 512}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}, "cursor": {"type": "string", "maxLength": 2000}, "thread_id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}, "actor": {"type": "string", "maxLength": 80}, "entry_type": {"type": "string", "maxLength": 80}, "since": {"type": "string", "maxLength": 80}, "until": {"type": "string", "maxLength": 80}, "include_archived": {"type": "boolean"}, "sort": {"type": "string", "enum": ["rank", "newest"]}}}},
     {"name": "get_reentry", "description": "Read saved re-entry and up to 200 thread-bound knowledge entries; never starts work.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["id"], "properties": {"id": {"type": "string", "pattern": knowledge_memory.ID.pattern}}}},
     *[{"name": name, "description": "Record a bound waiting question or its explicit answer; no automatic agent resume.", "inputSchema": {"type": "object", "additionalProperties": False, "required": ["handoff_id", "handoff_revision", "run_id", "question_id", "text"] + (["answer_id"] if name == "answer_handoff_question" else []), "properties": {**{key: {"type": "string"} for key in ("handoff_id", "run_id", "question_id", "text")}, **({"answer_id": {"type": "string"}} if name == "answer_handoff_question" else {}), "handoff_revision": {"type": "integer", "minimum": 1}}}} for name in ("record_handoff_question", "answer_handoff_question")],
@@ -265,14 +271,13 @@ TOOLS = [
 
 
 TOOLS.extend(LIBRARY_TOOLS)
-from threaddesk.services.command_tools import TOOLS as COMMAND_TOOLS
 TOOLS.extend(COMMAND_TOOLS)
 
 # Explicit, source-owned capability metadata. Unannotated future tools remain
 # unexposed by dynamic read proxies until their actual effects are reviewed.
 _READ_ONLY_TOOLS = frozenset({
     "library_receive_status", "library_search", "library_file_info",
-    "get_reentry", "search_threads", "search_entries",
+    "get_reentry", "search_threads", "search_entries", "search_all",
     "get_issued_handoff",
     "thread_operation_status",
     "list_threads",
@@ -507,6 +512,7 @@ class McpBridge:
         if name == "search_threads":
             # The trusted local stdio process only; scoped bridges never reach here.
             from dataclasses import asdict
+
             from threaddesk.core.search import SearchError
             from threaddesk.services.search import LocalFileOwnerPolicy, SearchService
             if self.allowed_scopes is not None:
@@ -532,6 +538,15 @@ class McpBridge:
             if not isinstance(args, dict):
                 raise ManagementError("validation_error", "Invalid entry search arguments.")
             return search_entries(self.svc.store.workspace_path, **args)
+        if name == "search_all":
+            from threaddesk.services.universal_search import search_all
+            if self.allowed_scopes is not None:
+                raise ManagementError("local_owner_cli_required", "Search is local stdio only.")
+            if not isinstance(args, dict) or set(args) - {
+                "query", "limit", "include_archived",
+            }:
+                raise ManagementError("validation_error", "Invalid search arguments.")
+            return search_all(self.svc.store.workspace_path, **args)
         if name == "export_handoff":
             return self.svc.handoff(args.get("id"), str(args.get("target") or "generic"))
         if name == "import_return":
