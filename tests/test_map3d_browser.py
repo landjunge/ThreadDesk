@@ -45,10 +45,30 @@ def test_map3d_renders_or_degrades_gracefully(map3d_page):
     if error_el.is_visible():
         # WebGL unavailable (e.g. headless without GPU): the page must say so.
         expect(error_el).to_contain_text("WebGL")
-    else:
-        # WebGL available: the summary reports the loaded node/relation counts.
-        expect(page.locator("[data-map3d-summary]")).to_contain_text("Knoten")
+        return
+    # WebGL available: the summary reports the loaded node/relation counts.
+    expect(page.locator("[data-map3d-summary]")).to_contain_text("Knoten")
     # The 3D renderer and layout modules are wired into the page.
     assert page.locator("[data-map3d-canvas]").count() == 1
     # Return link to the 2D view exists (base navigation may add more).
     assert page.locator("a[href='/map']").count() >= 1
+
+
+def test_map3d_filters_and_inspector(map3d_page):
+    page, page_errors = map3d_page
+    assert page_errors == [], page_errors
+    if page.locator("[data-map3d-error]").is_visible():
+        return  # filter/inspector interaction needs a working WebGL renderer
+    # Shared server-side filters: kind=task narrows the 3D view.
+    page.locator("[data-map3d-kind]").select_option("task")
+    expect(page.locator("[data-map3d-summary]")).to_contain_text("8 Knoten")
+    page.locator("[data-map3d-clear]").click()
+    expect(page.locator("[data-map3d-summary]")).to_contain_text("9 Knoten")
+    # Selection opens the inspector with the node's details.
+    page.evaluate("() => document.querySelector('[data-graph3d-endpoint]').__map3dSelectFirst()")
+    inspector = page.locator("[data-map3d-inspector]")
+    expect(inspector).to_be_visible()
+    expect(page.locator("[data-map3d-detail-title]")).to_contain_text("3D")
+    # JS click avoids the WebGL animation-loop stability wait for pointer clicks.
+    page.evaluate("() => document.querySelector('[data-map3d-inspector-close]').click()")
+    expect(inspector).not_to_be_visible()

@@ -23,8 +23,41 @@
       <p class="map3d-hint muted">Ziehen · Mausrad · Doppelklick</p>
     </div>
   </header>
-  <div class="map3d-stage" data-map3d-stage>
-    <canvas data-map3d-canvas aria-label="3D-Graph"></canvas>
+  <div class="map3d-filters" aria-label="Filter">
+    <label>Suche <input type="search" data-map3d-query placeholder="Titel …" /></label>
+    <label>Typ
+      <select data-map3d-kind>
+        <option value="">alle</option>
+        <option>agent</option><option>workflow</option><option>project</option>
+        <option>tool</option><option>task</option><option>decision</option><option>document</option>
+        <option>result</option><option>resource</option><option>capability</option><option>budget</option><option>incident</option>
+      </select>
+    </label>
+    <label>Status
+      <select data-map3d-status>
+        <option value="">alle</option>
+        <option>active</option><option>idea</option><option>blocked</option><option>paused</option>
+        <option>done</option><option>in_progress</option><option>archived</option>
+      </select>
+    </label>
+    <button class="btn btn-ghost" type="button" data-map3d-clear>Filter aufheben</button>
+  </div>
+  <div class="map3d-body">
+    <div class="map3d-stage" data-map3d-stage>
+      <canvas data-map3d-canvas aria-label="3D-Graph"></canvas>
+    </div>
+    <aside class="map3d-inspector" data-map3d-inspector aria-label="Details" hidden>
+      <header class="map3d-inspector-head">
+        <h2 data-map3d-detail-title>Keine Auswahl</h2>
+        <button class="btn btn-ghost" type="button" data-map3d-inspector-close aria-label="Schließen">×</button>
+      </header>
+      <dl data-map3d-detail-meta>
+        <div><dt>Typ</dt><dd data-map3d-detail-kind></dd></div>
+        <div><dt>Status</dt><dd data-map3d-detail-status></dd></div>
+        <div><dt>Quelle</dt><dd data-map3d-detail-source></dd></div>
+      </dl>
+      <p class="muted" data-map3d-detail-note>Klick auf einen Knoten zeigt Details.</p>
+    </aside>
   </div>
 </main>
 <script src="/static/three-0.160.0.min.js" defer></script>

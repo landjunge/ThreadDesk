@@ -35,6 +35,22 @@
   let renderer = null, scene, camera, nodeMesh = null, edgeLines = null;
   let instancedIds = [], byIdMap = new Map(), selectedId = null;
   let controller = null, raycaster = null, pointer = {x: 0, y: 0};
+  let requestId = 0;
+  const state = {query: "", kind: "", status: ""};
+
+  const detailTitle = root.querySelector("[data-map3d-detail-title]");
+  const detailKind = root.querySelector("[data-map3d-detail-kind]");
+  const detailStatus = root.querySelector("[data-map3d-detail-status]");
+  const detailSource = root.querySelector("[data-map3d-detail-source]");
+  const inspector = root.querySelector("[data-map3d-inspector]");
+
+  function dispose() {
+    requestId += 1;
+    if (nodeMesh) { nodeMesh.geometry.dispose(); nodeMesh.material.dispose(); nodeMesh = null; }
+    if (edgeLines) { edgeLines.geometry.dispose(); edgeLines.material.dispose(); edgeLines = null; }
+    if (renderer) { renderer.dispose(); renderer = null; }
+    selectedId = null;
+  }
 
   function toneColor(node) { return TONE_COLORS[toneOf(node)] || TONE_COLORS.idle; }
 
@@ -164,31 +180,30 @@
     selectedId = id;
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    const link = new Set();
-    if (selectedId) {
-      const node = byIdMap.get(selectedId);
-      link.add(selectedId);
-      // simple one-hop highlight via edges is skipped here; highlight the node
-      if (node) {
-        // add neighbors
-      }
+    const node = selectedId ? byIdMap.get(selectedId) : null;
+    if (node && inspector) {
+      if (detailTitle) detailTitle.textContent = node.title;
+      if (detailKind) detailKind.textContent = node.kind;
+      if (detailStatus) detailStatus.textContent = node.status || "—";
+      if (detailSource) detailSource.textContent = (node.metadata && node.metadata.source) || "local";
+      inspector.hidden = false;
+    } else if (inspector) {
+      inspector.hidden = true;
+      if (detailTitle) detailTitle.textContent = "Keine Auswahl";
     }
-    // re-color instances: selected = bright, linked = tone, others dim
+    // re-color instances: selected = bright, all others dimmed
     for (let i = 0; i < instancedIds.length; i += 1) {
       const nid = instancedIds[i];
       nodeMesh.getMatrixAt(i, dummy.matrix);
       if (selectedId && nid !== selectedId) {
-        // keep scale but dim color
-        color.set(toneColor(byIdMap.get(nid))).multiplyScalar(selectedId ? 0.35 : 1);
+        color.set(toneColor(byIdMap.get(nid))).multiplyScalar(0.35);
       } else {
         color.set(selectedId ? "#ffffff" : toneColor(byIdMap.get(nid)));
       }
       nodeMesh.setColorAt(i, color);
     }
     if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
-    root.dispatchEvent(new CustomEvent("threaddesk:graph3d-selection", {
-      detail: selectedId ? byIdMap.get(selectedId) : null,
-    }));
+    root.dispatchEvent(new CustomEvent("threaddesk:graph3d-selection", {detail: node}));
   }
 
   canvas.addEventListener("pointerdown", (e) => { if (controller) controller.press(e); });
@@ -234,21 +249,62 @@
 
   // ---- data fetch ---------------------------------------------------------
   async function load() {
+    const ticket = ++requestId;
     try {
+      const body = {mode: "work", limit: 1000, offset: 0};
+      if (state.query) body.query = state.query;
+      if (state.kind) body.kind = state.kind;
+      if (state.status) body.status = state.status;
       const response = await window.threadDeskWrite("/api/graph/v2", {
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({mode: "work", limit: 1000, offset: 0}),
+        body: JSON.stringify(body),
       });
       if (!response.ok) throw Error("graph_unavailable");
       const graph = await response.json();
+      if (ticket !== requestId) return;
       if (!graph || !Array.isArray(graph.nodes)) throw Error("graph_unavailable");
       const container = root.querySelector("[data-map3d-stage]");
+      dispose();
       build(graph, container);
       requestAnimationFrame(fit);
       if (errorEl) errorEl.hidden = true;
     } catch (err) {
-      if (errorEl) { errorEl.hidden = false; errorEl.textContent = labelError; }
+      if (ticket === requestId && errorEl) { errorEl.hidden = false; errorEl.textContent = labelError; }
     }
   }
+
+  const queryInput = root.querySelector("[data-map3d-query]");
+  const kindSelect = root.querySelector("[data-map3d-kind]");
+  const statusSelect = root.querySelector("[data-map3d-status]");
+  let debounce = null;
+  const applyFilters = () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      state.query = (queryInput && queryInput.value.trim()) || "";
+      state.kind = (kindSelect && kindSelect.value) || "";
+      state.status = (statusSelect && statusSelect.value) || "";
+      load();
+    }, queryInput && document.activeElement === queryInput ? 260 : 0);
+  };
+  queryInput && queryInput.addEventListener("input", applyFilters);
+  kindSelect && kindSelect.addEventListener("change", applyFilters);
+  statusSelect && statusSelect.addEventListener("change", applyFilters);
+  root.querySelector("[data-map3d-clear]") && root.querySelector("[data-map3d-clear]").addEventListener("click", () => {
+    if (queryInput) queryInput.value = "";
+    if (kindSelect) kindSelect.value = "";
+    if (statusSelect) statusSelect.value = "";
+    state.query = state.kind = state.status = "";
+    clearTimeout(debounce);
+    load();
+  });
+  root.querySelector("[data-map3d-inspector-close]") && root.querySelector("[data-map3d-inspector-close]").addEventListener("click", () => {
+    if (inspector) inspector.hidden = true;
+    setSelection(null);
+  });
+
+  // Bounded test/automation hooks (no public API surface).
+  root.__map3dSelect = setSelection;
+  root.__map3dSelectFirst = () => setSelection(instancedIds.length ? instancedIds[0] : null);
+
   load();
 })();
