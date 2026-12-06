@@ -6,7 +6,7 @@ from typing import Any
 
 from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import ManagementError, ThreadDeskError
-from threaddesk.core.models import FAMILY_SLOTS, Thread
+from threaddesk.core.models import Thread
 from threaddesk.services import knowledge_memory, library_receive
 from threaddesk.services.command_tools import TOOLS as COMMAND_TOOLS
 from threaddesk.services.library_tools import TOOLS as LIBRARY_TOOLS
@@ -16,6 +16,7 @@ from threaddesk.services.thread_management import (
     operation_status,
     organization,
 )
+
 
 def _management_schema() -> dict[str, Any]:
     text = {"type": "string", "maxLength": 10000}
