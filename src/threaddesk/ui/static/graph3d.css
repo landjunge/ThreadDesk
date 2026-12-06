@@ -1,0 +1,10 @@
+/* 3D graph page: toolbar on top, full-bleed WebGL stage below. */
+.map3d-page { display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+.map3d-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 20px; align-items:center; padding:16px 20px; border-bottom:1px solid var(--border-strong); background:var(--bg-elevated); }
+.map3d-toolbar h1 { margin:0; font-size:var(--text-lg); }
+.map3d-toolbar .eyebrow { display:none; }
+.map3d-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.map3d-hint { font-size:var(--text-sm); }
+.map3d-stage { position:relative; flex:1 1 0; min-height:0; background:radial-gradient(ellipse at 50% 40%, #0d2029 0%, #070f14 55%, #03060a 100%); }
+.map3d-stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+.map3d-page[data-status="error"] .map3d-stage { filter:brightness(.6); }

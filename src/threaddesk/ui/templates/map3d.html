@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block shell_class %} graph-shell{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="/static/graph-workspace.css" />
+<link rel="stylesheet" href="/static/graph3d.css" />
+{% endblock %}
+{% block body %}
+<main class="map3d-page" tabindex="0" aria-label="3D-Graph"
+      data-graph3d-endpoint="/api/graph/v2?mode=work"
+      data-graph-workspace-id="{{ workspace_id }}"
+      data-summary-fmt="{nodes} Knoten · {relations} Verbindungen"
+      data-error-text="Graph konnte nicht geladen werden.">
+  <header class="map3d-toolbar">
+    <div>
+      <p class="eyebrow">Übersicht</p>
+      <h1>Graph · 3D</h1>
+      <p class="muted" data-map3d-summary></p>
+      <p class="muted" data-map3d-error role="status" hidden></p>
+    </div>
+    <div class="map3d-actions" aria-label="Steuerung">
+      <a class="btn btn-ghost" href="/map">2D-Ansicht</a>
+      <button class="btn btn-ghost" type="button" data-map3d-fit>Einpassen</button>
+      <p class="map3d-hint muted">Ziehen · Mausrad · Doppelklick</p>
+    </div>
+  </header>
+  <div class="map3d-stage" data-map3d-stage>
+    <canvas data-map3d-canvas aria-label="3D-Graph"></canvas>
+  </div>
+</main>
+<script src="/static/three-0.160.0.min.js" defer></script>
+<script src="/static/map3d-layout.js" defer></script>
+<script src="/static/map3d.js" defer></script>
+{% endblock %}

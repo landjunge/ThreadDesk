@@ -44,5 +44,14 @@
     "build": "scripts/graph-worker/entry.js",
     "esbuild": "0.25.12",
     "lock_sha256": "897c601daaddb75d704ad31e1d3d2acad1c6a1d56ff248995332806a8fe6f568"
+  },
+  {
+    "package": "three",
+    "version": "0.160.0",
+    "license": "MIT",
+    "tarball": "https://registry.npmjs.org/three/-/three-0.160.0.tgz",
+    "file": "three-0.160.0.min.js",
+    "sha256": "170c6789f43217c96b3170f4b42fafe135de7f7cd48497a4218f9757ee1d49fa",
+    "note": "UMD global build (THREE). Used by the 3D graph view (map3d)."
   }
 ]
