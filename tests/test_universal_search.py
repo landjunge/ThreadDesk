@@ -300,3 +300,20 @@ def test_limit_respects_both_search_backend_bounds(tmp_path, limit):
     assert found["sources"]["entries"]["mode"] in ("fts5", "rebuilding")
     assert found["sources"]["threads"]["mode"] == "bounded_scan"
     assert found["more_available"] is True
+
+
+def test_dense_entry_source_does_not_starve_thread_hits(tmp_path):
+    _enable_thread_search(
+        _workspace(
+            tmp_path,
+            title="gemeinsamer Suchlauf",
+            entries=[("note", f"gemeinsamer Begriff {index}") for index in range(20)],
+        )
+    )
+
+    found = search_all(tmp_path, query="gemeinsamer", limit=5)
+
+    assert [hit["source"] for hit in found["hits"]] == [
+        "threads", "entries", "entries", "entries", "entries",
+    ]
+    assert found["more_available"] is True

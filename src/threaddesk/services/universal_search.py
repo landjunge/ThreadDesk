@@ -32,7 +32,7 @@ def search_all(root, *, query, limit=20, include_archived=False):
     threads, thread_meta = _thread_part(root, query, min(limit + 1, 100), include_archived)
     entries, entry_meta = _entry_part(root, query, min(limit + 1, 50), include_archived)
 
-    hits = threads + entries
+    hits = _interleave(threads, entries)
     more_available = len(hits) > limit or any(
         source.get("more_available") for source in (thread_meta, entry_meta)
     )
@@ -69,6 +69,17 @@ def _thread_part(root, query, limit, include_archived):
         # unavailable keeps the answer useful and honest about what is missing.
         meta["errors"].append(type(exc).__name__)
         return [], meta
+
+
+def _interleave(threads, entries):
+    """Keep a dense source from occupying the entire bounded response page."""
+    combined = []
+    for index in range(max(len(threads), len(entries))):
+        if index < len(threads):
+            combined.append(threads[index])
+        if index < len(entries):
+            combined.append(entries[index])
+    return combined
 
 
 def _thread_part_inner(root, query, limit, include_archived, meta):
