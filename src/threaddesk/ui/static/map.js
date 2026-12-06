@@ -293,9 +293,13 @@
     }
     sizes = new Map(graph.nodes.map((node) => [node.id, radiusOf(node)]));
 
+    const clusterLayer = el("g", {class: "map-clusters", "data-map-clusters": ""});
+    if (placed.clusters && placed.clusters.length) {
+      placed.clusters.forEach((region) => clusterLayer.appendChild(shapes.clusterBackdrop(region)));
+    }
     const edgeLayer = el("g", {class: "map-edges", "data-map-edges": ""});
     const nodeLayer = el("g", {class: "map-nodes", "data-map-nodes": ""});
-    world.append(edgeLayer, nodeLayer);
+    world.append(clusterLayer, edgeLayer, nodeLayer);
 
     const edges = [];
     graph.relations.forEach((relation) => {
