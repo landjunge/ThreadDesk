@@ -1,0 +1,20 @@
+/* 3D graph page: toolbar + filters on top, inspector + full-bleed WebGL below. */
+.map3d-page { display:flex; flex-direction:column; height:100vh; overflow:hidden; }
+.map3d-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px 20px; align-items:center; padding:16px 20px; border-bottom:1px solid var(--border-strong); background:var(--bg-elevated); }
+.map3d-toolbar h1 { margin:0; font-size:var(--text-lg); }
+.map3d-toolbar .eyebrow { display:none; }
+.map3d-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.map3d-hint { font-size:var(--text-sm); }
+.map3d-filters { display:grid; grid-template-columns:minmax(180px,1fr) minmax(130px,180px) minmax(150px,200px) auto; gap:12px; align-items:end; padding:10px 20px; border-bottom:1px solid var(--border-strong); }
+.map3d-filters label { display:flex; flex-direction:column; gap:4px; font-size:var(--text-sm); }
+.map3d-filters input,.map3d-filters select { width:100%; min-width:0; }
+.map3d-body { position:relative; flex:1 1 0; display:flex; min-height:0; }
+.map3d-stage { position:relative; flex:1 1 0; min-width:0; background:radial-gradient(ellipse at 50% 40%, #0d2029 0%, #070f14 55%, #03060a 100%); }
+.map3d-stage canvas { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+.map3d-inspector { width:min(320px,42vw); border-left:1px solid var(--border-strong); background:var(--bg-elevated); display:flex; flex-direction:column; gap:8px; padding:14px 16px; overflow:auto; }
+.map3d-inspector-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.map3d-inspector h2 { margin:0; font-size:var(--text-md); word-break:break-word; }
+.map3d-inspector dl { margin:0; display:grid; gap:8px; }
+.map3d-inspector dl > div { display:grid; grid-template-columns:80px 1fr; gap:8px; }
+.map3d-inspector dt { color:var(--fg-muted); }
+.map3d-inspector dd { margin:0; font-weight:500; }

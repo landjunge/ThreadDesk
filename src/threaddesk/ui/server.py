@@ -1000,6 +1000,22 @@ def create_app() -> FastAPI:
             if hasattr(service.store, "connection"):
                 service.store.connection.close()
 
+    @app.get("/map3d", response_class=HTMLResponse)
+    def map3d_view(request: Request) -> HTMLResponse:
+        from threaddesk.services.commands.model import workspace_identity
+        lang = _language(request)
+        register = _register(request)
+        service = _svc()
+        try:
+            return templates.TemplateResponse(request, "map3d.html", {
+                "request": request, "lang": lang, "register": register,
+                "workspace_id": workspace_identity(service.store),
+                "browser_strings": _browser_strings(lang, register),
+            })
+        finally:
+            if hasattr(service.store, "connection"):
+                service.store.connection.close()
+
     @app.get("/migration", response_class=HTMLResponse)
     def migration(request: Request) -> HTMLResponse:
         lang = _language(request)
