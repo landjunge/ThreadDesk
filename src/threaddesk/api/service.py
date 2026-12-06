@@ -313,11 +313,33 @@ class ThreadService:
         relations.extend(library_relations(self.store, nodes))
         relations.extend(boards.graph_relations(nodes))
         relations.extend(boards.organization_relations(nodes))
+        # Tool-family attach: merge the persisted authority projection so
+        # agent-authority/other-tool nodes appear in the map read path
+        # (/map and /map3d both consume this graph).
+        from threaddesk.services.authority_projection import read_stored_projection
+        stored = read_stored_projection(self.store)
+        final_nodes = [node.to_dict() for node in nodes]
+        final_relations = [relation.to_dict() for relation in relations]
+        if stored:
+            existing_ids = {item["id"] for item in final_nodes}
+            for item in stored["nodes"]:
+                if item["id"] in existing_ids:
+                    continue
+                if kind and item.get("kind") != kind:
+                    continue
+                if status and item.get("status") != status:
+                    continue
+                final_nodes.append(item)
+                existing_ids.add(item["id"])
+            present = {item["id"] for item in final_nodes}
+            for item in stored["relations"]:
+                if item["source_id"] in present and item["target_id"] in present:
+                    final_relations.append(item)
         return {
             "schema": "threaddesk.graph.v1",
-            "nodes": [node.to_dict() for node in nodes],
-            "relations": [relation.to_dict() for relation in relations],
-            "counts": {"nodes": len(nodes), "relations": len(relations)},
+            "nodes": final_nodes,
+            "relations": final_relations,
+            "counts": {"nodes": len(final_nodes), "relations": len(final_relations)},
             "filters": {"kind": kind, "status": status},
         }
 
