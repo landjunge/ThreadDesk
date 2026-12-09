@@ -44,7 +44,7 @@
 
 /* Family name row (design d08b73529010, #810): six product names below the six icons. */
 .td-family-row { grid-column:1 / -1; grid-row:2; justify-self:center; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(680px,100%); gap:4px; padding-block:6px 0; }
-.td-family-row button { min-width:0; height:25px; border:1px solid var(--np-control-border,#626a76); border-radius:5px; background:var(--np-gray-800,#25282e); color:var(--np-text,#edf0f4); padding:0 3px; font-size:12px; cursor:pointer; }
+.td-family-row button { min-width:0; height:25px; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:var(--np-gray-800,#25282e); color:var(--np-text,#edf0f4); padding:0 3px; font-size:var(--np-meta); cursor:pointer; }
 .td-family-row button:hover { background:var(--np-hover,#25282e); }
 .td-family-row button[aria-current="page"] { border-color:var(--tool-accent); }
 .td-family-row button:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
