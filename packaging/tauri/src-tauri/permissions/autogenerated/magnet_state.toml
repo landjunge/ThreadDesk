@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-magnet-state"
+description = "Enables the magnet_state command without any pre-configured scope."
+commands.allow = ["magnet_state"]
+
+[[permission]]
+identifier = "deny-magnet-state"
+description = "Denies the magnet_state command without any pre-configured scope."
+commands.deny = ["magnet_state"]
