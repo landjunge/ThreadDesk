@@ -54,8 +54,20 @@
 .topbar-actions { grid-row:3; }
 @media (max-width:760px) { .td-family-row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 
-/* Magnet toggle (packaged app only): small toolbar icon in the top-right corner, green when on. */
-.td-magnet-toggle { position:fixed; top:8px; right:12px; z-index:30; width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
+/* Window toolbar in the header row beside the language switch: side-column switches and (packaged app only) the green Magnet toggle. */
+.topbar-language { display:flex; align-items:center; gap:12px; }
+.td-toolbar { display:flex; gap:4px; align-items:center; }
+.td-side-toggle, .td-magnet-toggle { width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
 .td-magnet-toggle[aria-pressed="true"] { color:#4fe08e; border-color:#4fe08e; }
 .td-magnet-toggle:hover { background:var(--np-hover,#25282e); }
 .td-magnet-toggle:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
+
+/* Side-column switches: the title-bar icons collapse each side on its own (the hidden column's width goes to the centre). */
+.td-side-toggle { height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
+.td-side-toggle[aria-pressed="true"] { color:var(--np-text,#edf0f4); }
+.td-side-toggle:hover { background:var(--np-hover,#25282e); }
+.td-side-toggle:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
+html[data-side-left="hidden"] .sidebar { display:none; }
+html[data-side-left="hidden"] .workspace { grid-template-columns:minmax(0,1fr); }
+html[data-side-right="hidden"] .desk-side { display:none; }
+html[data-side-right="hidden"] .detail { grid-template-columns:minmax(0,1fr); }

@@ -76,6 +76,6 @@ def test_magnet_toggle_is_native_only_and_documented():
     header = (ROOT / "src/threaddesk/ui/static/threaddesk-product-header.js").read_text(encoding="utf-8")
     assert "export function mountMagnetToggle" in row
     assert 'typeof api.magnetToggle !== "function"' in row  # absent in a browser: no button at all
-    assert "mountMagnetToggle({host:document.body, api:window.__THREADDESK_FAMILY__" in header
+    assert "mountMagnetToggle({host:toolbar, api:window.__THREADDESK_FAMILY__" in header
     rust = (ROOT / "packaging/tauri/src-tauri/src/magnet.rs").read_text(encoding="utf-8")
     assert "Window Magnet" in rust and "MIN_OUTER: (f64, f64) = (820.0, 640.0)" in rust
