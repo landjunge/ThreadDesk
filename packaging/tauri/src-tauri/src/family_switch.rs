@@ -11,12 +11,14 @@ use std::{
     time::Duration,
 };
 
-pub const PRODUCTS: [&str; 5] = [
+pub const PRODUCTS: [&str; 6] = [
     "kirabridge",
     "threaddesk",
     "4allpass",
     "tollgate",
     "agent-authority",
+    // Owner decision 10.12.2026: KirOS is its own family app; the broker accepts it only when registered.
+    "kiros",
 ];
 
 pub fn arguments(target: &str, native_pid: u32) -> Result<Vec<String>, String> {
@@ -132,6 +134,11 @@ pub fn switch(home: &Path, target: &str, busy: Arc<AtomicBool>) -> Result<String
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn catalog_has_the_five_products_and_kiros() {
+        assert!(PRODUCTS.contains(&"kiros"));
+        assert_eq!(PRODUCTS.len(), 6);
+    }
     #[test]
     fn missing_broker_releases_guard_without_claiming_success() {
         let busy = Arc::new(AtomicBool::new(false));
