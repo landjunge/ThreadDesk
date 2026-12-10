@@ -31,8 +31,8 @@ Tauri öffnet regulär mit 1360 × 780 Punkten und erlaubt mindestens 940 × 640
 
 | Geprüfter Browser-Viewport | Schreibtisch links / Mitte / rechts | Inspektor im Graphen |
 | --- | --- | --- |
-| 940 × 640 | 208 / 464 / 232 px | 320 px |
-| 1360 × 780 | 232 / 816 / 264 px | 400 px |
+| 940 × 640 | 292 / 356 / 292 px | 320 px |
+| 1360 × 780 | 292 / 776 / 292 px | 400 px |
 
 Die Werte sind aus einem synthetischen Arbeitsbereich in Chromium gemessen, ohne horizontales Scrollen des Dokuments. Die Höhe und Breite des eigentlichen Inhalts ergeben sich aus Einrückung, Kopfzeile und Abständen. Der Schreibtischkopf misst in beiden Breiten 101 CSS-Pixel, einschließlich der 40-Pixel-Produktnavigation. Die Karte hat zusätzlich eine eigene Fachtoolbar.
 
@@ -69,3 +69,5 @@ python -m pytest -q \
 ```
 
 Am 29.11.2026 bestanden die fünf Family-Fälle und der Fokusfall auf Quellstand `abb8fa5`. Das tatsächlich laufende Tauri-Intel-Paket 0.2.0 meldete `bfb03ca`, Build `20261118T212702Z`. Die für dieses Schema geprüften Templates und UI-Dateien stimmten bytegenau überein. Eine weitere lokale App mit derselben Versionsnummer enthielt `fc0bef9`, Build `20261109T074628Z`. Diese Angaben belegen die geprüften Varianten. Eine native Abnahme erfasst zusätzlich den exakten Paket- und Quellpin, prüft die tatsächlichen Fenstermaße und hält UI-Evidenz ohne private Arbeitsinhalte fest.
+
+Family-Entscheidung 09.12.2026 (Arbeitsplan `7bb627e45ec3`, Gesamt-ID `d08b73529010`, #811): Die Schreibtisch-Seitenspalten haben in allen Apps dieselbe feste Breite von 292 Punkten (`--family-side-width`), kein Ziehen. Die früheren gestaffelten Breiten (232/264 px, 208/232 px, 180 px) entfallen.
