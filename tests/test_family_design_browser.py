@@ -18,18 +18,22 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
         expect(page.locator('.np-appbar-button')).to_have_count(5)
         result=page.evaluate("""() => {
           const box=s=>document.querySelector(s).getBoundingClientRect();
-          const header=box('.topbar'), bar=box('.np-appbar'), body=box('.shell');
+          const header=box('.topbar'), bar=box('.np-appbar-host'), body=box('.shell');
           return {center:(bar.left+bar.right)/2, viewport:innerWidth,
             headerHeight:header.height, bodyHeight:body.height,
             documentWidth:document.documentElement.scrollWidth,
-            buttons:[...document.querySelectorAll('.np-appbar-button')].map(e=>[e.offsetWidth,e.offsetHeight]),
+            buttons:[...document.querySelectorAll('.np-appbar-button,.td-kiros-icon')].map(e=>[e.offsetWidth,e.offsetHeight]),
+            nameRowBottom:box('.td-family-row').bottom-header.top,
+            names:[...document.querySelectorAll('.td-family-row button')].map(e=>e.textContent),
             columns:['.sidebar','.desk-head','.desk-side'].map(s=>{const r=box(s);return [r.left,r.right,r.width];})};
         }""")
         assert abs(result['center']-width/2)<=1, result
-        assert result['headerHeight']<=104, result
+        assert result['headerHeight']<=136, result  # 100 pt family header plus the view-navigation band
+        assert result['nameRowBottom']<=100, result  # same 100 pt header block as KiraBridge
         assert result['bodyHeight']==664, result
         assert result['documentWidth']<=width, result
         assert all(v==[44,44] for v in result['buttons']), result
+        assert len(result['buttons'])==6 and result['names']==['KiraBridge','ThreadDesk','4AllPass','TollGate','Agent Authority','KirOS'], result
         assert all(left>=0 and right<=width and size>=190 for left,right,size in result['columns']), result
         for code in ['DE','EN']:
             expect(page.locator('.topbar-language button', has_text=code)).to_be_visible()
