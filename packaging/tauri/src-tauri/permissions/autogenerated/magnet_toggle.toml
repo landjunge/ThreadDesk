@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-magnet-toggle"
+description = "Enables the magnet_toggle command without any pre-configured scope."
+commands.allow = ["magnet_toggle"]
+
+[[permission]]
+identifier = "deny-magnet-toggle"
+description = "Denies the magnet_toggle command without any pre-configured scope."
+commands.deny = ["magnet_toggle"]

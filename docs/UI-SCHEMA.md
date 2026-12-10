@@ -71,3 +71,17 @@ python -m pytest -q \
 Am 29.11.2026 bestanden die fünf Family-Fälle und der Fokusfall auf Quellstand `abb8fa5`. Das tatsächlich laufende Tauri-Intel-Paket 0.2.0 meldete `bfb03ca`, Build `20261118T212702Z`. Die für dieses Schema geprüften Templates und UI-Dateien stimmten bytegenau überein. Eine weitere lokale App mit derselben Versionsnummer enthielt `fc0bef9`, Build `20261109T074628Z`. Diese Angaben belegen die geprüften Varianten. Eine native Abnahme erfasst zusätzlich den exakten Paket- und Quellpin, prüft die tatsächlichen Fenstermaße und hält UI-Evidenz ohne private Arbeitsinhalte fest.
 
 Family-Entscheidung 09.12.2026 (Arbeitsplan `7bb627e45ec3`, Gesamt-ID `d08b73529010`, #811): Die Schreibtisch-Seitenspalten haben in allen Apps dieselbe feste Breite von 292 Punkten (`--family-side-width`), kein Ziehen. Die früheren gestaffelten Breiten (232/264 px, 208/232 px, 180 px) entfallen.
+
+## Magnet mode (shared family window frame)
+
+Work plan `7bb627e45ec3`, design `d08b73529010`. The packaged ThreadDesk app follows the protocol of
+KiraBridge `docs/UI-SCHEMA.md` ("Native window geometry and Magnet mode"): one shared outer window
+frame in `…/KiraBridge Family/Window Magnet/state.json` (v1, AppKit points with the origin at the
+lower left), writers serialized by a flock on `state.lock`, atomic replace. Implemented in
+`packaging/tauri/src-tauri/src/magnet.rs`: join at start (adopt the frame when family peers run),
+publish own moves after a 33 ms settle while focused, follow foreign changes (250 ms), ignore
+minimized/full-screen windows and frames on vanished monitors, raise to at least 820×640 outer.
+The green toggle in the top-right corner exists only in the packaged app (`magnetState` and
+`magnetToggle` are native-owned commands for the owned local main window). Default: on.
+Verified by Rust tests of the store, coordinates and concurrency; the on-screen behaviour of the
+window moves is accepted by the owner, not by these tests.

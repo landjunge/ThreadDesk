@@ -31,10 +31,41 @@ const MAX_HANDSHAKE_BYTES: usize = 4096;
 
 struct Backend(Mutex<Child>);
 mod family_switch;
+mod magnet;
 struct FamilyHost {
     origin: String,
     home: PathBuf,
     busy: Arc<AtomicBool>,
+}
+
+fn owned_main(window: &tauri::WebviewWindow, host: &FamilyHost) -> Result<(), String> {
+    if window.label() != "main"
+        || window.url().map_err(|_| "Window identity unavailable")?.origin().ascii_serialization() != host.origin
+    {
+        return Err("Magnet is restricted to the owned local main window".into());
+    }
+    Ok(())
+}
+
+/// Magnet mode (shared family window frame): current state for the header toggle.
+#[tauri::command]
+fn magnet_state(
+    window: tauri::WebviewWindow,
+    host: tauri::State<'_, FamilyHost>,
+    magnet: tauri::State<'_, Arc<magnet::host::Magnet>>,
+) -> Result<bool, String> {
+    owned_main(&window, &host)?;
+    Ok(magnet.snapshot().enabled)
+}
+
+#[tauri::command]
+fn magnet_toggle(
+    window: tauri::WebviewWindow,
+    host: tauri::State<'_, FamilyHost>,
+    magnet: tauri::State<'_, Arc<magnet::host::Magnet>>,
+) -> Result<bool, String> {
+    owned_main(&window, &host)?;
+    Ok(magnet.toggle(&window)?.enabled)
 }
 
 #[tauri::command]
@@ -431,7 +462,7 @@ fn show_startup_error(message: &str) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![family_switch])
+        .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
         .setup(|app| {
             let data = workspace_dir();
             let binary = app.path().resource_dir()?.join("bin/ThreadDeskServer");
@@ -529,14 +560,22 @@ fn main() {
             let window_setup: Result<(), String> = (|| {
                 app.add_capability(tauri::ipc::CapabilityBuilder::new("local-family-switch")
                     .local(false).window("main").remote(format!("{}/*", origin))
-                    .permission("allow-family-switch"))
+                    .permission("allow-family-switch").permission("allow-magnet-state").permission("allow-magnet-toggle"))
                     .map_err(|error| error.to_string())?;
                 app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                let magnet = magnet::host::manage(
+                    app.handle(),
+                    magnet::Store::standard(&app.path().home_dir().map_err(|error| error.to_string())?),
+                );
+                let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
-                        value:Object.freeze({switchTarget:target => window.__TAURI_INTERNALS__.invoke('family_switch', {target})})
+                        value:Object.freeze({
+                          switchTarget:target => window.__TAURI_INTERNALS__.invoke('family_switch', {target}),
+                          magnetState:() => window.__TAURI_INTERNALS__.invoke('magnet_state'),
+                          magnetToggle:() => window.__TAURI_INTERNALS__.invoke('magnet_toggle')
+                        })
                       });
                     "#)
                     .title("ThreadDesk")
@@ -545,6 +584,7 @@ fn main() {
                     .background_color(tauri::window::Color(13, 14, 19, 255))
                     .build()
                     .map_err(|error| error.to_string())?;
+                magnet.start(main_window);
                 Ok(())
             })();
             if let Err(error) = window_setup {
@@ -564,6 +604,13 @@ fn main() {
                 if window.label() == "main" {
                     api.prevent_close();
                     let _ = window.hide();
+                }
+            }
+            if let tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) = event {
+                if window.label() == "main" {
+                    if let Some(magnet) = window.app_handle().try_state::<Arc<magnet::host::Magnet>>() {
+                        magnet.moved();
+                    }
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
