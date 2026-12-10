@@ -566,6 +566,7 @@ fn main() {
                 let magnet = magnet::host::manage(
                     app.handle(),
                     magnet::Store::standard(&app.path().home_dir().map_err(|error| error.to_string())?),
+                    "ThreadDesk",
                 );
                 let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)

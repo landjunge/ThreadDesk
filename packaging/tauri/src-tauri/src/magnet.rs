@@ -223,17 +223,20 @@ pub mod host {
         /// Milliseconds since `started` of the last own move/resize that still has to be published.
         dirty_at: AtomicU64,
         started: Instant,
+        /// This app's product name, so that it never counts itself as a peer.
+        own: &'static str,
     }
 
     /// Other family apps that are currently running (a stale stored frame is ignored without them).
-    pub fn has_peers() -> bool {
+    pub fn has_peers(own: &str) -> bool {
         let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "comm="]).output() else {
             return false;
         };
         let text = String::from_utf8_lossy(&out.stdout);
-        ["/KiraBridge.app/", "/4AllPass.app/", "/TollGate.app/", "/Agent Authority.app/", "/KirOS.app/"]
+        ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
             .iter()
-            .any(|name| text.contains(name))
+            .filter(|name| **name != own)
+            .any(|name| text.contains(&format!("/{name}.app/")))
     }
 
     fn primary_height(window: &WebviewWindow) -> Option<f64> {
@@ -256,13 +259,14 @@ pub mod host {
     }
 
     impl Magnet {
-        pub fn new(store: Store) -> Arc<Magnet> {
+        pub fn new(store: Store, own: &'static str) -> Arc<Magnet> {
             Arc::new(Magnet {
                 store,
                 state: Mutex::new(State::default()),
                 applying: AtomicBool::new(false),
                 dirty_at: AtomicU64::new(0),
                 started: Instant::now(),
+                own,
             })
         }
 
@@ -344,7 +348,7 @@ pub mod host {
         /// Join the shared frame, then keep following it and publishing moves until the app ends.
         pub fn start(self: &Arc<Self>, window: WebviewWindow) {
             if let Some(frame) = frame_of(&window) {
-                if let Ok(state) = self.store.join(frame, has_peers()) {
+                if let Ok(state) = self.store.join(frame, has_peers(self.own)) {
                     self.set(state);
                 }
             }
@@ -373,9 +377,8 @@ pub mod host {
         }
     }
 
-    #[allow(dead_code)]
-    pub fn manage(app: &tauri::AppHandle, store: Store) -> Arc<Magnet> {
-        let magnet = Magnet::new(store);
+    pub fn manage(app: &tauri::AppHandle, store: Store, own: &'static str) -> Arc<Magnet> {
+        let magnet = Magnet::new(store, own);
         app.manage(Arc::clone(&magnet));
         magnet
     }
