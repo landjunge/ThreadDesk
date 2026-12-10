@@ -34,7 +34,8 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
         assert result['documentWidth']<=width, result
         assert all(v==[44,44] for v in result['buttons']), result
         assert len(result['buttons'])==6 and result['names']==['KiraBridge','ThreadDesk','4AllPass','TollGate','Agent Authority','KirOS'], result
-        assert all(left>=0 and right<=width and size>=190 for left,right,size in result['columns']), result
+        assert all(left>=0 and right<=width for left,right,size in result['columns']), result
+        assert round(result['columns'][0][2])==292 and round(result['columns'][2][2])==292, result  # fixed family width 292 pt on both sides
         for code in ['DE','EN']:
             expect(page.locator('.topbar-language button', has_text=code)).to_be_visible()
         details=page.locator('[data-disclosure="files"]')
