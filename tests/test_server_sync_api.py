@@ -49,6 +49,27 @@ def test_project_list_uses_the_title_synchronized_through_metadata(server):
     assert http.get('/api/projects',headers=auth(tokens['bob'])).json()['projects'] == []
 
 
+def test_large_board_round_trip_with_large_common_base(server):
+    from copy import deepcopy
+    _, tokens, http = server
+    headers = auth(tokens['alice'])
+    endpoint = '/api/projects/' + new_project(http, tokens['alice']) + '/metadata'
+    base = http.get(endpoint, headers=headers).json()['document']
+    incoming = deepcopy(base)
+    for index in range(60):
+        incoming['whiteboard'][f'source:{index}'] = dict(
+            actor='owner', actor_type='human', created_at='2026-12-01T12:00:00+00:00',
+            entry_type='note', content=('Verlauf ' * 5000) + str(index), metadata={})
+    for turn in range(2):
+        response = http.post(endpoint+'/sync',headers=headers,
+                             json={'operation_id':f'large-board-{turn}',
+                                   'base':base,'document':incoming})
+        assert response.status_code == 200, response.text[:200]
+        assert response.json()['conflicts'] == []
+        base = http.get(endpoint, headers=headers).json()['document']
+        assert base['whiteboard'] == incoming['whiteboard']
+
+
 def upload(http, token, pid, transfer, content, base=None, path='note.md'):
     endpoint = f'/api/projects/{pid}/uploads/{transfer}'
     headers = auth(token)

@@ -18,8 +18,8 @@ from threaddesk.core.secrets import reject_secrets
 from threaddesk.server_sync.store import SyncError, validate_path
 
 FORMAT = 'threaddesk.metadata.v1'
-MAX_DOCUMENT_BYTES = 1024 * 1024
-MAX_HISTORY_PAYLOAD_BYTES = MAX_DOCUMENT_BYTES
+MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
+MAX_HISTORY_PAYLOAD_BYTES = 1024 * 1024
 MISSING = {'$missing': True}
 # The server accepts these stored values as inert history. Keep live authoring enums unchanged.
 HISTORICAL_ACTOR_TYPES = ('assistant',)
@@ -74,7 +74,7 @@ def validate_document(document):
         raise SyncError('Invalid metadata document', 'invalid_metadata')
     encoded = _canonical(document)
     if len(encoded.encode()) > MAX_DOCUMENT_BYTES:
-        raise SyncError('Metadata exceeds explicit 1 MiB document limit; no content was truncated', 'metadata_too_large', 413)
+        raise SyncError(f'Metadata exceeds {MAX_DOCUMENT_BYTES} bytes; no content was truncated', 'metadata_too_large', 413)
     reject_secrets(encoded)
     thread = document['thread']
     if not isinstance(thread, dict) or thread.keys() - {'title','description','status','notes','prompts','files','project_origin'}:
