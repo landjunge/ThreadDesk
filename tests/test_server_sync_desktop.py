@@ -54,6 +54,10 @@ def test_missing_sync_access_is_reported_before_transport(tmp_path, monkeypatch)
     assert result == {'state':'disconnected', 'error':'sync_credentials_missing'}
     assert book.view(tid)['status']['error'] == 'sync_credentials_missing'
     assert not book.view(tid)['automatic']
+    from threaddesk.core.errors import ManagementError
+    with pytest.raises(ManagementError) as failure:
+        DesktopSyncManager(lambda: core).reconcile_lifecycle(core, tid)
+    assert failure.value.code == 'sync_credentials_missing'
 
 
 class BorrowedHTTP:

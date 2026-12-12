@@ -33,6 +33,34 @@ def change(core,tid,**fields):
         core.store.save_thread(thread)
 
 
+def test_replica_history_single_scan_and_conflict_atomicity(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'history'))
+    tid = core.create('Project').id
+    store = core.store
+    scans = []
+    original = store.list_whiteboard
+
+    def scan(thread_id, **kw):
+        scans.append(thread_id)
+        return original(thread_id, **kw)
+
+    monkeypatch.setattr(store, 'list_whiteboard', scan)
+
+    def entry(i):
+        return WhiteboardEntry(id=f'e{i}', thread_id=tid, actor='owner', actor_type='human',
+            entry_type='note', content=f'Note {i}', created_at='2026-12-01T12:00:00+00:00',
+            external_key=f'metadata:{i}', metadata={'sync_origin':f'source:{i}'})
+
+    with store.transaction():
+        store.append_replica_history(tid, [entry(i) for i in range(80)])
+    assert scans == [tid]
+    assert [e.ordinal for e in original(tid)] == list(range(1, 81))
+    with pytest.raises(InvalidState, match='whiteboard_conflict'):
+        with store.transaction():
+            store.append_replica_history(tid, [entry(81), entry(1)])
+    assert len(original(tid)) == 80
+
+
 class Wire:
     def __init__(self,core,tid):
         self.core,self.tid=core,tid

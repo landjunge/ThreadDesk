@@ -49,6 +49,8 @@ def _synchronize_lifecycle(core, thread_id):
         config = book.load(thread_id)
         if not config or not config.get('project_id'):
             raise ManagementError('sync_binding_required', 'An existing bound remote project is required.')
+        if not isinstance(config.get('token'), str) or not config['token'].strip():
+            raise ManagementError('sync_credentials_missing', 'Restore the project HTTPS access first.')
         pid = _id(config['project_id'])
         identity, directory = replica_state(book, thread_id, config)
         from threaddesk.server_sync.reauth import claim_sync
@@ -57,7 +59,10 @@ def _synchronize_lifecycle(core, thread_id):
                                   existing_identity=config.get('_checkpoint', {}).get('metadata_id'))
         if config.get('bootstrap_document') is not None:
             replica.seed_base(config['bootstrap_document'])
-        with _http_client(base_url=config['url'], timeout=10, follow_redirects=False, trust_env=False) as http:
+        # Initial history import on a legacy server may durably write hundreds of entries.
+        import httpx
+        timeout = httpx.Timeout(10, read=180)
+        with _http_client(base_url=config['url'], timeout=timeout, follow_redirects=False, trust_env=False) as http:
             result = replica.sync_once(http, pid, config['token'])
         document = result['document']
         status = {'state': 'conflict' if result['state'] == 'conflict' else 'metadata_only',

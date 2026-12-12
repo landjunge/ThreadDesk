@@ -10,7 +10,7 @@ import re
 import sqlite3
 import uuid
 
-from threaddesk.core.errors import NotFound
+from threaddesk.core.errors import InvalidState, NotFound
 from threaddesk.core.models import (ACTOR_TYPES, ENTRY_TYPES, NODE_STATUSES, STATUSES,
                                    KnowledgeNode, Relation, Snapshot, WhiteboardEntry,
                                    ThreadContext, new_id, now_iso)
@@ -434,7 +434,8 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
             relation.source_id,relation.target_id,relation.kind=node_ids[item['source']],node_ids[item['target']],item['kind']
             relation.revision+=1
         core.store.save_relation(relation)
-    board = {_e.metadata.get('sync_origin') or _namespace(core)+':'+_e.id:_e for _e in core.store.list_whiteboard(thread_id)}
+    board = current['whiteboard']
+    history = []
     for origin,item in document['whiteboard'].items():
         if origin in board:
             continue
@@ -443,7 +444,16 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
              actor=item['actor'],actor_type=item['actor_type'],created_at=item['created_at'],
              entry_type=item['entry_type'],content=item['content'],external_key='metadata:'+_hash(origin),
              metadata={**deepcopy(item['metadata']),'sync_origin':origin})
-        core.store.append_whiteboard_entry(entry)
+        history.append(entry)
+    if history and hasattr(core.store, 'append_replica_history'):
+        core.store.append_replica_history(thread_id, history)
+    elif history:
+        keys = {row.external_key for row in core.store.list_whiteboard(thread_id)}
+        for entry in history:
+            if entry.external_key in keys:
+                raise InvalidState("whiteboard_conflict")
+            keys.add(entry.external_key)
+            core.store.append_whiteboard_entry(entry)
     thread.updated_at=now_iso()
     core.store.save_thread(thread)
     apply_lifecycle(core, thread_id, document, phase='after', explicit_resolution=lifecycle_resolution)
