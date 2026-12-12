@@ -268,6 +268,11 @@ class JsonStore(JsonLifecycleStore):
         folder = self.root / "management-operations"
         return [self._read_json(path) for path in sorted(folder.glob("*.json"))]
 
+    def list_metadata_operations(self):
+        """Read only the metadata journal used by sync and resolution."""
+        folder = self.root / "management-operations"
+        return [self._read_json(path) for path in sorted(folder.glob("metadata_*.json"))]
+
     def get_management_operation(self, operation_id):
         path = self.root / "management-operations" / f"{operation_id}.json"
         return self._read_json(path) if path.exists() else None

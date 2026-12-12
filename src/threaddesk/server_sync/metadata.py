@@ -505,7 +505,10 @@ def synchronize(core,thread_id,operation_id,base,document):
 
 def list_conflicts(core,thread_id):
     core.store.get_thread(thread_id, include_trashed=True)
-    records=[r for r in core.store.list_management_operations() if r.get('thread_id')==thread_id and r.get('kind','').startswith('metadata_')]
+    # JSON can select _journal_id files before decoding unrelated operations.
+    journal = getattr(core.store, 'list_metadata_operations', core.store.list_management_operations)
+    records = [r for r in journal()
+               if r.get('thread_id') == thread_id and r.get('kind', '').startswith('metadata_')]
     resolved={r['result'].get('resolved_conflict') for r in records if r.get('kind')=='metadata_resolve'}
     return [deepcopy(c) for r in records for c in r['result'].get('conflicts',[]) if c['id'] not in resolved]
 

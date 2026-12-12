@@ -432,3 +432,22 @@ def test_relocated_imported_graph_ids_cannot_overwrite_foreign_scope(pair):
     assert error.value.status==409 and error.value.code=='metadata_scope'
     assert next(r for r in remote.list_relations() if r.id==relation.id).to_dict()==before_relation
     assert remote.get_node(unrelated.id).metadata['thread_id']==foreign_thread.id
+
+
+def test_json_status_skips_unrelated_receipts(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'status'))
+    tid = core.create('Project').id
+    with core.store.transaction():
+        core.store.save_management_operation('command-other', {'kind': 'command'})
+    read = core.store._read_json
+    opened = []
+
+    def observe(path):
+        if path.parent.name == 'management-operations':
+            opened.append(path.name)
+        return read(path)
+
+    monkeypatch.setattr(core.store, '_read_json', observe)
+    assert list_conflicts(core, tid) == []
+    assert 'command-other.json' not in opened
+    assert {'kind': 'command'} in core.store.list_management_operations()
