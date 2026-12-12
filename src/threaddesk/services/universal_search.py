@@ -89,7 +89,7 @@ def _thread_part_inner(root, query, limit, include_archived, meta):
     store = JsonStore(root)
     service = SearchService(store, LocalFileOwnerPolicy(store.workspace_path))
     try:
-        page = service.search(query, limit=limit, include_archived=include_archived)
+        page = service.search_window(query, limit=limit, include_archived=include_archived)
         rows = [{
             "source": "threads", "kind": "thread", "thread_id": hit.thread_id,
             "entry_id": None, "field": hit.field, "actor": None,

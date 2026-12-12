@@ -4,6 +4,10 @@
         method POST
         path /api/projects/*/manifest
     }
+    @metadata_pair {
+        method POST
+        path /api/projects/*/metadata/sync /api/projects/*/metadata/resolve
+    }
     @metadata {
         method POST
         path /api/projects/*/metadata/*
@@ -11,6 +15,12 @@
     handle @manifest {
         request_body {
             max_size 96MiB
+        }
+        reverse_proxy app:8766
+    }
+    handle @metadata_pair {
+        request_body {
+            max_size 16896KiB
         }
         reverse_proxy app:8766
     }

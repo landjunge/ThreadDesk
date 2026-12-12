@@ -39,6 +39,27 @@ def test_private_binding_authority_and_offline_generation(tmp_path):
         book.save(tid,url='https://other.example',project_id='',root=root,token='')
 
 
+def test_missing_sync_access_is_reported_before_transport(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path/'desk'))
+    tid = core.create('Legacy project').id
+    root = tmp_path/'files'
+    root.mkdir()
+    book = BindingBook(core)
+    cfg = book.save(tid, url='https://server.example', project_id='existing',
+                    root=root, token='x'*32, automatic=False)
+    book.update(tid, {'token': None}, config_id=cfg['config_id'])
+    monkeypatch.setattr('threaddesk.server_sync.desktop._http_client',
+                        lambda **kw: pytest.fail('unexpected network request'))
+    result = DesktopSyncManager(lambda: core).run_once(core, tid)
+    assert result == {'state':'disconnected', 'error':'sync_credentials_missing'}
+    assert book.view(tid)['status']['error'] == 'sync_credentials_missing'
+    assert not book.view(tid)['automatic']
+    from threaddesk.core.errors import ManagementError
+    with pytest.raises(ManagementError) as failure:
+        DesktopSyncManager(lambda: core).reconcile_lifecycle(core, tid)
+    assert failure.value.code == 'sync_credentials_missing'
+
+
 class BorrowedHTTP:
     def __init__(self,http,headers):self.http,self.headers=http,headers
     def __enter__(self):return self
