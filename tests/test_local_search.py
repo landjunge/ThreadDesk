@@ -69,6 +69,57 @@ def test_default_disabled_and_default_authority_denied(store):
     assert service(store).status()["enabled"] is False
 
 
+def test_json_window_reaches_late_hit_without_claiming_snapshot(tmp_path, monkeypatch):
+    from threaddesk.services import search as module
+    store = JsonStore(tmp_path)
+    first = put(store, "Other")
+    late = put(store, "KiraBridge [test]")
+    search = service(store)
+    build(search)
+    monkeypatch.setattr(search.adapter, "candidates", lambda *a, **kw: iter_candidates())
+
+    def iter_candidates():
+        for key in ("missing", first.id, late.id):
+            yield key, None
+
+    clock = [0.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    read = search.adapter.read
+
+    def slow_read(key):
+        clock[0] += 0.11
+        return read(key)
+
+    monkeypatch.setattr(search.adapter, "read", slow_read)
+    try:
+        short = search.search_window("kirabridge [test]", pages=2)
+        assert not short.hits and short.next_cursor and "time_budget" in short.reasons
+        result = search.search_window("kirabridge [test]", pages=4)
+        assert [hit.thread_id for hit in result.hits] == [late.id]
+        assert result.scanned == 3 and result.next_cursor is None
+        assert result.reasons == ["json_external_writers_unverified", "source_unreadable_or_over_limit"]
+        assert not result.complete and result.truncated
+    finally:
+        search.close()
+
+
+def test_json_window_preserves_limit_and_continuation(tmp_path, monkeypatch):
+    from threaddesk.services import search as module
+    store = JsonStore(tmp_path)
+    ids = {put(store).id for _ in range(5)}
+    search = service(store)
+    build(search)
+    monkeypatch.setattr(module, "CANDIDATES", 2)
+    try:
+        result = search.search_window("token", limit=3)
+        assert len(result.hits) == result.scanned == 3 and result.next_cursor
+        tail = search.search("token", limit=3, cursor=result.next_cursor)
+        assert {hit.thread_id for hit in result.hits + tail.hits} == ids
+        assert not result.complete and result.reasons == ["json_external_writers_unverified"]
+    finally:
+        search.close()
+
+
 def test_initial_current_fields_original_revision_and_plaintext(store, monkeypatch):
     thread = put(store, notes="<script> marigold plain text")
     thread.context.agent_state["hidden"] = "secretword"

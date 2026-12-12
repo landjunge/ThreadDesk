@@ -361,6 +361,10 @@ class DesktopSyncManager:
             if not current_config:
                 return {'state':'unconfigured'}
             config=current_config
+            if not isinstance(config.get('token'), str) or not config['token'].strip():
+                status = {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+                book.record(thread_id, config['config_id'], status)
+                return status
             if not config.get('device_id'):
                 config['device_id'] = recover_binding_device_id(book.root, thread_id, config)
                 book.update(thread_id, {'device_id':config['device_id']}, config_id=config['config_id'])

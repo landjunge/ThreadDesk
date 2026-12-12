@@ -538,7 +538,7 @@ class McpBridge:
                 raise ManagementError("validation_error", "Invalid search arguments.")
             search = SearchService(self.svc.store, LocalFileOwnerPolicy(self.svc.store.workspace_path))
             try:
-                page = asdict(search.search(args["query"], limit=args.get("limit", 20),
+                page = asdict(search.search_window(args["query"], limit=args.get("limit", 20),
                                             project_id=args.get("project_id"),
                                             include_archived=args.get("include_archived", False)))
             except SearchError as exc:

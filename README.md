@@ -70,6 +70,8 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 - [0.2.0 release notes](docs/RELEASE-NOTES-0.2.0.md#english)
 - [Library and backup](docs/contracts/library-backup-v1.md) · [Local search](docs/LOCAL-SEARCH.md)
 - [MCP interface](docs/MCP.md) · [Server and sync](docs/SERVER-SYNC.md)
+
+The development version syncs up to 8 MiB of project metadata per document when both peers are updated. A missing sync token is reported before any network request.
 - [Interface and implementation scope](docs/UI-SCHEMA.md)
 - [Technical details, CLI and project history](docs/README-REFERENCE-20261130.md#für-entwickler) · [Earlier README](docs/README-REFERENCE-20261130.md)
 
@@ -110,6 +112,8 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 - [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
 - [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
 - [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
+
+Der Entwicklungsstand synchronisiert bis zu 8 MiB Projektmetadaten pro Dokument, wenn beide Seiten aktualisiert sind. Ein fehlendes Sync-Token wird vor dem ersten Netzwerkaufruf gemeldet.
 - [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
 - [Technische Details, CLI und Projektverlauf](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
 
