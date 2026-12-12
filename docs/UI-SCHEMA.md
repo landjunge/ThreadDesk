@@ -128,3 +128,11 @@ Schriftgrößen der Oberfläche.
 Prüfungen in `test_graph_view_control_browser.py`, `test_graph_workspace_browser.py`,
 `test_pr95_graph_active_center_review_fix.py`, `test_pr95_saved_view_filters_review_fix.py`,
 `test_i18n.py`, `test_map3d_browser.py` und `test_ui_assets.py`.
+
+## Server-Synchronisierung / Server sync
+
+Bei einer bestehenden Bindung ohne Token zeigen Startansicht und Statusabfrage den Zustand `disconnected` mit `sync_credentials_missing`. Der Client sendet dabei keine Netzwerkanfrage.
+
+For an existing binding without a token, the initial view and polling report `disconnected` with `sync_credentials_missing`. The client makes no network request.
+
+Prüfnachweis / Verification — `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`.

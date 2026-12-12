@@ -239,3 +239,28 @@ def test_large_bounded_manifest_handles_header_and_stream_without_enlarging_uplo
                        content=(b' '*40 for _ in range(2)))
     assert response.status_code==413
     assert http.get(uri+'/status',headers=headers).json()['required_bytes']==5000
+
+
+def test_large_task_conflict_resolution(server):
+    from copy import deepcopy
+    _, tokens, http = server
+    headers = auth(tokens['alice'])
+    endpoint = '/api/projects/' + new_project(http, tokens['alice']) + '/metadata'
+    base = http.get(endpoint, headers=headers).json()['document']
+    for label in ('initial', 'current', 'incoming'):
+        document = deepcopy(base)
+        details = '' if label == 'initial' else label[0] * (2 * 1024 * 1024)
+        document['nodes']['fixture:task'] = dict(
+            kind='task', title='Task', status='idea', details=details, metadata={})
+        response = http.post(endpoint+'/sync', headers=headers, json={
+            'operation_id': 'large-task-'+label, 'base': base, 'document': document})
+        assert response.status_code == 200, response.text[:200]
+        if label == 'initial':
+            base = http.get(endpoint, headers=headers).json()['document']
+    conflict, = [c for c in response.json()['conflicts'] if c['path'].endswith('details')]
+    resolved = http.post(endpoint+'/resolve', headers=headers, json={
+        'conflict_id': conflict['id'], 'expected_current': conflict['current'],
+        'chosen_value': conflict['incoming'], 'operation_id': 'resolve-large-task'})
+    assert resolved.status_code == 200, resolved.text[:200]
+    saved = http.get(endpoint, headers=headers).json()['document']
+    assert saved['nodes']['fixture:task']['details'] == details
