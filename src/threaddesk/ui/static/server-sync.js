@@ -6,6 +6,9 @@
   const labels = JSON.parse(state.dataset.stateLabels);
   const detail = document.getElementById('desktop-sync-error');
   const issues = document.getElementById('desktop-sync-issues');
+  function update(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
   let pending = false;
   async function refresh() {
     if (pending || document.hidden) return;
@@ -15,14 +18,18 @@
       if (!response.ok) throw new Error();
       const value = await response.json();
       const observed = value.status || {state:'unconfigured'};
-      state.textContent = labels[observed.state] || labels.pending;
-      detail.textContent = observed.detail || observed.error || '';
+      update(state, labels[observed.state] || labels.pending);
+      const message = observed.error === 'sync_credentials_missing'
+        ? detail.dataset.missingToken : observed.detail;
+      update(detail, [observed.error, observed.http_status, message].filter(Boolean).join(' '));
       issues.replaceChildren();
-      for (const issue of observed.issues || []) {
+      for (const issue of [...(observed.issues || []), ...(observed.missing_files || [])]) {
         const line = document.createElement('p'); line.textContent = issue; issues.append(line);
       }
     } catch {
-      state.textContent = labels.disconnected;
+      update(state, labels.disconnected);
+      update(detail, '');
+      issues.replaceChildren();
     } finally { pending = false; }
   }
   window.setInterval(refresh, 5000);

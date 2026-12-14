@@ -131,8 +131,14 @@ Prüfungen in `test_graph_view_control_browser.py`, `test_graph_workspace_browse
 
 ## Server-Synchronisierung / Server sync
 
-Bei einer bestehenden Bindung ohne Token zeigen Startansicht und Statusabfrage den Zustand `disconnected` mit `sync_credentials_missing`. Der Client sendet dabei keine Netzwerkanfrage.
+Bei einer bestehenden Projektbindung haben fehlende, leere oder nur aus Leerraum bestehende Zugangsschlüssel Vorrang vor gespeicherten Erfolgsanzeigen. Beim Öffnen und bei der lokalen Statusabfrage alle fünf Sekunden erscheint `disconnected` mit `sync_credentials_missing` und einem Hinweis zur Eingabe. Das gilt auch bei ausgeschalteter Automatik. Der Papierkorb behält den Zustand `blocked`. Die Prüfung startet keinen Abgleich und kontaktiert keinen Sync-Server.
 
-For an existing binding without a token, the initial view and polling report `disconnected` with `sync_credentials_missing`. The client makes no network request.
+Ein einziges Fehlerfeld (`#desktop-sync-error`, `role="alert"`) zeigt Fehlercode, gegebenenfalls HTTP-Status und Hinweis. Gleiche Meldungen lösen keine erneute Aktualisierung aus. Hinweise und fehlende Dateien werden in einer gemeinsamen Liste ersetzt. Nach Wiederherstellung des Zugangs entfällt die Warnung beim nächsten Abruf. Ein gespeicherter Zugangsfehler wird dann als `pending` angezeigt, bis ein neuer Status vorliegt.
 
-Prüfnachweis / Verification — `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`.
+On opening and every five seconds, the project page checks the local binding for a missing, empty or whitespace-only token. This overrides cached success even in manual mode. The state is `disconnected` with `sync_credentials_missing` unless the project is in the trash, where it stays `blocked`. Reading the status never starts a sync or contacts the sync server. One alert displays the error and updates only when its text changes. Each refresh replaces the list of issues and missing files. Restoring access clears the warning on refresh. A cached missing-token error then becomes `pending` until a new result arrives.
+
+Prüfnachweise / Verification
+
+- `tests/test_server_sync_desktop.py::test_missing_access_visible_without_sync`
+- `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`
+- `tests/test_server_sync_browser_races.py::test_status_poll_replaces_one_alert_and_clears_stale_errors`

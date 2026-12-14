@@ -92,6 +92,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "sync.state.blocked": {"de":"Dateien oder Abhängigkeiten fehlen", "en":"Files or dependencies missing"},
     "sync.state.ready": {"de":"Gemeldeter Projektbestand geprüft und offline bereit", "en":"Declared project inventory verified and available offline"},
     "sync.state.conflict": {"de":"Versionskonflikt – beide Fassungen bleiben erhalten", "en":"Version conflict — both copies are retained"},
+    "sync.missing_token": {"de":"Zugangsschlüssel fehlt. Bitte für dieses Projekt eintragen.", "en":"Access token missing. Enter a token for this project."},
     "sync.state.disconnected": {"de":"Keine bestätigte Verbindung; beim nächsten Abgleich erneut versuchen", "en":"No confirmed connection; retry on the next sync"},
     "knowledge.provenance": {"de": "Referenz: {source} · Knotenrevision {revision}", "en": "Reference: {source} · node revision {revision}"},
     "knowledge.source_unverified": {"de": "Quellenangabe nicht extern verifiziert", "en": "Source reference not externally verified"},

@@ -33,7 +33,7 @@ def synchronize_lifecycle(core, thread_id):
 
 
 def _synchronize_lifecycle(core, thread_id):
-    from threaddesk.server_sync.desktop import BindingBook, _BOOK_LOCK, _RUN_LOCKS, _http_client
+    from threaddesk.server_sync.desktop import BindingBook, _BOOK_LOCK, _RUN_LOCKS, _has_token, _http_client
     from threaddesk.server_sync.metadata import MetadataReplica
     import threading
 
@@ -49,7 +49,7 @@ def _synchronize_lifecycle(core, thread_id):
         config = book.load(thread_id)
         if not config or not config.get('project_id'):
             raise ManagementError('sync_binding_required', 'An existing bound remote project is required.')
-        if not isinstance(config.get('token'), str) or not config['token'].strip():
+        if not _has_token(config):
             raise ManagementError('sync_credentials_missing', 'Restore the project HTTPS access first.')
         pid = _id(config['project_id'])
         identity, directory = replica_state(book, thread_id, config)

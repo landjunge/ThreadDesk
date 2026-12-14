@@ -128,3 +128,47 @@ const text=n=>n.textContent+' '+n.children.map(text).join(' ');
     result = subprocess.run(['node', '-e', script, str(source)], capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert 'cannot displace a pending new search' in result.stdout
+
+
+def test_status_poll_replaces_one_alert_and_clears_stale_errors():
+    script = r"""
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+let refresh, observed, changes = 0;
+const missing = {state:'disconnected', error:'sync_credentials_missing'};
+const state = {dataset:{statusUrl:'/local', stateLabels:'{"ready":"Ready","disconnected":"Offline"}'}};
+let text = 'sync_credentials_missing Missing token';
+const alert = {dataset:{missingToken:'Missing token'},
+  get textContent(){return text;}, set textContent(value){changes++; text = value;}};
+const rows = [];
+const nodes = {'desktop-sync-status':state, 'desktop-sync-error':alert,
+  'desktop-sync-issues':{replaceChildren(){rows.length=0;}, append(line){rows.push(line.textContent);}}};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
+  document:{getElementById:id=>nodes[id], createElement:()=>({})}, window:{setInterval(fn){refresh=fn;}},
+  fetch:async url=>({ok:url==='/local' && !!observed, json:async()=>({status:observed})})
+});
+(async()=>{
+  observed = missing;
+  await refresh();
+  assert.equal(changes, 0);
+  observed = {state:'ready'};
+  await refresh();
+  assert.equal(text, '');
+  assert.equal(state.textContent, 'Ready');
+  observed = {state:'disconnected', error:'HTTPStatusError', http_status:403, detail:'Denied',
+    issues:['problem'], missing_files:['missing.txt']};
+  await refresh();
+  await refresh();
+  assert.equal(text, 'HTTPStatusError 403 Denied');
+  assert.deepEqual(rows, ['problem','missing.txt']);
+  observed = missing;
+  await refresh();
+  assert.deepEqual(rows, []);
+  assert.equal(text, 'sync_credentials_missing Missing token');
+  observed = null;
+  await refresh();
+  assert.equal(text, '');
+  assert.equal(state.textContent, 'Offline');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    js = Path(__file__).parents[1] / 'src/threaddesk/ui/static/server-sync.js'
+    subprocess.run(['node', '-e', script, str(js)], check=True, timeout=15)
