@@ -40,7 +40,11 @@
 <!-- family-discovery-v1 -->
 ## Einstieg
 
-Halte Projektentscheidungen und Übergaben in dauerhaften Threads fest. Der veröffentlichte Installer ist Version 0.2.0 für Intel-Macs. ThreadDesk lässt sich eigenständig nutzen und führt keine Agentenaufträge aus.
+**Halte fest, was entschieden ist und wo ein Mensch oder eine KI weitermachen kann.**
+
+Wenn du Notion kennst, kennst du den Ausgangspunkt: einen Ort für Notizen, Dateien und Projekte. ThreadDesk ist dafür gebaut, dass nach dem Ende eines Gesprächs nichts zusammengesucht werden muss. Im Projektthread stehen die ursprüngliche Idee, Entscheidungen, offene Fragen und der nächste Schritt zusammen.
+
+ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fest, [KirOS](https://github.com/landjunge/KirOS) koordiniert die CLI-Sitzungen und über [KiraBridge](https://github.com/landjunge/KiraBridge) kannst du per Sprache oder Text darauf zugreifen. Ein geplanter Hausmeister soll zusammengehörige Threads künftig leichter auffindbar machen. Den Arbeitsbereich kannst du heute ausprobieren; der veröffentlichte Installer ist für Intel-Macs. Die automatische Aufräumhilfe ist noch in Entwicklung.
 
 [KiraBridge Family: Übersicht](https://github.com/landjunge/KiraBridge#the-kirabridge-family)
 
