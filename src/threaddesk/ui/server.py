@@ -619,6 +619,8 @@ def create_app() -> FastAPI:
                               context.get("register") or i18n.DEFAULT_REGISTER,
                               **values)
 
+    from threaddesk.services import family_github
+    templates.env.globals["github_products"] = family_github.PRODUCTS
     templates.env.globals["mutation_id"] = lambda: uuid4().hex
     templates.env.globals["t"] = _t
     templates.env.globals["languages"] = i18n.LANGUAGES
@@ -1088,6 +1090,18 @@ def create_app() -> FastAPI:
 
     from threaddesk.ui.knowledge_mutations import install_knowledge_mutations
     install_knowledge_mutations(app, _svc)
+
+    @app.get("/partials/github/{thread_id}", response_class=HTMLResponse)
+    def github_status(request: Request, thread_id: str) -> HTMLResponse:
+        store = _svc().store
+        try:
+            thread = store.get_thread(thread_id)
+        finally:
+            if isinstance(store, SQLiteStore):
+                store.connection.close()
+        info = family_github.status(thread)
+        return templates.TemplateResponse(request, "partials/github.html",
+            {"info": info, "lang": _language(request)}, headers={"Cache-Control": "no-store"})
 
     @app.get("/partials/threads", response_class=HTMLResponse)
     def partial_threads(request: Request) -> HTMLResponse:
