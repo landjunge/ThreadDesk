@@ -62,6 +62,24 @@ def _portable(value):
         return None
 
 
+def _portable_references(metadata):
+    if bridge_work_id(metadata) is None:
+        metadata.pop('work_id', None)
+        metadata.pop('bridge_work_id', None)
+
+
+def _checkpoint_base(raw):
+    # Only normalize a private copy before forming a NEW operation. Never
+    # change the body bound to an existing operation ID or relax wire validation.
+    base = json.loads(raw)
+    board = base.get('whiteboard') if isinstance(base, dict) else None
+    if isinstance(board, dict):
+        for entry in board.values():
+            if isinstance(entry, dict) and isinstance(entry.get('metadata'), dict):
+                _portable_references(entry['metadata'])
+    return validate_document(base)
+
+
 def _empty():
     return {'format': FORMAT, 'thread': {}, 'nodes': {}, 'relations': {}, 'whiteboard': {}}
 
@@ -244,9 +262,7 @@ def export_document(core, thread_id):
         metadata = {k:deepcopy(v) for k,v in entry.metadata.items() if k!='sync_origin'}
         # Before the reference contract these were free-form keys. Keep the
         # original locally, but never export a malformed or contradictory pair.
-        if bridge_work_id(metadata) is None:
-            metadata.pop('work_id', None)
-            metadata.pop('bridge_work_id', None)
+        _portable_references(metadata)
         # Preserve addressing as inert origin metadata, never a dispatch request.
         for key in ('task_id','handoff_id','run_id','actor_id','instance_id','room_id','external_key'):
             if not entry.metadata.get('sync_origin') and getattr(entry,key,None):
@@ -615,10 +631,14 @@ class MetadataReplica:
             pending=json.loads(row[1])
             if pending['project_id']!=project_id:
                 raise SyncError('Pending metadata operation belongs to another project','metadata_scope',409)
+            # A legacy pending payload may already have reached its destination.
+            # Preserve it verbatim for reconciliation if it is no longer valid.
+            validate_document(pending['base'])
+            validate_document(pending['document'])
         else:
             with self.core.store.transaction():
                 local=export_document(self.core,self.thread_id)
-            base=json.loads(row[0])
+            base=_checkpoint_base(row[0])
             if local == base:
                 # Polling an unchanged replica must not create another full-size
                 # immutable receipt every few seconds. This authenticated GET is
