@@ -111,3 +111,20 @@ Prüfung mit [Thread- und Speicherfällen](../tests/test_family_github.py) und
 ThreadDesk auswählen, per Eingabetaste zum widersprüchlich belegten KirOS-Thread wechseln
 und ThreadDesk erneut öffnen. Die zweite Abfrage muss wieder denselben Stand zeigen,
 solange sich der GitHub-Stand und der lokale Checkout nicht ändern.
+
+### Graphansichten und gespeicherte Auswahl
+
+Die 2D-Karte ordnet kleine Gruppen und einzelne große Komponenten von der
+Mitte aus an. Projekte und ihre direkten Nachbarn erhalten die zentralen
+Plätze. Bestehende Koordinaten bleiben erhalten. Die Ansichtssteuerung
+behält ihren eigenen Bereich für Filter, Speichern und Laden.
+
+Der Link zur 3D-Ansicht und die Texte von Filtern, Ladefehlern und Inspektor
+folgen der gewählten Sprache. Die Werte der Filter bleiben sprachunabhängig.
+Der 2D-Link führt zurück zur Karte. Die Beschriftungen der Gruppen,
+die Überschrift im 3D-Inspektor und der GitHub-Status nutzen die vorhandenen
+Schriftgrößen der Oberfläche.
+
+Prüfungen in `test_graph_view_control_browser.py`, `test_graph_workspace_browser.py`,
+`test_pr95_graph_active_center_review_fix.py`, `test_pr95_saved_view_filters_review_fix.py`,
+`test_i18n.py`, `test_map3d_browser.py` und `test_ui_assets.py`.
