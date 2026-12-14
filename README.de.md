@@ -35,6 +35,15 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+<!-- family-discovery-v1 -->
+## Einstieg
+
+Halte Projektentscheidungen und Übergaben in dauerhaften Threads fest. Starte mit der Vorabversion für deine Plattform. ThreadDesk lässt sich eigenständig nutzen und führt keine Agentenaufträge aus.
+
+[KiraBridge Family: Übersicht](https://github.com/landjunge/KiraBridge#the-kirabridge-family)
+
+**Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/ThreadDesk/issues).
+
 ## Für Nutzer
 
 **ThreadDesk ist das lokale Projektgedächtnis für deine KI-Arbeit.** Halte fest, was entschieden ist, welche Dateien dazugehören und wo es weitergeht. Beim Wiedereinstieg findest du den Arbeitsstand im Thread, auch wenn das ursprüngliche Gespräch längst beendet ist.
