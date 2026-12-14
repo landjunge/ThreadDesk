@@ -49,10 +49,11 @@
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
 
-**GitHub and KirOS in development** · These changes describe the source code. The released download may differ.
+**GitHub, KirOS and sync in development** · These changes describe the source code. The released download may differ.
 
 - **Check GitHub status** (`682e29e`). Use `github.bind` to link each of the six product threads to its designated repository for KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate or Agent Authority. Opening a linked thread shows the local branch, full commit SHA and, for a unique match, the pull request and check results. This requires a matching local checkout and GitHub access through `gh`. The comparison is read-only and sends no thread content. It distinguishes push, merge and installation status and leaves missing or conflicting evidence unresolved.
 - **KirOS housekeeping** (`f2d362a`). ThreadDesk no longer uses Ollama or offers local model selection, execution or queuing. The handoff remains pending because ThreadDesk cannot yet send jobs to the central KirOS service.
+- **Server sync**. The development version syncs up to 8 MiB of project metadata per document when both peers are updated. A missing sync token is reported before any network request.
 
 ## Downloads
 
@@ -75,8 +76,6 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 - [0.2.0 release notes](docs/RELEASE-NOTES-0.2.0.md#english)
 - [Library and backup](docs/contracts/library-backup-v1.md) · [Local search](docs/LOCAL-SEARCH.md)
 - [MCP interface](docs/MCP.md) · [Server and sync](docs/SERVER-SYNC.md)
-
-The development version syncs up to 8 MiB of project metadata per document when both peers are updated. A missing sync token is reported before any network request.
 - [Interface and implementation scope](docs/UI-SCHEMA.md)
 - [Historical CLI and project notes (November 2026)](docs/README-REFERENCE-20261130.md#für-entwickler) · [Earlier README](docs/README-REFERENCE-20261130.md)
 
@@ -96,10 +95,11 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
-**GitHub und KirOS im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
+**GitHub, KirOS und Synchronisierung im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
 
 - **GitHub-Stand prüfen** (`682e29e`). Die sechs Produktthreads für KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate und Agent Authority lassen sich mit `github.bind` fest ihrem jeweiligen Repository zuordnen. Beim Öffnen zeigt ThreadDesk den lokalen Branch, den vollständigen Commit und bei eindeutigem Treffer den Pull Request mit Prüfergebnis. Der Abgleich erfordert einen passenden lokalen Checkout und GitHub-Zugriff über `gh`. Er liest nur, sendet keine Thread-Inhalte und unterscheidet Push, Merge und Installation. Fehlende oder widersprüchliche Nachweise bleiben offen.
 - **KirOS-Hausmeister** (`f2d362a`). ThreadDesk verwendet Ollama nicht mehr. Die lokale Modellauswahl, Ausführung und Warteschlange entfallen. Der Thread zeigt „Übergabe offen“, weil ThreadDesk noch keine Aufträge an den zentralen KirOS-Dienst senden kann.
+- **Server-Synchronisierung**. Der Entwicklungsstand synchronisiert bis zu 8 MiB Projektmetadaten pro Dokument, wenn beide Seiten aktualisiert sind. Ein fehlendes Sync-Token wird vor dem ersten Netzwerkaufruf gemeldet.
 
 ### Downloads
 
@@ -122,8 +122,6 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 - [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
 - [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
 - [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
-
-Der Entwicklungsstand synchronisiert bis zu 8 MiB Projektmetadaten pro Dokument, wenn beide Seiten aktualisiert sind. Ein fehlendes Sync-Token wird vor dem ersten Netzwerkaufruf gemeldet.
 - [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
 - [Historische CLI- und Projekthinweise (November 2026)](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
 
