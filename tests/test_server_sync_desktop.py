@@ -1,7 +1,6 @@
 """Explicit desktop authority, policy races and actual existing-core server binding."""
 import json
 import re
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -130,7 +129,6 @@ def test_desktop_form_is_csrf_protected_and_never_reflects_credential(tmp_path,m
     other=core.create('Different active project')
     root=tmp_path/'files';root.mkdir()
     monkeypatch.setattr(desktop,'_svc',lambda:ThreadService(JsonStore(workspace)))
-    monkeypatch.setattr(desktop,'_hausmeister_status',lambda *_:{'enabled':False,'models':[],'phase':'off','model':'','ollama_ok':False})
     app=desktop.create_app()
     monkeypatch.setattr(app.state.server_sync_manager,'run_once',lambda *_:{'state':'pending'})
     http=TestClient(app,base_url='http://127.0.0.1',client=('127.0.0.1',51000))

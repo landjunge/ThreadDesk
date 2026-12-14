@@ -46,12 +46,6 @@ from threaddesk.core.models import (
 from threaddesk.server_sync.desktop import install_routes as install_sync_routes
 from threaddesk.server_sync.store import SyncError
 from threaddesk.services.actors import ActorRegistry
-from threaddesk.services.hausmeister import (
-    SURFACE_KINDS,
-    Hausmeister,
-    live_snapshot,
-    note_activity,
-)
 from threaddesk.services.library_bridge import contract as library_bridge_contract
 from threaddesk.services.library_commands import execute as execute_library_command
 from threaddesk.services.library_import import LibraryImporter, LibraryImportError
@@ -63,7 +57,6 @@ from threaddesk.services.migration import (
     MigrationPreviewService,
     MigrationReviewService,
 )
-from threaddesk.services.ollama_local import OllamaError
 from threaddesk.services.room_sync import RoomBook
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.portable_backup import (
@@ -341,22 +334,6 @@ def _more_link(query: str, sort: str, thread: str, entry_cursor, thread_cursor) 
     return "/search?" + urlencode(params)
 
 
-def _hausmeister_status(store, model_status: dict | None = None) -> dict:
-    try:
-        return Hausmeister(store).status(model_status=model_status)
-    except (ThreadDeskError, OSError, ValueError):
-        return {
-            "enabled": False,
-            "model": "",
-            "models": [],
-            "ollama_ok": None,
-            "actor_id": "",
-            "agent_type": "",
-            "kind": "",
-            "phase": "off",
-        }
-
-
 def _linked_nodes(svc: ThreadService, thread: Thread | None) -> list:
     if thread is None:
         return []
@@ -558,9 +535,6 @@ def _ctx(request: Request, extra: dict | None = None) -> dict:
         "actor_marks": ActorRegistry(svc.store).marks(),
         "linked_nodes": _linked_nodes(svc, current),
         "focus_node": "",
-        "hausmeister": _hausmeister_status(svc.store, request.app.state.hausmeister_probes.get(
-            str(svc.store.artifact_path("hausmeister.json"))
-        )),
         "room": RoomBook(svc.store).view(),
         "library_files": LibraryImporter(svc.store).for_thread(current.id) if current else [],
     }
@@ -593,7 +567,6 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="ThreadDesk", docs_url=None, redoc_url=None,
                   dependencies=[Depends(require_ui_csrf)], lifespan=lifespan)
-    app.state.hausmeister_probes = {}
     app.add_middleware(LocalHTTPAccess)
     from threaddesk.ui.library_router import library_router
     app.include_router(library_router(_svc))
@@ -627,14 +600,6 @@ def create_app() -> FastAPI:
             response.background = tasks
         return response
 
-    def remember_probe(store, status: dict) -> None:
-        key = str(store.artifact_path("hausmeister.json"))
-        app.state.hausmeister_probes[key] = {
-            "models": list(status.get("models", [])), "ollama_ok": status.get("ollama_ok"),
-            "observed_at": status.get("observed_at"),
-            "observed_monotonic": status.get("observed_monotonic"),
-        }
-
     def bootstrap_profile() -> None:
         store = _svc().store
         try:
@@ -643,11 +608,6 @@ def create_app() -> FastAPI:
             ActorRegistry(store).instance_id()
             from threaddesk.services.graph_view_control import GraphViewControlService
             GraphViewControlService(store).reset_runtime()
-            home = Hausmeister(store)
-            home.install()
-            # Transport timeout 0.4s, caller budget 0.5s; late results cannot
-            # alter this profile's cache or install/execute a model.
-            remember_probe(store, home.probe_models())
         finally:
             if isinstance(store, SQLiteStore):
                 store.connection.close()
@@ -1178,74 +1138,6 @@ def create_app() -> FastAPI:
             {"notice": i18n.translate("ui.whiteboard_saved", _language(request))},
         )
 
-    def _hausmeister_notice(request: Request, code: str) -> HTMLResponse:
-        key = {
-            "module_disabled": "hausmeister.disabled",
-            "ollama_unavailable": "hausmeister.unreachable",
-            "ollama_model_missing": "hausmeister.no_model",
-            "hausmeister_rejected": "hausmeister.failed",
-        }.get(code, "hausmeister.failed")
-        # 200, damit HTMX die Meldung in den Schreibtisch tauscht. Bei 400
-        # bleibt die Seite stehen und der Auftrag sieht aus, als wäre nichts passiert.
-        return workspace(request, {"error": i18n.translate(key, _language(request))})
-
-    @app.post("/hausmeister/toggle", response_class=HTMLResponse)
-    def hausmeister_toggle(request: Request, enabled: str = Form("0")) -> HTMLResponse:
-        store = _svc().store
-        remember_probe(store, Hausmeister(store).set_enabled(enabled == "1"))
-        key = "hausmeister.turn_on" if enabled == "1" else "hausmeister.turn_off"
-        return workspace(request, {"notice": i18n.translate(key, _language(request))})
-
-    @app.post("/hausmeister/model", response_class=HTMLResponse)
-    def hausmeister_model(request: Request, model: str = Form("")) -> HTMLResponse:
-        try:
-            store = _svc().store
-            chosen = Hausmeister(store).set_model(model)
-            remember_probe(store, chosen)
-        except OllamaError as exc:
-            return _hausmeister_notice(request, str(exc))
-        key = "hausmeister.no_model" if not chosen["model"] else "hausmeister.use_model"
-        return workspace(request, {"notice": i18n.translate(key, _language(request))})
-
-    @app.post("/threads/{thread_id}/hausmeister", response_class=HTMLResponse)
-    def hausmeister_run(
-        thread_id: str,
-        request: Request,
-        # Leeres order kommt als "" an. Form(...) wertet das als fehlend und
-        # antwortet 422, bevor der Auftrag geprüft wird. HTMX zeigt 422 nicht.
-        order: str = Form(""),
-        mode: str = Form("now"),
-    ) -> HTMLResponse:
-        home = Hausmeister(_svc().store)
-        try:
-            if mode == "later":
-                result = home.enqueue(thread_id, order)
-                if not result["ok"]:
-                    return _hausmeister_notice(request, result["error"])
-                return workspace(request, {"notice": i18n.translate("hausmeister.queued", _language(request))})
-            result = home.run_now(thread_id, order)
-        except ThreadDeskError as exc:
-            return _hausmeister_notice(request, str(exc))
-        if not result["ok"]:
-            return _hausmeister_notice(request, result["error"])
-        return workspace(request, {"notice": i18n.translate("hausmeister.done", _language(request))})
-
-    @app.post("/hausmeister/activity")
-    async def hausmeister_activity(request: Request) -> JSONResponse:
-        """One throttled ping from the open desk. Not a poll."""
-        try:
-            raw = await request.json()
-        except Exception:
-            raw = None
-        kind = raw.get("kind") if isinstance(raw, dict) else None
-        if not isinstance(kind, str) or kind not in SURFACE_KINDS:
-            return JSONResponse({"ok": False}, status_code=400)
-        try:
-            recorded = note_activity(_svc().store, kind=kind)
-        except OSError:
-            return JSONResponse({"ok": False}, status_code=400)
-        return JSONResponse({"ok": True, "recorded": recorded})
-
     def _room_page(request: Request, key: str, **values: object) -> HTMLResponse:
         return workspace(request, {"notice": i18n.translate(key, _language(request), **values)})
 
@@ -1458,16 +1350,6 @@ def run(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = False
 
     import uvicorn
 
-    def _idle() -> None:
-        while True:
-            time.sleep(60)
-            try:
-                store = ThreadService().store
-                Hausmeister(store).tick(live_snapshot(store))
-            except Exception:
-                continue
-
-    threading.Thread(target=_idle, name="hausmeister-idle", daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(
         create_app(), host=host, port=port, log_level="info", proxy_headers=False,
     ))
