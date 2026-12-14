@@ -20,7 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from threaddesk.api.service import ThreadService
-from threaddesk.services.whiteboard import work_references
+from threaddesk.services.whiteboard import scoped_entries, work_references
 from threaddesk.core.errors import InvalidState, ManagementError, NotFound, SecretRejected
 from threaddesk.core.models import Snapshot, new_id, new_thread, now_iso
 from threaddesk.core.secrets import reject_secrets
@@ -406,7 +406,9 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
         _, core, lock = project(request, pid)
         with lock:
             entries = core.whiteboard(pid)
-            return {"entries": [e.to_dict() for e in entries], **work_references(entries)}
+            thread = core.get(pid)
+            refs = work_references(core.store, thread, scoped_entries(thread, entries))
+            return {"entries": [e.to_dict() for e in entries], **refs}
 
     @app.post("/api/projects/{pid}/whiteboard")
     async def append_whiteboard(pid: str, request: Request):

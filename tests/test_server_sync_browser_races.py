@@ -12,7 +12,7 @@ function node(){return {value:'',textContent:'',hidden:false,disabled:false,elem
 function get(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
 get('metadata-form').elements=[get('description'),get('notes'),node()];
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
-const reads=new Map(),writes=[],saved={a:{revision:0,description:'A description',context:{notes:'A notes'}},
+const boards=[],reads=new Map(),writes=[],saved={a:{revision:0,description:'A description',context:{notes:'A notes'}},
  b:{revision:0,description:'B description',context:{notes:'B notes'}}};
 let delayedWrite=null;
 const response=value=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>value});
@@ -38,6 +38,7 @@ const context=vm.createContext({document:{getElementById:get,createElement:node}
   if(path.endsWith('/files'))return response({files:[]});
   if(path.endsWith('/uploads'))return response({uploads:[]});
   if(path.includes('/library?'))return response({records:[]});
+  if(path.endsWith('/whiteboard') && boards.length)return response(await boards.shift().promise);
   if(path.endsWith('/whiteboard'))return response(pid==='a'
    ? {entries:[],work_ids:['tw-'+'a'.repeat(32)]} : {entries:[]});
   throw Error('Unexpected request '+path);
@@ -67,6 +68,12 @@ const submit=()=>get('metadata-form').onsubmit({preventDefault(){}});
  oldest.resolve({revision:0,description:'obsolete A',context:{notes:'obsolete A'}});await oldAgain;
  assert.equal(get('entries').children[0].children[1].textContent,'tw-'+'a'.repeat(32));
  assert.equal(get('description').value,'A description');assert.equal(get('notes').value,'A notes');
+ const slow=deferred(),fast=deferred();boards.push(slow,fast);
+ const stale=vm.runInContext('showEntries()',context),fresh=vm.runInContext('showEntries()',context);
+ fast.resolve({entries:[],metadata_conflict_count:1,work_ids:['tw-'+'b'.repeat(32)]});await fresh;
+ slow.resolve({entries:[],work_ids:['tw-'+'a'.repeat(32)]});await stale;
+ assert.equal(get('entries').children[0].textContent,'Offene Sync-Konflikte: 1');
+ assert.equal(get('entries').children[1].children[1].textContent,'tw-'+'b'.repeat(32));
  await select('b');assert.equal(get('entries').children.length,0);
  console.log('deferred reads, loading submission, late save and repeated selection protected');
 })().catch(error=>{console.error(error);process.exitCode=1;});

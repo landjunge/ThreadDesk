@@ -13,8 +13,9 @@ import uuid
 from threaddesk.core.errors import InvalidState, NotFound
 from threaddesk.core.models import (ACTOR_TYPES, ENTRY_TYPES, NODE_STATUSES, STATUSES,
                                    KnowledgeNode, Relation, Snapshot, WhiteboardEntry,
-                                   ThreadContext, new_id, now_iso, require_work_reference)
+                                   ThreadContext, bridge_work_id, new_id, now_iso, require_work_reference)
 from threaddesk.core.secrets import reject_secrets
+from threaddesk.services.sync_conflicts import open_conflicts
 from threaddesk.server_sync.store import SyncError, validate_path
 
 FORMAT = 'threaddesk.metadata.v1'
@@ -241,6 +242,11 @@ def export_document(core, thread_id):
     for entry in core.store.list_whiteboard(thread.id, include_trashed=True):
         origin = entry.metadata.get('sync_origin') or ns+':'+entry.id
         metadata = {k:deepcopy(v) for k,v in entry.metadata.items() if k!='sync_origin'}
+        # Before the reference contract these were free-form keys. Keep the
+        # original locally, but never export a malformed or contradictory pair.
+        if bridge_work_id(metadata) is None:
+            metadata.pop('work_id', None)
+            metadata.pop('bridge_work_id', None)
         # Preserve addressing as inert origin metadata, never a dispatch request.
         for key in ('task_id','handoff_id','run_id','actor_id','instance_id','room_id','external_key'):
             if not entry.metadata.get('sync_origin') and getattr(entry,key,None):
@@ -509,12 +515,7 @@ def synchronize(core,thread_id,operation_id,base,document):
 
 def list_conflicts(core,thread_id):
     core.store.get_thread(thread_id, include_trashed=True)
-    # JSON can select _journal_id files before decoding unrelated operations.
-    journal = getattr(core.store, 'list_metadata_operations', core.store.list_management_operations)
-    records = [r for r in journal()
-               if r.get('thread_id') == thread_id and r.get('kind', '').startswith('metadata_')]
-    resolved={r['result'].get('resolved_conflict') for r in records if r.get('kind')=='metadata_resolve'}
-    return [deepcopy(c) for r in records for c in r['result'].get('conflicts',[]) if c['id'] not in resolved]
+    return deepcopy(open_conflicts(core.store, thread_id))
 
 
 def metadata_status(core,thread_id):

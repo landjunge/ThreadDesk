@@ -465,3 +465,14 @@ def test_desktop_stand_displays_work_reference_as_text(tmp_path, monkeypatch):
         stand = client.get(f"/api/threads/{tid}/stand").json()
         assert stand["work_id"] == ref and stand["task_id"] == "local-task"
         assert f"<dd data-stand-work-id><code>{ref}</code></dd>" in client.get("/").text
+
+        from copy import deepcopy
+        from threaddesk.server_sync.metadata import export_document, synchronize
+
+        base = export_document(service, tid)
+        incoming = deepcopy(base)
+        next(iter(incoming["whiteboard"].values()))["content"] = "Disputed version"
+        synchronize(service, tid, "dispute", base, incoming)
+        html = client.get("/").text
+        assert "<dd data-stand-conflicts>1</dd>" in html
+        assert "Disputed version" not in html

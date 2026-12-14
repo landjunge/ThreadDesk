@@ -28,8 +28,19 @@ das Format `tw-[0-9a-f]{32}`. Der frühe Schlüssel `bridge_work_id` bleibt lesb
 Beide Schlüssel müssen bei gemeinsamer Angabe übereinstimmen. Fehlen Referenzen,
 entfallen Anzeige und Zusatzfelder. `work_ids` enthält jede Kennung einmal,
 sortiert und unabhängig von der Ankunftsreihenfolge. `work_id` ist bei einer
-Kennung deren Wert, bei mehreren `null`. Die Anzeige ordnet die Kennungen
-weder der offenen lokalen Aufgabe noch einem Akteur zu.
+Kennung deren Wert, bei mehreren oder bei einem offenen Whiteboard-Konflikt
+`null`. Die Anzeige ordnet die Kennungen weder der offenen lokalen Aufgabe
+noch einem Akteur zu. Ungültige historische Referenzen bleiben im lokalen
+Original erhalten. Der Export lässt beide widersprüchlichen Felder aus.
+
+`metadata_conflict_count` zählt nur belegte, ungelöste Konflikte des Threads
+im jeweiligen Sync-Journal. Die Standansicht zeigt die Anzahl ohne alternative
+Inhalte. Fehlt der Zähler, ist damit kein erfolgreicher Abgleich belegt.
+Einträge mit fremder Thread- oder Projektbindung bleiben in der Historie.
+Importierte Whiteboard-Einträge setzen keine lokale Aufgabe, Zuständigkeit
+oder nächste Aktion. Ein Aufgabenwechsel beendet die Suche nach älteren
+Schritten. Bei überlappenden Web-Abfragen gilt nur die jüngste Anfrage
+der aktuellen Projektauswahl.
 
 Offline-Nachweise finden sich in `tests/test_server_sync_work_reference.py`,
 `tests/test_whiteboard.py`, `tests/test_server_sync_api.py` und

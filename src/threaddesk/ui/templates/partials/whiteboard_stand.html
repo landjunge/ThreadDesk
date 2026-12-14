@@ -23,6 +23,12 @@
       <dd class="stand-last" data-stand-last>{{ stand.last_stand or t("whiteboard.none") }}</dd>
     </div>
 
+    {% if stand.metadata_conflict_count %}
+    <div>
+      <dt>{{ t("whiteboard.sync_conflicts") }}</dt>
+      <dd data-stand-conflicts>{{ stand.metadata_conflict_count }}</dd>
+    </div>
+    {% endif %}
     {% if stand.work_ids %}
     <div>
       <dt>{{ t("whiteboard.work_refs") }}</dt>

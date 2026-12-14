@@ -9,11 +9,13 @@ from test_server_sync_metadata import Wire
 
 from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import InvalidState
+from threaddesk.core.models import WhiteboardEntry
 from threaddesk.server_sync.metadata import (
     MetadataReplica,
     SyncError,
     export_document,
     list_conflicts,
+    resolve_conflict,
     synchronize,
 )
 from threaddesk.storage.json_store import JsonStore
@@ -101,9 +103,13 @@ def test_three_copies_response_loss_restart_and_return(store, tmp_path):
     assert client.get(cid).context.notes == "Mac offline"
     (conflict,) = list_conflicts(server, pid)
     assert conflict["path"] == "thread/notes"
-    assert conflict["incoming"] == "Client offline" and conflict["current"] == "Mac offline"
+    assert (
+        conflict["incoming"] == "Client offline"
+        and conflict["current"] == "Mac offline"
+    )
     assert any(
-        snap.context.extra["server_sync_previous_metadata"]["thread"]["notes"] == "Client offline"
+        snap.context.extra["server_sync_previous_metadata"]["thread"]["notes"]
+        == "Client offline"
         for snap in client.store.list_snapshots(cid)
     )
     assert client.working_stand(cid)["work_ids"] == [WORK]
@@ -133,7 +139,15 @@ def test_offline_reference_conflict_and_legacy_data(store, tmp_path):
     append(core, tid, {"work_id": WORK})
     conflict = synchronize(core, tid, "offline-change", base, offline)
     assert conflict["conflicts"][0]["reason"] == "immutable_entry_changed"
-    assert core.working_stand(tid)["work_ids"] == [WORK]
+    stand = core.working_stand(tid)
+    assert stand["work_ids"] == [WORK] and stand["work_id"] is None
+    assert stand["metadata_conflict_count"] == 1 and SECOND not in str(stand)
+    disputed = conflict["conflicts"][0]
+    resolve_conflict(
+        core, tid, disputed["id"], disputed["current"], disputed["current"], "keep"
+    )
+    stand = core.working_stand(tid)
+    assert stand["work_id"] == WORK and "metadata_conflict_count" not in stand
     append(core, tid, {"work_id": SECOND})
     stand = core.working_stand(tid)
     assert stand["work_id"] is None and stand["work_ids"] == [WORK, SECOND]
@@ -171,3 +185,83 @@ def test_invalid_reference_never_becomes_a_binding(tmp_path):
         with pytest.raises(SyncError, match="Invalid whiteboard work reference"):
             synchronize(core, tid, "bad", base, incoming)
     assert export_document(core, tid) == base
+
+
+@pytest.mark.parametrize("store", [JsonStore, SQLiteStore])
+def test_local_task_scope_survives_late_replica_and_new_task(store, tmp_path):
+    core = ThreadService(store(tmp_path))
+    tid = core.create("Project").id
+    append(
+        core,
+        tid,
+        {"task": "A", "next_step": "A only", "work_id": WORK},
+        task_id="a",
+        created_at="2026-01-01T10:00:10+00:00",
+    )
+    base = export_document(core, tid)
+    incoming = deepcopy(base)
+    incoming["whiteboard"]["remote:row"] = {
+        "entry_type": "task",
+        "actor_type": "human",
+        "actor": "Remote",
+        "content": "foreign",
+        "created_at": "2026-01-01T10:00:12+00:00",
+        "metadata": {
+            "original_task_id": "a",
+            "task": "foreign",
+            "thread_id": "other",
+            "next_step": "foreign",
+            "work_id": SECOND,
+        },
+    }
+    synchronize(core, tid, "import", base, incoming)
+    stand = core.working_stand(tid)
+    assert stand["entry_count"] == 2 and stand["work_ids"] == [WORK]
+    assert stand["task_id"] == "a" and stand["next_step"] == "A only"
+    assert "foreign" not in str(stand)
+    append(
+        core,
+        tid,
+        {"work_id": SECOND, "task": "B"},
+        task_id="b",
+        created_at="2026-01-01T10:00:11+00:00",
+    )
+    stand = core.working_stand(tid)
+    assert stand["task_id"] == "b" and stand["open_task"] == "B"
+    assert stand["next_step"] is None and stand["work_id"] is None
+    append(
+        core,
+        tid,
+        {"work_id": SECOND},
+        task_id="b",
+        created_at="2026-01-01T10:00:13+00:00",
+    )
+    assert core.working_stand(tid)["open_task"] == "B"
+
+
+@pytest.mark.parametrize("store", [JsonStore, SQLiteStore])
+def test_legacy_invalid_alias_cannot_block_export_or_select_one_side(store, tmp_path):
+    core = ThreadService(store(tmp_path))
+    tid = core.create("Project").id
+    for i, metadata in enumerate(
+        [{"bridge_work_id": "legacy"}, {"bridge_work_id": WORK, "work_id": SECOND}]
+    ):
+        core.store.append_whiteboard_entry(
+            WhiteboardEntry(
+                id=f"old{i}",
+                thread_id=tid,
+                actor="Editor",
+                actor_type="human",
+                entry_type="note",
+                content="History",
+                created_at="2026-01-01T10:00:10+00:00",
+                metadata=metadata,
+            )
+        )
+    assert not core.working_stand(tid).get("work_id")
+    history = export_document(core, tid)["whiteboard"]
+    assert len(history) == 2 and all(row["metadata"] == {} for row in history.values())
+    assert core.whiteboard(tid)[1].metadata == {
+        "bridge_work_id": WORK,
+        "work_id": SECOND,
+    }

@@ -175,9 +175,15 @@ async function upload(path,bytes,base,pid=selected.id) {
 }
 async function showEntries() {
   const pid=selected.id,epoch=selectionEpoch;
-  const {entries,work_ids=[]}=await api('/api/projects/'+pid+'/whiteboard');
-  if(selected?.id!==pid||selectionEpoch!==epoch)return;
+  // A refresh and a completed append can overlap on the same project.
+  const read=Symbol();
+  showEntries.latest=read;
+  const {entries,work_ids=[],metadata_conflict_count=0}=await api('/api/projects/'+pid+'/whiteboard');
+  if(selected?.id!==pid||selectionEpoch!==epoch||showEntries.latest!==read)return;
   $('entries').replaceChildren();
+  if(metadata_conflict_count) {
+    $('entries').append(el('p',`Offene Sync-Konflikte: ${metadata_conflict_count}`));
+  }
   if(work_ids.length) {
     const refs=el('div');
     refs.className='entry';

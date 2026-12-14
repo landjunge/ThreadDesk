@@ -297,3 +297,16 @@ def test_work_reference_visible_only_to_project_owner(server):
         assert response.status_code in {400, 401, 403, 404}
         assert "try-1" not in response.text
     assert http.get(api + "/whiteboard", headers=headers).json() == board
+
+    # A rejected alternative stays out of the public stand until resolution.
+    altered = deepcopy(incoming)
+    altered["whiteboard"]["mac:event"]["metadata"]["work_id"] = "tw-" + "c" * 32
+    conflict = http.post(api + "/metadata/sync", headers=headers, json={
+        "operation_id": "dispute", "base": incoming, "document": altered,
+    })
+    assert conflict.json()["state"] == "conflict"
+    response = http.get(api + "/whiteboard", headers=headers)
+    stand = response.json()
+    assert stand["work_id"] is None and stand["work_ids"] == [ref]
+    assert stand["metadata_conflict_count"] == 1
+    assert "tw-" + "c" * 32 not in response.text

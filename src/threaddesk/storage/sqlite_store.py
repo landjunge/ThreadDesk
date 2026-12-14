@@ -194,6 +194,12 @@ class SQLiteStore(SQLiteLifecycleStore, MigratedOwnerDocuments):
     def list_management_operations(self):
         return [self._load(row) for row in self.connection.execute("SELECT payload FROM management_operations ORDER BY id")]
 
+    def iter_metadata_operations(self):
+        for row in self.connection.execute(
+            "SELECT payload FROM management_operations WHERE id GLOB 'metadata_*' ORDER BY id"
+        ):
+            yield self._load(row)
+
     def get_management_operation(self, operation_id):
         row = self.connection.execute("SELECT payload FROM management_operations WHERE id=?", (operation_id,)).fetchone()
         return self._load(row) if row else None

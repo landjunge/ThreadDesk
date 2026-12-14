@@ -270,8 +270,12 @@ class JsonStore(JsonLifecycleStore):
 
     def list_metadata_operations(self):
         """Read only the metadata journal used by sync and resolution."""
+        return list(self.iter_metadata_operations())
+
+    def iter_metadata_operations(self):
         folder = self.root / "management-operations"
-        return [self._read_json(path) for path in sorted(folder.glob("metadata_*.json"))]
+        for path in sorted(folder.glob("metadata_*.json")):
+            yield self._read_json(path)
 
     def get_management_operation(self, operation_id):
         path = self.root / "management-operations" / f"{operation_id}.json"
