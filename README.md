@@ -56,6 +56,8 @@
 - **KirOS housekeeping** (`f2d362a`). ThreadDesk no longer uses Ollama or offers local model selection, execution or queuing. The handoff remains pending because ThreadDesk cannot yet send jobs to the central KirOS service.
 - **Server sync**. The development version syncs up to 8 MiB of project metadata per document when both peers are updated. The project page reports a missing or blank access token on opening and on each status refresh, even in manual mode. This check needs no contact with the sync server. The warning clears on the next refresh after the token is restored.
 
+**After reconnecting.** In this development version, compare the work reference in Current state with the original whiteboard entry. When two tasks have the same title, use the reference to distinguish them. Resolve a reported conflict before relying on the assignment. Syncing an entry leaves execution with KiraBridge.
+
 ## Downloads
 
 | Status | Availability |
@@ -102,6 +104,8 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **GitHub-Stand prüfen** (`682e29e`). Die sechs Produktthreads für KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate und Agent Authority lassen sich mit `github.bind` fest ihrem jeweiligen Repository zuordnen. Beim Öffnen zeigt ThreadDesk den lokalen Branch, den vollständigen Commit und bei eindeutigem Treffer den Pull Request mit Prüfergebnis. Der Abgleich erfordert einen passenden lokalen Checkout und GitHub-Zugriff über `gh`. Er liest nur, sendet keine Thread-Inhalte und unterscheidet Push, Merge und Installation. Fehlende oder widersprüchliche Nachweise bleiben offen.
 - **KirOS-Hausmeister** (`f2d362a`). ThreadDesk verwendet Ollama nicht mehr. Die lokale Modellauswahl, Ausführung und Warteschlange entfallen. Der Thread zeigt „Übergabe offen“, weil ThreadDesk noch keine Aufträge an den zentralen KirOS-Dienst senden kann.
 - **Server-Synchronisierung**. Der Entwicklungsstand synchronisiert bis zu 8 MiB Projektmetadaten pro Dokument, wenn beide Seiten aktualisiert sind. Fehlt der Zugangsschlüssel oder enthält er nur Leerraum, zeigt die Projektseite das sofort und bei jeder Statusabfrage an. Dazu ist auch bei manueller Synchronisierung kein Serverkontakt nötig. Nach der Korrektur verschwindet die Warnung beim nächsten Statusabruf.
+
+**Nach dem Wiederverbinden.** Vergleiche in diesem Entwicklungsstand die Auftragskennung unter „Aktueller Stand“ mit dem ursprünglichen Whiteboard-Eintrag. So kannst du gleichnamige Aufgaben unterscheiden. Kläre angezeigte Konflikte, bevor du dich auf die Zuordnung verlässt. Die Ausführung bleibt auch nach dem Abgleich bei KiraBridge.
 
 ### Downloads
 
