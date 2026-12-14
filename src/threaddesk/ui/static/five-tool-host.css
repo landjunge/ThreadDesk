@@ -59,3 +59,14 @@
 .td-magnet-toggle[aria-pressed="true"] { color:#4fe08e; border-color:#4fe08e; }
 .td-magnet-toggle:hover { background:var(--np-hover,#25282e); }
 .td-magnet-toggle:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
+
+.github-status {
+  border-inline-start: 3px solid var(--accent, #248c83);
+  padding-inline-start: .8rem;
+  margin-block: .65rem;
+  line-height: 1.5;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.github-status [role="alert"] { display: block; font-weight: 600; }
+.github-status code { white-space: normal; }

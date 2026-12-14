@@ -88,3 +88,26 @@ The green toggle in the top-right corner exists only in the packaged app (`magne
 `magnetToggle` are native-owned commands for the owned local main window). Default: on.
 Verified by Rust tests of the store, coordinates and concurrency; the on-screen behaviour of the
 window moves is accepted by the owner, not by these tests.
+
+## GitHub im Produktthread · ThreadDesk Arbeiten #209
+
+Im Kopf der sechs Produktthreads lädt [die Statusanzeige](../src/threaddesk/ui/templates/partials/github.html)
+beim Öffnen und erneuten Auswählen über `GET /partials/github/{thread_id}` den aktuellen Stand.
+Die ID bestimmt das erlaubte Repository und das lokale Hauptarbeitsverzeichnis.
+Big Plan hat keine Zuordnung. Der lokale Befehl `github.bind` speichert ausschließlich die
+freigegebene Kombination aus `id` und `repository` in `context.extra.github_repository`
+mit Schreibrecht, Operationskennung und erwarteter Revision. Bestehende Abweichungen bleiben erhalten.
+`github.status` benötigt Leserecht. Fehlt die Bindung, weicht der Remote ab oder fehlt der
+lokale Branch, bleibt die Zuordnung offen. Die Ansicht überträgt keinen Threadtext an GitHub.
+
+Lokaler Branch und vollständiger Commit stehen getrennt von Push, PR-Link, Prüfungen,
+Merge und Installation. Nur ein eindeutiger PR mit passendem Kopf-Repo, Branch und SHA
+erhält einen Link. Fehlende Nachweise bleiben ungeklärt. Nur der paketierte ThreadDesk-Server
+am Installationspfad kann seinen eigenen sauberen Build mit dem lokalen Commit vergleichen.
+Der Quellbetrieb und die anderen Produkte liefern keinen Installationsnachweis.
+
+Prüfung mit [Thread- und Speicherfällen](../tests/test_family_github.py) und
+[GitHub-Lesefällen](../tests/test_github_read.py). Im sichtbaren Testfenster per Maus
+ThreadDesk auswählen, per Eingabetaste zum widersprüchlich belegten KirOS-Thread wechseln
+und ThreadDesk erneut öffnen. Die zweite Abfrage muss wieder denselben Stand zeigen,
+solange sich der GitHub-Stand und der lokale Checkout nicht ändern.
