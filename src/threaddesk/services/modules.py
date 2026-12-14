@@ -115,6 +115,16 @@ class InstalledModule:
         }
 
 
+# Retain old declarations and grants on disk for recovery. Never load them
+# as live modules, including when a profile is restored from backup.
+_RETIRED_MODULES = frozenset({"local-assistant"})
+
+
+def _require_current_module(module_id: str) -> None:
+    if module_id in _RETIRED_MODULES:
+        raise InvalidState("module_retired")
+
+
 class ModuleRegistry:
     """Persists declarations and grants; installation never enables a module."""
 
@@ -136,7 +146,9 @@ class ModuleRegistry:
 
     def list(self) -> list[InstalledModule]:
         result = []
-        for value in self._load()["modules"].values():
+        for key, value in self._load()["modules"].items():
+            if key in _RETIRED_MODULES or value["manifest"]["id"] in _RETIRED_MODULES:
+                continue
             result.append(
                 InstalledModule(
                     manifest=ModuleManifest.from_dict(value["manifest"]),
@@ -156,6 +168,7 @@ class ModuleRegistry:
     @registry_write
     def install(self, manifest: ModuleManifest) -> InstalledModule:
         manifest.validate()
+        _require_current_module(manifest.id)
         state = self._load()
         if manifest.id in state["modules"]:
             raise InvalidState("module_already_installed")
@@ -167,6 +180,7 @@ class ModuleRegistry:
     @registry_write
     def update(self, manifest: ModuleManifest) -> InstalledModule:
         manifest.validate()
+        _require_current_module(manifest.id)
         state = self._load()
         current = state["modules"].get(manifest.id)
         if current is None:
@@ -189,6 +203,7 @@ class ModuleRegistry:
 
     @registry_write
     def set_enabled(self, module_id: str, enabled: bool, approvals: tuple[str, ...] = ()) -> InstalledModule:
+        _require_current_module(module_id)
         state = self._load()
         value = state["modules"].get(module_id)
         if value is None:
@@ -204,6 +219,7 @@ class ModuleRegistry:
 
     @registry_write
     def uninstall(self, module_id: str) -> ModuleManifest:
+        _require_current_module(module_id)
         state = self._load()
         value = state["modules"].pop(module_id, None)
         if value is None:

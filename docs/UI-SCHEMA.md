@@ -9,7 +9,7 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 | Fenster | [Tauri-Host](../packaging/tauri/src-tauri/src/main.rs) mit einer WebView zum lokalen ThreadDeskServer | Betriebssystem-Fensterbedienung, geprüfter Wechsel zu einer Family-App mit Katalogkennung |
 | Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, Build-Hinweis, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge), DE/EN |
 | Produktnavigation | `base.html`, zweite Kopfzeile | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
-| Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, Hausmeister, Beziehungen und Übergabepaket |
+| Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, KirOS-Hausmeister (Übergabestatus), Beziehungen und Übergabepaket |
 | Wissensgraph | [`map.html`](../src/threaddesk/ui/templates/map.html) | Eigene Fachwerkzeuge für Suche, Filter und Kamera. Ein separater Graph-Inspektor für Auswahl und Dateien; Linksspalte des Schreibtischs ist hier nicht eingebunden |
 
 Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser. Produktwechsel und Seitennavigation haben unterschiedliche Aufgaben. Lokale Kontextaktionen wie Grafikfilter oder „Whiteboard schließen“ bleiben an ihrem jeweiligen Arbeitsobjekt. Im beobachteten Schreibtisch führen zwei Links zur selben Route `/whiteboards`. Der Browser zeigt fehlende Produktziele ausdrücklich an. Ein Start- oder Fenstersignal bestätigt für sich keinen Dienststatus.
@@ -59,10 +59,13 @@ Der [Showbox-Browsertest](../tests/test_showbox_right_browser.py) prüft beide S
 python -m pytest -q tests/test_showbox_right_browser.py
 ```
 
+Für „ThreadDesk Arbeiten“ #206 zeigt der Abschnitt „KirOS-Hausmeister“ im ausgewählten Thread die offene Übergabe an. In diesem Stand kann ThreadDesk keine Aufträge an den zentralen Dienst senden. Es gibt keine lokale Modellauswahl, Ausführung oder Warteschlange. Der Browser sendet keine Eingabeaktivität an einen Hausmeister.
+
 Gezielt betroffene Workflows lassen sich mit folgenden vorhandenen Fixtures prüfen:
 
 ```sh
 python -m pytest -q \
+  tests/test_desk_browser.py::test_user_sees_unavailable_kiros_handoff \
   tests/test_desk_browser.py::test_user_keeps_notes_and_snapshot_across_restart \
   tests/test_graph_workspace_browser.py::test_inspector_file_action_and_resize_preserve_workspace_and_camera \
   tests/test_room_browser.py::test_team_room_real_browser

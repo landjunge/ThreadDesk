@@ -695,8 +695,6 @@ select:focus-visible {
 .packet-actions .btn { width: 100%; }
 .map-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .map-actions .btn { width: 100%; }
-.desk-hausmeister form:has([name="mode"]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.desk-hausmeister form:has([name="mode"]) textarea { grid-column: 1 / -1; }
 .help-card { width: min(560px, 100%); max-height: calc(100dvh - 48px); overflow: auto; }
 .help-keys dt { flex-shrink: 0; }
 .help-keys dd { text-align: right; }

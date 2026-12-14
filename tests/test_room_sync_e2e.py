@@ -83,8 +83,6 @@ def _serve(home: Path, port: int, log_path: Path) -> subprocess.Popen:
     _CLIENTS.pop(f"http://127.0.0.1:{port}", None)
     program = (
         "import os,socket,uvicorn; import threaddesk.ui.server as ui; "
-        "ui.Hausmeister.probe_models=lambda self:dict(models=[],ollama_ok=None); "
-        "ui._hausmeister_status=lambda *_:dict(enabled=False,model='',models=[],ollama_ok=False,phase='off'); "
         "listener=socket.socket(fileno=int(os.environ['TD_TEST_LISTENER_FD'])); "
         "uvicorn.Server(uvicorn.Config(ui.create_app(),log_level='error',proxy_headers=False))"
         ".run(sockets=[listener])"

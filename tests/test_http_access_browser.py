@@ -13,7 +13,6 @@ import threaddesk.ui.server as ui
 from threaddesk.storage.sqlite_store import SQLiteStore
 
 from threaddesk.api.service import ThreadService
-from threaddesk.services.hausmeister import MODEL_STATUS_TTL_SECONDS
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.ui.server import create_app
 
@@ -23,8 +22,6 @@ def test_real_browser_can_save_and_download_but_foreign_form_cannot_write(tmp_pa
     home = tmp_path / "synthetic-home"
     monkeypatch.setenv("THREADDESK_HOME", str(home))
     monkeypatch.setenv("THREADDESK_STORAGE", backend)
-    probes = []
-    monkeypatch.setattr("threaddesk.services.hausmeister.list_models", lambda *a, **kw: probes.append(True) or [])
     svc = ThreadService((SQLiteStore if backend == "sqlite" else JsonStore)(home))
     thread = svc.create("CSRF browser acceptance")
     listener = socket.socket()
@@ -44,7 +41,8 @@ def test_real_browser_can_save_and_download_but_foreign_form_cannot_write(tmp_pa
         while not server.started and time.monotonic() < deadline:
             time.sleep(0.05)
         assert server.started
-        registry_files = [svc.store.artifact_path(name) for name in ["actors.json", "modules.json"]]
+        registry_files = [svc.store.artifact_path("actors.json")]
+        assert not svc.store.artifact_path("modules.json").exists()
         startup_registries = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in registry_files}
         with sync_playwright() as play:
             browser = play.chromium.launch(channel="chrome", headless=True)
@@ -120,7 +118,8 @@ def test_real_browser_can_save_and_download_but_foreign_form_cannot_write(tmp_pa
                 assert svc.get(thread.id).context.notes == "original changed after backup"
                 svc = ui._svc()  # Read the actually selected isolated restored profile.
                 assert svc.get(thread.id).context.notes == "legitimate HTMX note"
-                restored_files = [svc.store.artifact_path(name) for name in ["actors.json", "modules.json"]]
+                restored_files = [svc.store.artifact_path("actors.json")]
+                assert not svc.store.artifact_path("modules.json").exists()
                 restored_registries = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in restored_files}
 
                 # A different port is a different Origin even though SameSite may match.
@@ -159,20 +158,7 @@ def test_real_browser_can_save_and_download_but_foreign_form_cannot_write(tmp_pa
                 assert page.locator('meta[name="threaddesk-csrf"]').get_attribute("content") == token
                 assert restored_registries == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in restored_files}
                 assert startup_registries == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in registry_files}
-                # Expiration also updates an already open page, without any request/probe.
-                svc.store.write_json_artifact("hausmeister.json", {"version": 1, "model": "saved-synthetic"})
-                key = str(svc.store.artifact_path("hausmeister.json"))
-                app.state.hausmeister_probes[key]["observed_monotonic"] = time.monotonic() - MODEL_STATUS_TTL_SECONDS + 2
-                before_expiry = len(probes)
-                page.reload()
-                section = page.locator("[data-hausmeister]")
-                expect(section).to_have_attribute("data-ollama", "up")
-                expect(section.locator("time")).to_have_count(1)
-                expect(page.locator("[data-hausmeister-model]")).to_have_value("saved-synthetic")
-                expect(section).to_have_attribute("data-ollama", "unknown", timeout=4000)
-                expect(page.locator("[data-hausmeister-model]")).to_have_value("saved-synthetic")
-                assert len(probes) == before_expiry
-                assert restored_registries == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in restored_files}
+                assert not svc.store.artifact_path("modules.json").exists()
                 context.close()
             finally:
                 browser.close()
