@@ -193,26 +193,7 @@ def scoped_entries(thread: Thread, entries: list[WhiteboardEntry]) -> list[White
     ]
 
 
-def work_references(store, thread: Thread, entries: list[WhiteboardEntry]) -> dict[str, Any]:
-    """Only committed conflicts count. Never expose the alternative payload."""
-    conflicts = open_conflicts(store, thread.id)
-    result: dict[str, Any] = {"metadata_conflict_count": len(conflicts)} if conflicts else {}
-    ids = sorted({ref for entry in entries if (ref := bridge_work_id(entry.metadata))})
-    if ids:
-        disputed = any(c["path"].startswith("whiteboard/") for c in conflicts)
-        result.update(work_ids=ids, work_id=ids[0] if len(ids) == 1 and not disputed else None)
-    return result
-
-
-def stand(store: Any, thread: Thread) -> dict[str, Any]:
-    drop_expired(store, thread.id)
-    history = store.list_whiteboard(thread.id)
-    entries = scoped_entries(thread, history)
-    # Replicas have portable provenance, never a local task or next action.
-    local = [entry for entry in entries if "sync_origin" not in entry.metadata]
-    nodes = store.list_nodes()
-    relations = store.list_relations()
-    by_id = {node.id: node for node in nodes}
+def _current_task(thread, nodes, local):
     extra = thread.context.extra or {}
     linked = [
         node
@@ -226,6 +207,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
     ]
     linked.sort(key=lambda node: (node.updated_at, node.id), reverse=True)
     task_node = linked[0] if linked else None
+    task_entry = None
     open_task = None
     task_id = None
     if task_node is not None:
@@ -249,13 +231,63 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
             elif entry.entry_type == "task" and entry.content.strip():
                 open_task = entry.content.splitlines()[0][:160]
             elif entry.task_id:
+                if task_entry is None:
+                    task_entry = entry
                 task_id = entry.task_id
                 open_task = thread.title
                 continue
             else:
                 continue
             task_id = entry.task_id
+            task_entry = entry
             break
+
+    return task_node, open_task, task_id, task_entry
+
+
+def _current_sources(thread, nodes, history):
+    entries = scoped_entries(thread, history)
+    # Replicas have portable provenance, never a local task or next action.
+    local = [entry for entry in entries if "sync_origin" not in entry.metadata]
+    task = _current_task(thread, nodes, local)
+    last = next(
+        (entry for entry in reversed(entries)
+         if entry.entry_type in RELEVANT and entry.content.strip()),
+        None,
+    )
+    return local, task, last
+
+
+def _references(store, thread, task_id, task_entry, last_entry):
+    """Only the evidence behind the displayed task and last contribution is current."""
+    conflicts = open_conflicts(store, thread.id)
+    result: dict[str, Any] = {"metadata_conflict_count": len(conflicts)} if conflicts else {}
+    # A graph or context task can take precedence over a different board task.
+    if last_entry and last_entry.task_id and last_entry.task_id != task_id:
+        last_entry = None
+    ids = sorted({
+        ref for entry in (task_entry, last_entry)
+        if entry is not None and (ref := bridge_work_id(entry.metadata))
+    })
+    if ids:
+        disputed = any(c["path"].startswith("whiteboard/") for c in conflicts)
+        result.update(work_ids=ids, work_id=ids[0] if len(ids) == 1 and not disputed else None)
+    return result
+
+
+def work_references(store, thread: Thread, history: list[WhiteboardEntry]) -> dict[str, Any]:
+    _, (_, _, task_id, task_entry), last = _current_sources(thread, store.list_nodes(), history)
+    return _references(store, thread, task_id, task_entry, last)
+
+
+def stand(store: Any, thread: Thread) -> dict[str, Any]:
+    drop_expired(store, thread.id)
+    history = store.list_whiteboard(thread.id)
+    nodes = store.list_nodes()
+    relations = store.list_relations()
+    by_id = {node.id: node for node in nodes}
+    local, task, last_entry = _current_sources(thread, nodes, history)
+    task_node, open_task, task_id, task_entry = task
 
     actor = None
     actor_type = None
@@ -285,11 +317,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         actor = local[-1].actor
         actor_type = local[-1].actor_type
 
-    last = None
-    for entry in reversed(entries):
-        if entry.entry_type in RELEVANT and entry.content.strip():
-            last = entry.content
-            break
+    last = last_entry.content if last_entry else None
     if last is None and thread.context.notes.strip():
         last = thread.context.notes.strip()
 
@@ -314,7 +342,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         "title": thread.title,
         "status": thread.status,
         "description": thread.description,
-        **work_references(store, thread, entries),
+        **_references(store, thread, task_id, task_entry, last_entry),
         "open_task": open_task,
         "task_id": task_id,
         "actor": actor,

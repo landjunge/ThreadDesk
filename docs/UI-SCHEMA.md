@@ -26,11 +26,14 @@ oder Verknüpfung ist an die Kennung gebunden.
 verwenden dieselben Einträge des jeweiligen Threads. `metadata.work_id` hat
 das Format `tw-[0-9a-f]{32}`. Der frühe Schlüssel `bridge_work_id` bleibt lesbar.
 Beide Schlüssel müssen bei gemeinsamer Angabe übereinstimmen. Fehlen Referenzen,
-entfallen Anzeige und Zusatzfelder. `work_ids` enthält jede Kennung einmal,
-sortiert und unabhängig von der Ankunftsreihenfolge. `work_id` ist bei einer
-Kennung deren Wert, bei mehreren oder bei einem offenen Whiteboard-Konflikt
-`null`. Die Anzeige ordnet die Kennungen weder der offenen lokalen Aufgabe
-noch einem Akteur zu. Ungültige historische Referenzen bleiben im lokalen
+entfallen Anzeige und Zusatzfelder. Als Quellen dienen ausschließlich der
+Beleg für die angezeigte Aufgabe und der letzte fachliche Beitrag. Nennt der
+Beitrag ausdrücklich eine andere lokale Aufgabe, entfällt seine Referenz.
+Eine neue Aufgabe ohne Beleg übernimmt keine Kennung aus dem Verlauf.
+`work_ids` enthält so höchstens zwei verschiedene Kennungen in sortierter
+Reihenfolge. Die Webansicht verwirft längere Listen älterer Server vollständig.
+`work_id` ist bei einer Kennung deren Wert, bei mehreren oder bei einem offenen
+Whiteboard-Konflikt `null`. Ungültige historische Referenzen bleiben im lokalen
 Original erhalten. Der Export lässt beide widersprüchlichen Felder aus.
 
 `metadata_conflict_count` zählt nur belegte, ungelöste Konflikte des Threads

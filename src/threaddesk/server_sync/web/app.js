@@ -184,7 +184,8 @@ async function showEntries() {
   if(metadata_conflict_count) {
     $('entries').append(el('p',`Offene Sync-Konflikte: ${metadata_conflict_count}`));
   }
-  if(work_ids.length) {
+  // Older servers may send an unscoped historical list. Never guess its current IDs.
+  if(Array.isArray(work_ids) && work_ids.length && work_ids.length<=2) {
     const refs=el('div');
     refs.className='entry';
     refs.append(el('strong','Aktueller Stand · KiraBridge-Referenzen'));

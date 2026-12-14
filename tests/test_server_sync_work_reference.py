@@ -150,7 +150,7 @@ def test_offline_reference_conflict_and_legacy_data(store, tmp_path):
     assert stand["work_id"] == WORK and "metadata_conflict_count" not in stand
     append(core, tid, {"work_id": SECOND})
     stand = core.working_stand(tid)
-    assert stand["work_id"] is None and stand["work_ids"] == [WORK, SECOND]
+    assert stand["work_id"] == SECOND and stand["work_ids"] == [SECOND]
     assert not core.working_stand(core.create("Other").id).get("work_ids")
 
 
@@ -228,7 +228,8 @@ def test_local_task_scope_survives_late_replica_and_new_task(store, tmp_path):
     )
     stand = core.working_stand(tid)
     assert stand["task_id"] == "b" and stand["open_task"] == "B"
-    assert stand["next_step"] is None and stand["work_id"] is None
+    assert stand["next_step"] is None and stand["work_id"] == SECOND
+    assert stand["work_ids"] == [SECOND]
     append(
         core,
         tid,
@@ -265,3 +266,80 @@ def test_legacy_invalid_alias_cannot_block_export_or_select_one_side(store, tmp_
         "bridge_work_id": WORK,
         "work_id": SECOND,
     }
+
+
+@pytest.mark.parametrize("store", [JsonStore, SQLiteStore])
+def test_101_references_in_history_do_not_become_current(store, tmp_path):
+    core = ThreadService(store(tmp_path))
+    tid = core.create("History").id
+    base = export_document(core, tid)
+    incoming = deepcopy(base)
+    # Deliver newest first. Neither insertion order nor alphabetical ID order
+    # determines the entry shown as the last contribution.
+    for i in reversed(range(101)):
+        incoming["whiteboard"][f"source:event{i}"] = {
+            "entry_type": "progress",
+            "actor_type": "human",
+            "actor": "Remote",
+            "content": f"Report {i}",
+            "created_at": f"2026-01-01T10:{i // 60:02}:{i % 60:02}+00:00",
+            "metadata": {"work_id": f"tw-{200 - i:032x}"},
+        }
+    synchronize(core, tid, "history", base, incoming)
+    stand = core.working_stand(tid)
+    assert stand["entry_count"] == 101 and stand["last_stand"] == "Report 100"
+    assert stand["work_ids"] == [f"tw-{100:032x}"]
+    assert stand["work_id"] == f"tw-{100:032x}"
+    append(
+        core,
+        tid,
+        {"task": "New task"},
+        task_id="new",
+        created_at="2026-01-02T10:00:00+00:00",
+    )
+    current = core.working_stand(tid)
+    assert current["task_id"] == "new"
+    assert "work_ids" not in current and "work_id" not in current
+    assert len(export_document(core, tid)["whiteboard"]) == 102
+
+
+@pytest.mark.parametrize("store", [JsonStore, SQLiteStore])
+def test_only_displayed_task_and_current_report_contribute_references(store, tmp_path):
+    core = ThreadService(store(tmp_path))
+    tid = core.create("Team").id
+    append(
+        core,
+        tid,
+        {"task": "Previous", "work_id": "tw-" + "7" * 32},
+        task_id="a",
+        created_at="2026-01-01T10:00:00+00:00",
+    )
+    append(
+        core,
+        tid,
+        {"task": "Current", "bridge_work_id": WORK},
+        task_id="b",
+        created_at="2026-01-01T10:00:01+00:00",
+    )
+    append(
+        core,
+        tid,
+        {"work_id": SECOND},
+        task_id="b",
+        created_at="2026-01-01T10:00:02+00:00",
+    )
+    stand = core.working_stand(tid)
+    assert stand["open_task"] == "Current" and stand["work_id"] is None
+    assert stand["work_ids"] == [WORK, SECOND]
+
+
+def test_graph_task_cannot_inherit_another_tasks_reference(tmp_path):
+    core = ThreadService(JsonStore(tmp_path))
+    tid = core.create("Graph").id
+    append(core, tid, {"work_id": WORK}, task_id="previous")
+    task = core.create_node("task", "Current", metadata={"thread_id": tid})
+    stand = core.working_stand(tid)
+    assert stand["task_id"] == task.id
+    assert "work_ids" not in stand and "work_id" not in stand
+    append(core, tid, {"work_id": SECOND}, task_id=task.id)
+    assert core.working_stand(tid)["work_ids"] == [SECOND]
