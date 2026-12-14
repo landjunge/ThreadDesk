@@ -37,6 +37,16 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+### How to get started
+
+**Intel Mac with macOS 11 or later** · The app includes everything you need to work locally.
+
+1. Before updating, back up your workspace and keep a copy of the previous app.
+2. Download the Mac file above. [Check the download](#installation), open it and drag **ThreadDesk** to **Applications**.
+3. Open ThreadDesk, create a thread and save a note. Reopen the thread and check that your note is there.
+
+A separate [server for syncing across devices](docs/SERVER-SYNC.md) is in development. It is not included in the Mac download.
+
 <!-- family-discovery-v1 -->
 ## Start here
 

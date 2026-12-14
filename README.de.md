@@ -37,6 +37,16 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+### So startest du
+
+**Intel-Mac ab macOS 11** · Auf deinem Mac ist alles für den lokalen Betrieb dabei.
+
+1. Sichere vor einem Update deinen Arbeitsbereich und behalte die bisherige App.
+2. Lade oben die Mac-Datei herunter. [Prüfe den Download](#installation), öffne ihn und ziehe **ThreadDesk** in **Programme**.
+3. Öffne ThreadDesk, lege einen Thread an und speichere eine Notiz. Öffne den Thread erneut. Deine Notiz sollte dort stehen.
+
+Für den [Abgleich zwischen Geräten](docs/SERVER-SYNC.md) wird ein eigener Server entwickelt. Er ist im Mac-Download nicht enthalten.
+
 <!-- family-discovery-v1 -->
 ## Einstieg
 
