@@ -5,12 +5,10 @@ from threaddesk.services.commands.model import CommandSpec
 from threaddesk.services.commands.schemas import (
     BOOL,
     ID,
-    PAGE,
     TEXT,
     array,
     choice,
     obj,
-    page,
 )
 
 
@@ -64,18 +62,9 @@ def specifications():
     yield spec("server_sync.resolve", {"thread_id": ID, "conflict_id": TEXT, "expected": {}, "chosen": {},
                                        "resolution_id": ID}, ("thread_id", "conflict_id", "expected", "chosen", "resolution_id"),
                _resolve, effect="external", target="thread_in_trash:thread_id")
-    yield spec("hausmeister.status", {}, (), lambda svc, a: _house(svc).status())
-    yield spec("hausmeister.jobs", PAGE, (), lambda svc, a: page(_house(svc).jobs(), a))
-    for action, fields, required, method in (
-        ("probe", {}, (), "probe_models"),
-        ("enable", {"enabled": BOOL}, ("enabled",), "set_enabled"),
-        ("model", {"model": TEXT}, ("model",), "set_model"),
-        ("enqueue", {"thread_id": ID, "order": TEXT, "task_id": ID}, ("thread_id", "order"), "enqueue"),
-        ("run", {"thread_id": ID, "order": TEXT, "task_id": ID}, ("thread_id", "order"), "run_now"),
-    ):
-        yield spec("hausmeister." + action, fields, required,
-                   lambda svc, a, selected=method: getattr(_house(svc), selected)(**a),
-                   effect="external", target="thread_id" if "thread_id" in fields else None)
+    # KiraBridge live_overview checks the inner booking result. No local queue.
+    yield spec("hausmeister.enqueue", {"thread_id": ID, "order": TEXT, "task_id": ID},
+               ("thread_id", "order"), _handoff_unavailable, effect="external", target="thread_id")
     yield spec("profiles.list", {}, (), _profiles)
     yield spec("profiles.activate", {"name": TEXT}, ("name",), _activate, effect="external")
     yield spec("profiles.original", {}, (), _original, effect="external")
@@ -111,9 +100,8 @@ def _resume(svc, args):
     return LibraryApplication(svc.store).call({"action": "resume", "operation_id": args["import_operation_id"]})
 
 
-def _house(svc):
-    from threaddesk.services.hausmeister import Hausmeister
-    return Hausmeister(svc.store)
+def _handoff_unavailable(svc, args):
+    return {"ok": False, "error": "kiros_handoff_unavailable", "job": None}
 
 
 def _bindings(svc):

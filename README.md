@@ -49,12 +49,17 @@
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
 
+**GitHub and KirOS in development** · These changes describe the source code. The released download may differ.
+
+- **Check GitHub status** (`682e29e`). Use `github.bind` to link each of the six product threads to its designated repository for KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate or Agent Authority. Opening a linked thread shows the local branch, full commit SHA and, for a unique match, the pull request and check results. This requires a matching local checkout and GitHub access through `gh`. The comparison is read-only and sends no thread content. It distinguishes push, merge and installation status and leaves missing or conflicting evidence unresolved.
+- **KirOS housekeeping** (`f2d362a`). ThreadDesk no longer uses Ollama or offers local model selection, execution or queuing. The handoff remains pending because ThreadDesk cannot yet send jobs to the central KirOS service.
+
 ## Downloads
 
 | Status | Availability |
 | --- | --- |
 | **Released** | The buttons above show available installers by platform. [Releases and checksums](https://github.com/landjunge/ThreadDesk/releases) |
-| **Development source** | Work on search, the family app bar and project workflows continues in source. New graph-view title drafts are retained in the same local browser profile and workspace until submitted. While a sync is running, Desktop Configure reports that the binding is busy and leaves the saved settings intact. The optional left and right Showboxes share one player between the browser and the Mac app. The technical documentation describes the scope and limits. |
+| **Development source** | The 3D graph now follows the selected language. Small groups use a compact overview so connected nodes stay within reach when zooming. Work on search, the family app bar and project workflows continues in source. New graph-view title drafts are retained in the same local browser profile and workspace until submitted. While a sync is running, Desktop Configure reports that the binding is busy and leaves the saved settings intact. The optional left and right Showboxes share one player between the browser and the Mac app. The technical documentation describes the scope and limits. |
 | **In preparation** | Shared server and voice workflows depend on configured peers and their permissions. |
 
 The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) documents its checksums and build metadata.
@@ -71,7 +76,7 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 - [Library and backup](docs/contracts/library-backup-v1.md) · [Local search](docs/LOCAL-SEARCH.md)
 - [MCP interface](docs/MCP.md) · [Server and sync](docs/SERVER-SYNC.md)
 - [Interface and implementation scope](docs/UI-SCHEMA.md)
-- [Technical details, CLI and project history](docs/README-REFERENCE-20261130.md#für-entwickler) · [Earlier README](docs/README-REFERENCE-20261130.md)
+- [Historical CLI and project notes (November 2026)](docs/README-REFERENCE-20261130.md#für-entwickler) · [Earlier README](docs/README-REFERENCE-20261130.md)
 
 ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the products through separately configured voice and computer-control workflows.
 
@@ -89,12 +94,17 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
+**GitHub und KirOS im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
+
+- **GitHub-Stand prüfen** (`682e29e`). Die sechs Produktthreads für KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate und Agent Authority lassen sich mit `github.bind` fest ihrem jeweiligen Repository zuordnen. Beim Öffnen zeigt ThreadDesk den lokalen Branch, den vollständigen Commit und bei eindeutigem Treffer den Pull Request mit Prüfergebnis. Der Abgleich erfordert einen passenden lokalen Checkout und GitHub-Zugriff über `gh`. Er liest nur, sendet keine Thread-Inhalte und unterscheidet Push, Merge und Installation. Fehlende oder widersprüchliche Nachweise bleiben offen.
+- **KirOS-Hausmeister** (`f2d362a`). ThreadDesk verwendet Ollama nicht mehr. Die lokale Modellauswahl, Ausführung und Warteschlange entfallen. Der Thread zeigt „Übergabe offen“, weil ThreadDesk noch keine Aufträge an den zentralen KirOS-Dienst senden kann.
+
 ### Downloads
 
 | Stand | Verfügbarkeit |
 | --- | --- |
 | **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
-| **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
+| **Entwicklungsstand** | Der 3D-Graph übernimmt die gewählte Sprache. Kleine Gruppen erscheinen kompakt, damit verbundene Knoten beim Zoomen erreichbar bleiben. Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
@@ -111,7 +121,7 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 - [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
 - [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
 - [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
-- [Technische Details, CLI und Projektverlauf](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
+- [Historische CLI- und Projekthinweise (November 2026)](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
 
 ThreadDesk gehört zur Netzwerkpunkt-Werkzeugfamilie. KiraBridge verbindet die Werkzeuge über gesondert eingerichtete Sprach- und Steuerungsabläufe.
 

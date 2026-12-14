@@ -9,6 +9,12 @@
       </div>
       <span class="status status-{{ current.status }}">{{ current.status }}</span>
     </div>
+    {% if current.id in github_products %}
+    <section class="github-status" aria-live="polite" hx-get="/partials/github/{{ current.id }}"
+             hx-trigger="load" hx-swap="innerHTML">
+      {{ t('github.loading') }}
+    </section>
+    {% endif %}
     <p class="thread-description">{{ current.description or t('detail.description_placeholder') }}</p>
     <a class="btn btn-ghost btn-compact" href="/threads/{{ current.id }}/server-sync">{{ t('sync.title') }}</a>
     <details class="np-disclosure thread-edit" data-disclosure="thread-edit">
@@ -114,7 +120,7 @@
     </details>
     <details class="np-disclosure tool-disclosure" data-disclosure="hausmeister">
       <summary>{{ t('hausmeister.title') }}</summary>
-      {% include "partials/hausmeister.html" %}
+      <p data-kiros-handoff="unavailable">{{ t('hausmeister.handoff_unavailable') }}</p>
     </details>
     <details class="np-disclosure tool-disclosure" data-disclosure="graph_links">
       <summary>{{ t('desk.links') }}</summary>
