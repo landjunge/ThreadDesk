@@ -40,7 +40,11 @@
 <!-- family-discovery-v1 -->
 ## Start here
 
-Keep project decisions and handoff context in persistent threads. The published installer is version 0.2.0 for Intel Macs. ThreadDesk can be used on its own and does not execute agent work.
+**Keep a project's decisions and progress where the next person or AI can find them.**
+
+If you know Notion, the starting point is familiar: one place for notes, files and projects. ThreadDesk is built around what happens after a conversation ends. In a project thread you can keep the original idea, decisions, open questions and the next step together, so no one has to reconstruct the work from old chats.
+
+ThreadDesk can be used on its own. In the Family it keeps the shared context, [KirOS](https://github.com/landjunge/KirOS) coordinates the CLI sessions, and [KiraBridge](https://github.com/landjunge/KiraBridge) provides the voice and text connection. A planned helper will keep related threads organized. Today you can use the project workspace and try the published Intel Mac installer; the automated cleanup is still in development.
 
 [KiraBridge Family overview](https://github.com/landjunge/KiraBridge#the-kirabridge-family)
 
