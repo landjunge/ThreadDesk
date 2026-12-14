@@ -348,15 +348,15 @@ class McpBridge:
     def list_tools(self) -> list[dict[str, Any]]:
         if self.svc is None:  # Static compatibility inspection, without a workspace.
             return TOOLS
+        catalog = self.commands.catalog()
         legacy = TOOLS
         if self.allowed_scopes is not None:
-            app = self.commands.application
-            available = {row["id"] for row in app.registry.records(app.scopes, "mcp")
+            available = {row["id"] for row in catalog.rows
                          if row["availability"] == "available"}
             legacy = [tool for tool in TOOLS if tool["name"] in available
                       or tool["name"] in {"command_catalog", "command_query", "command_invoke"}]
         from copy import deepcopy
-        return [*deepcopy(legacy), *self.commands.list_tools()]
+        return [*deepcopy(legacy), *self.commands.list_tools(catalog)]
 
     def tools_revision(self):
         return self.commands.revision()
