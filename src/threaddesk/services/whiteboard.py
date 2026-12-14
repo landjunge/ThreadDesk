@@ -250,8 +250,12 @@ def _current_sources(thread, nodes, history):
     # Replicas have portable provenance, never a local task or next action.
     local = [entry for entry in entries if "sync_origin" not in entry.metadata]
     task = _current_task(thread, nodes, local)
+    _, open_task, _, _ = task
+    # A replica cannot prove membership in a local task, even with the same
+    # label, original_task_id or a later timestamp. Keep it in history only.
+    contributions = local if open_task else entries
     last = next(
-        (entry for entry in reversed(entries)
+        (entry for entry in reversed(contributions)
          if entry.entry_type in RELEVANT and entry.content.strip()),
         None,
     )

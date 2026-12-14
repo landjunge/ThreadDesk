@@ -343,3 +343,38 @@ def test_graph_task_cannot_inherit_another_tasks_reference(tmp_path):
     assert "work_ids" not in stand and "work_id" not in stand
     append(core, tid, {"work_id": SECOND}, task_id=task.id)
     assert core.working_stand(tid)["work_ids"] == [SECOND]
+
+
+@pytest.mark.parametrize("store", [JsonStore, SQLiteStore])
+@pytest.mark.parametrize("current", [None, SECOND])
+def test_later_import_cannot_bind_previous_task_to_same_label(store, tmp_path, current):
+    core = ThreadService(store(tmp_path))
+    tid = core.create("Project").id
+    append(
+        core,
+        tid,
+        {"task": "Same", "bridge_work_id": WORK, "next_step": "old"},
+        task_id="a",
+        created_at="2026-01-01T10:00:00+00:00",
+    )
+    metadata = {"task": "Same"}
+    if current:
+        metadata["work_id"] = current
+    append(core, tid, metadata, task_id="b", created_at="2026-01-01T10:01:00+00:00")
+    base = export_document(core, tid)
+    incoming = deepcopy(base)
+    incoming["whiteboard"]["remote:late"] = {
+        "entry_type": "result",
+        "actor_type": "human",
+        "actor": "Remote",
+        "content": "History of A",
+        "created_at": "2026-01-01T10:02:00+00:00",
+        "metadata": {"work_id": WORK, "original_task_id": "a", "task": "Same"},
+    }
+    synchronize(core, tid, "late", base, incoming)
+    stand = core.working_stand(tid)
+    assert stand["task_id"] == "b" and stand["next_step"] is None
+    assert stand["last_stand"] == "Update"
+    assert stand.get("work_id") == current
+    assert stand.get("work_ids", []) == ([current] if current else [])
+    assert core.whiteboard(tid)[-1].metadata["work_id"] == WORK

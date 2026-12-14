@@ -29,6 +29,8 @@ Beide Schlüssel müssen bei gemeinsamer Angabe übereinstimmen. Fehlen Referenz
 entfallen Anzeige und Zusatzfelder. Als Quellen dienen ausschließlich der
 Beleg für die angezeigte Aufgabe und der letzte fachliche Beitrag. Nennt der
 Beitrag ausdrücklich eine andere lokale Aufgabe, entfällt seine Referenz.
+Bei offener lokaler Aufgabe zählen nur lokale Beiträge. Ein später datierter
+Import bleibt im Verlauf, auch bei gleichem Titel oder `original_task_id`.
 Eine neue Aufgabe ohne Beleg übernimmt keine Kennung aus dem Verlauf.
 `work_ids` enthält so höchstens zwei verschiedene Kennungen in sortierter
 Reihenfolge. Die Webansicht verwirft längere Listen älterer Server vollständig.
