@@ -8,7 +8,7 @@ def test_project_switch_ignores_late_reads_and_save_replies():
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const nodes=new Map();
 function node(){return {value:'',textContent:'',hidden:false,disabled:false,elements:[],
-  replaceChildren(){},append(){},remove(){},scrollIntoView(){}};}
+  children:[],replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);},remove(){},scrollIntoView(){}};}
 function get(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
 get('metadata-form').elements=[get('description'),get('notes'),node()];
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
@@ -38,7 +38,8 @@ const context=vm.createContext({document:{getElementById:get,createElement:node}
   if(path.endsWith('/files'))return response({files:[]});
   if(path.endsWith('/uploads'))return response({uploads:[]});
   if(path.includes('/library?'))return response({records:[]});
-  if(path.endsWith('/whiteboard'))return response({entries:[]});
+  if(path.endsWith('/whiteboard'))return response(pid==='a'
+   ? {entries:[],work_ids:['tw-'+'a'.repeat(32)]} : {entries:[]});
   throw Error('Unexpected request '+path);
  }});
 vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),context);
@@ -52,6 +53,7 @@ const submit=()=>get('metadata-form').onsubmit({preventDefault(){}});
  submit();await tick();assert.equal(writes.length,0,'loading metadata must not be submitted');
  second.resolve(saved.b);await pendingB;
  first.resolve(saved.a);await oldA;
+ assert.equal(get('entries').children.length,0);
  assert.equal(get('description').value,'B description');assert.equal(get('notes').value,'B notes');
  submit();await tick();assert.equal(writes[0].pid,'b');assert.equal(writes[0].body.notes,'B notes');
  // A late save reply for B must not replace A's active revision or form state.
@@ -63,7 +65,9 @@ const submit=()=>get('metadata-form').onsubmit({preventDefault(){}});
  const oldest=deferred();reads.set('a',oldest);const oldAgain=select('a');
  await select('b');await select('a');
  oldest.resolve({revision:0,description:'obsolete A',context:{notes:'obsolete A'}});await oldAgain;
+ assert.equal(get('entries').children[0].children[1].textContent,'tw-'+'a'.repeat(32));
  assert.equal(get('description').value,'A description');assert.equal(get('notes').value,'A notes');
+ await select('b');assert.equal(get('entries').children.length,0);
  console.log('deferred reads, loading submission, late save and repeated selection protected');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 '''

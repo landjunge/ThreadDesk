@@ -14,6 +14,27 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 
 Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser. Produktwechsel und Seitennavigation haben unterschiedliche Aufgaben. Lokale Kontextaktionen wie Grafikfilter oder „Whiteboard schließen“ bleiben an ihrem jeweiligen Arbeitsobjekt. Im beobachteten Schreibtisch führen zwei Links zur selben Route `/whiteboards`. Der Browser zeigt fehlende Produktziele ausdrücklich an. Ein Start- oder Fenstersignal bestätigt für sich keinen Dienststatus.
 
+## KiraBridge-Referenzen / KiraBridge references
+
+Im aufklappbaren „Aktuellen Stand“ zeigen Mac-WebView und lokaler Browser
+die Kennungen als kopierbaren Text unter „KiraBridge-Referenzen“.
+Die Serveransicht zeigt sie über den Einträgen des gewählten Whiteboards.
+Beim Projektwechsel verschwindet die bisherige Liste sofort. Keine Aktion
+oder Verknüpfung ist an die Kennung gebunden.
+
+`whiteboard.stand`, der lokale Stand und das authentifizierte Server-Whiteboard
+verwenden dieselben Einträge des jeweiligen Threads. `metadata.work_id` hat
+das Format `tw-[0-9a-f]{32}`. Der frühe Schlüssel `bridge_work_id` bleibt lesbar.
+Beide Schlüssel müssen bei gemeinsamer Angabe übereinstimmen. Fehlen Referenzen,
+entfallen Anzeige und Zusatzfelder. `work_ids` enthält jede Kennung einmal,
+sortiert und unabhängig von der Ankunftsreihenfolge. `work_id` ist bei einer
+Kennung deren Wert, bei mehreren `null`. Die Anzeige ordnet die Kennungen
+weder der offenen lokalen Aufgabe noch einem Akteur zu.
+
+Offline-Nachweise finden sich in `tests/test_server_sync_work_reference.py`,
+`tests/test_whiteboard.py`, `tests/test_server_sync_api.py` und
+`tests/test_server_sync_browser_races.py`.
+
 ## Rollen und Bedienelemente / Controls and state
 
 - Die beiden festen Schreibtischspalten bieten „Showbox links“ und „Showbox rechts“. Threads und Werkzeuge bleiben die Standardansichten. Beide Seiten nutzen dieselben [Wiedergabe-Assets](../src/threaddesk/ui/static/showbox.mjs) im Browser und im Tauri-WebView. Jede Showbox lässt sich in den Einstellungen ausblenden. Die reguläre Ansicht erscheint dann wieder ohne Registerzeile. Pfeiltasten sowie Pos1 und Ende wechseln die jeweils sichtbaren Register. Kampagnenwahl, ZIP-Import und Cache liegen getrennt pro Seite im Browserprofil. Der paketierte Mac verwendet seinen bestehenden stabilen Profilport. Für eine Installation ohne Showbox kann der Betreiber `THREADDESK_SHOWBOX_BASE_URL` leer setzen.

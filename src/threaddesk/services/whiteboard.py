@@ -17,8 +17,10 @@ from threaddesk.core.models import (
     ENTRY_TYPES,
     Thread,
     WhiteboardEntry,
+    bridge_work_id,
     new_id,
     now_iso,
+    require_work_reference,
 )
 from threaddesk.services.actors import ActorRegistry, require_entry_actor
 from threaddesk.core.secrets import reject_secrets
@@ -173,6 +175,14 @@ def _append_event(store, thread_id, **fields):
         return entry, duplicate
 
 
+def work_references(entries: list[WhiteboardEntry]) -> dict[str, Any]:
+    """Board references are independent of local tasks, arrival order and actors."""
+    ids = sorted({ref for entry in entries if (ref := bridge_work_id(entry.metadata))})
+    if not ids:
+        return {}
+    return {"work_ids": ids, "work_id": ids[0] if len(ids) == 1 else None}
+
+
 def stand(store: Any, thread: Thread) -> dict[str, Any]:
     drop_expired(store, thread.id)
     entries = store.list_whiteboard(thread.id)
@@ -269,6 +279,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         "title": thread.title,
         "status": thread.status,
         "description": thread.description,
+        **work_references(entries),
         "open_task": open_task,
         "task_id": task_id,
         "actor": actor,
@@ -508,6 +519,7 @@ def _metadata(value: Mapping[str, Any] | None) -> dict[str, Any]:
     loaded = json.loads(encoded)
     if not isinstance(loaded, dict):
         raise InvalidState("whiteboard_metadata")
+    require_work_reference(loaded)
     return loaded
 
 

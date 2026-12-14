@@ -629,6 +629,7 @@ CATALOG: dict[str, dict[str, str]] = {
     'board.state.archived': {"de": 'Whiteboard archiviert', "en": 'Whiteboard archived'},
     'board.edit': {"de": 'Beitrag bearbeiten', "en": 'Edit contribution'},
     'board.corrected': {"de": 'Bearbeitet – ursprünglichen Beitrag anzeigen', "en": 'Edited — show original contribution'},
+    "whiteboard.work_refs": {"de": "KiraBridge-Referenzen", "en": "KiraBridge references"},
     "whiteboard.stand": {"de": "Aktueller Stand", "en": "Current state"},
     "whiteboard.status": {"de": "Status", "en": "State"},
     "whiteboard.open_task": {"de": "Offene Aufgabe", "en": "Open task"},

@@ -264,3 +264,36 @@ def test_large_task_conflict_resolution(server):
     assert resolved.status_code == 200, resolved.text[:200]
     saved = http.get(endpoint, headers=headers).json()['document']
     assert saved['nodes']['fixture:task']['details'] == details
+
+
+def test_work_reference_visible_only_to_project_owner(server):
+    from copy import deepcopy
+
+    _, tokens, http = server
+    headers = auth(tokens["alice"])
+    pid = new_project(http, tokens["alice"])
+    api = f"/api/projects/{pid}"
+    ref = "tw-" + "7a" * 16
+    base = http.get(api + "/metadata", headers=headers).json()["document"]
+    incoming = deepcopy(base)
+    incoming["whiteboard"]["mac:event"] = {
+        "entry_type": "progress", "actor": "Owner", "actor_type": "human",
+        "content": "Update", "created_at": "2026-12-14T12:00:00+00:00",
+        "metadata": {"work_id": ref, "attempt_id": "try-1"},
+    }
+    request = {"operation_id": "sync-once", "base": base, "document": incoming}
+    assert http.post(api + "/metadata/sync", headers=headers, json=request).status_code == 200
+    board = http.get(api + "/whiteboard", headers=headers).json()
+    assert board["work_id"] == ref and board["work_ids"] == [ref]
+    entry, = board["entries"]
+    assert entry["task_id"] is entry["run_id"] is entry["handoff_id"] is None
+    other = auth(tokens["bob"])
+    for response in (
+        http.get(api + "/whiteboard", headers=other),
+        http.post(api + "/metadata/sync", headers=other, json=request),
+        http.get(api + "/whiteboard", headers=auth(ref)),
+        http.get(f"/api/projects/{ref}/whiteboard", headers=headers),
+    ):
+        assert response.status_code in {400, 401, 403, 404}
+        assert "try-1" not in response.text
+    assert http.get(api + "/whiteboard", headers=headers).json() == board

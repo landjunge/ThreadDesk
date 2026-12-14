@@ -443,3 +443,25 @@ def test_api_sqlite_round_trip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
     reopened = ThreadService(store=SQLiteStore(tmp_path))
     assert [entry.content for entry in reopened.whiteboard(thread.id)] == ["sqlite bleibt"]
+
+
+def test_desktop_stand_displays_work_reference_as_text(tmp_path, monkeypatch):
+    pytest.importorskip("fastapi")
+    from http_ui_client import UIClient
+    from threaddesk.ui.server import create_app
+
+    monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
+    monkeypatch.delenv("THREADDESK_STORAGE", raising=False)
+    service = ThreadService(JsonStore(tmp_path))
+    tid = service.create("Current state").id
+    ref = "tw-" + "ab" * 16
+    with UIClient(create_app()) as client:
+        assert "data-stand-work-id" not in client.get("/").text
+        response = client.post(f"/api/threads/{tid}/whiteboard", json={
+            "actor": "Editor", "actor_type": "human", "entry_type": "progress",
+            "content": "Status", "metadata": {"work_id": ref}, "task_id": "local-task",
+        })
+        assert response.status_code == 200, response.text
+        stand = client.get(f"/api/threads/{tid}/stand").json()
+        assert stand["work_id"] == ref and stand["task_id"] == "local-task"
+        assert f"<dd data-stand-work-id><code>{ref}</code></dd>" in client.get("/").text

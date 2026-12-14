@@ -13,7 +13,7 @@ import uuid
 from threaddesk.core.errors import InvalidState, NotFound
 from threaddesk.core.models import (ACTOR_TYPES, ENTRY_TYPES, NODE_STATUSES, STATUSES,
                                    KnowledgeNode, Relation, Snapshot, WhiteboardEntry,
-                                   ThreadContext, new_id, now_iso)
+                                   ThreadContext, new_id, now_iso, require_work_reference)
 from threaddesk.core.secrets import reject_secrets
 from threaddesk.server_sync.store import SyncError, validate_path
 
@@ -116,6 +116,10 @@ def validate_document(document):
                     raise SyncError('Invalid whiteboard entry')
                 if any(not isinstance(item[k],str) for k in ('actor','created_at','content')) or not isinstance(item['metadata'],dict):
                     raise SyncError('Invalid whiteboard value')
+                try:
+                    require_work_reference(item['metadata'])
+                except InvalidState as exc:
+                    raise SyncError('Invalid whiteboard work reference', 'invalid_metadata') from exc
                 if 'sync_origin' in item['metadata']:
                     raise SyncError('Portable entry cannot choose internal origin metadata')
     for origin in [thread.get('project_origin')]+[n.get('project_origin') for n in document['nodes'].values()]:
