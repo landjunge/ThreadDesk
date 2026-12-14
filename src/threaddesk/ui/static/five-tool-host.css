@@ -65,7 +65,7 @@
   padding-inline-start: .8rem;
   margin-block: .65rem;
   line-height: 1.5;
-  font-size: .875rem;
+  font-size: var(--text-base);
   overflow-wrap: anywhere;
 }
 .github-status [role="alert"] { display: block; font-weight: 600; }
