@@ -37,6 +37,15 @@
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 
+<!-- family-discovery-v1 -->
+## Start here
+
+Keep project decisions and handoff context in persistent threads. The published installer is version 0.2.0 for Intel Macs. ThreadDesk can be used on its own and does not execute agent work.
+
+[KiraBridge Family overview](https://github.com/landjunge/KiraBridge#the-kirabridge-family)
+
+**Contribute:** [See open tasks and report issues](https://github.com/landjunge/ThreadDesk/issues).
+
 ## For users
 
 **ThreadDesk is local project memory for AI-assisted work.** Keep decisions, files and current progress together. When you return to a project, the thread shows where to pick up, even after the original chat has ended.
