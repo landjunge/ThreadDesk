@@ -12,7 +12,7 @@
     "commit": "4d3a1c44d4c751f3fc6e206e37afde06a97a2f7c",
     "committed_at": "2026-11-09T03:32:53Z"
   },
-  "source_version": "0.2.1",
+  "source_version": "0.2.2",
   "releases": [
     {
       "tag": "v0.1.1rc2",

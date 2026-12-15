@@ -7,7 +7,7 @@
 .brand-name { --np-title:28px; font-size:var(--np-title); font-weight:700; color:#fff; }
 .brand-thread { color:#b99cff; }
 .td-window-bar { position:relative; flex:none; min-height:36px; }
-.td-window-bar .brand-build { position:absolute; top:50%; left:16px; max-width:calc(50% - 40px); overflow:hidden; text-overflow:ellipsis; transform:translateY(-50%); font-size:var(--np-meta); margin:0; }
+.td-window-bar .brand-build { position:absolute; top:50%; left:88px; max-width:calc(50% - 120px); overflow:hidden; text-overflow:ellipsis; transform:translateY(-50%); font-size:var(--np-meta); margin:0; }
 .np-appbar-host { grid-column:2; grid-row:1; justify-self:center; }
 .topbar-actions.td-workspace-actions { flex:0 0 auto; flex-wrap:wrap; padding:4px 0; border-bottom:1px solid var(--border); }
 .topbar-language .lang-switch { display:flex; gap:4px; }
@@ -129,4 +129,15 @@ html[data-side-right="hidden"] .main .detail:not(.empty-detail) {
     padding-block:6px;
     row-gap:4px;
   }
+}
+
+/* One row in the normal desktop workspace. Shorter widths keep wrapping. */
+@media (min-width:1281px) {
+  .detail .td-workspace-actions { gap:4px; }
+  .detail .td-workspace-actions .view-nav { gap:2px; }
+  .detail .td-workspace-actions :is(.btn, .preferences > summary) {
+    padding-inline:4px;
+    font-size:var(--np-meta);
+  }
+  .detail .td-workspace-actions .topbar-language .btn { min-width:36px; }
 }

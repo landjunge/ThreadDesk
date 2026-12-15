@@ -184,7 +184,9 @@ Prüfnachweise / Verification
 
 Die Fensterleiste enthält rechts die beiden Schalter zum Ein- und Ausblenden der Seitenleisten.
 Die Desktop-App zeigt den Magneten in der Fenstermitte. Die Spalten behalten ihre Breite von 292 px.
-Die Build-Angabe steht links in der Fensterleiste. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
+Auf dem Mac liegen die Bedienelemente in derselben Zeile wie die drei nativen
+Fensterknöpfe. Der freie Platz dient zum Ziehen und Doppelklicken. Die Build-Angabe
+beginnt rechts der Fensterknöpfe. Eine zweite Titelleiste entfällt. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
 Die Arbeitsleiste sitzt im Hauptbereich zwischen den Seitenleisten. Threads, Suche, Projekte, Wissen, Daten, Karte
 und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
 in dieser Leiste per Maus und Tastatur erreichbar. Ihr Sprachmenü öffnet sich innerhalb

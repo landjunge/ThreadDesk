@@ -1,4 +1,4 @@
-# ThreadDesk 0.2.1 (Tauri, Intel macOS)
+# ThreadDesk 0.2.2 (Tauri, Intel macOS)
 
 For the Intel candidate, run **Desktop installers** on the checked commit with
 **Build only the Intel Tauri app** selected. The job packages the local server inside

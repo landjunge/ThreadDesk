@@ -141,6 +141,16 @@ def test_family_window_controls_and_workspace_navigation(design_browser):
             page.set_viewport_size({"width": width, "height": 760})
             bounds = magnet.bounding_box()
             assert abs(bounds["x"] + bounds["width"] / 2 - width / 2) <= 1
+        # The macOS host overlays its native title bar on this same row.
+        host = (Path(__file__).parents[1] / "packaging/tauri/src-tauri/src/main.rs").read_text()
+        assert ".title_bar_style(tauri::TitleBarStyle::Overlay)" in host
+        assert ".hidden_title(true)" in host
+        assert "core:window:allow-start-dragging" in host
+        assert page.locator(".td-window-bar[data-tauri-drag-region]").count() == 1
+        assert page.locator(".td-toolbar button[data-tauri-drag-region]").count() == 0
+        assert page.locator(".brand-build").bounding_box()["x"] >= 80
+        assert page.locator(".topbar").bounding_box()["y"] == 36
+        assert page.locator("main .td-workspace-actions").bounding_box()["height"] <= 50
         magnet.click()
         expect(magnet).to_have_attribute("aria-pressed", "false")
         magnet.press("Enter")
