@@ -21,6 +21,7 @@ from threaddesk.core.models import (
 )
 from threaddesk.core.provenance import SourceRecord
 from threaddesk.storage.lifecycle import SQLiteLifecycleStore
+from threaddesk.storage.paths import default_root
 from threaddesk.storage.whiteboard_read import metadata_row, metadata_sql, page_result
 from threaddesk.storage.owner_documents import MigratedOwnerDocuments
 from threaddesk.storage.schema import FTS_SQL, MIGRATIONS, SCHEMA_SQL, SCHEMA_VERSION
@@ -34,7 +35,7 @@ class SQLiteStore(SQLiteLifecycleStore, MigratedOwnerDocuments):
     def __init__(self, root: Path | None = None) -> None:
         # Bind the configured workspace once, like JsonStore. System aliases
         # are valid entry paths; internal documents still reject symlinks.
-        self.root = Path(root or Path.home() / ".threaddesk").resolve()
+        self.root = Path(root or default_root()).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.database_path = self.root / "threaddesk.sqlite3"
         self.connection = sqlite3.connect(self.database_path)

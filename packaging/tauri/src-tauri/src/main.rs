@@ -32,6 +32,7 @@ const MAX_HANDSHAKE_BYTES: usize = 4096;
 struct Backend(Mutex<Child>);
 mod family_switch;
 mod magnet;
+mod workspace_paths;
 struct FamilyHost {
     origin: String,
     home: PathBuf,
@@ -108,7 +109,7 @@ fn workspace_dir_for(configured: Option<OsString>, home: Option<OsString>) -> Pa
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".threaddesk")
+    workspace_paths::default_root(&home, cfg!(target_os = "macos"))
 }
 
 #[derive(Debug)]
@@ -464,7 +465,14 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
         .setup(|app| {
-            let data = workspace_dir();
+            let data = if std::env::var_os("HOME").is_some_and(|home| !home.is_empty()) {
+                workspace_dir()
+            } else {
+                workspace_dir_for(
+                    std::env::var_os("THREADDESK_HOME"),
+                    Some(app.path().home_dir()?.into_os_string()),
+                )
+            };
             let binary = app.path().resource_dir()?.join("bin/ThreadDeskServer");
             if !binary.is_file() {
                 return Err(format!("Backend missing: {}", binary.display()).into());
@@ -697,7 +705,7 @@ mod tests {
     fn blank_workspace_preserves_the_default_store() {
         assert_eq!(
             workspace_dir_for(Some("".into()), Some("/owner".into())),
-            std::path::PathBuf::from("/owner/.threaddesk")
+            super::workspace_paths::default_root(std::path::Path::new("/owner"), cfg!(target_os = "macos"))
         );
     }
 

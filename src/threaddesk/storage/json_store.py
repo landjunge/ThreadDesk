@@ -22,9 +22,10 @@ from threaddesk.core.models import (
 )
 from threaddesk.core.provenance import SourceRecord
 from threaddesk.storage.lifecycle import JsonLifecycleStore
+from threaddesk.storage.paths import default_root
 from threaddesk.storage.whiteboard_read import metadata_row, page_result
 
-DEFAULT_ROOT = Path.home() / ".threaddesk"
+DEFAULT_ROOT = default_root()
 _WORKSPACE_LOCKS: dict[str, threading.RLock] = {}
 _LOCK_REGISTRY = threading.Lock()
 
