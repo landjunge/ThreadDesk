@@ -1,5 +1,9 @@
 """Real ThreadDesk UI with isolated synthetic data; no installed app controls."""
+from io import BytesIO
+from pathlib import Path
+
 import pytest
+from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import expect
 from http_ui_client import choose_language
 from test_design_browser import design_browser  # noqa: F401
@@ -174,5 +178,38 @@ def test_family_switch_shares_pending_and_unknown_results(design_browser):
         expect(page.locator("[data-family-switch-status]")).to_be_visible()
         page.locator(".td-kiros-icon").press("Enter")
         assert page.evaluate("window.calls") == ["kiros"]
+    finally:
+        page.close()
+
+
+def test_family_header_matches_native_reference(design_browser):
+    """Fixed dark KiraBridge RC89 render, 940 pt at 2x, cropped at physical y=1."""
+    reference_path = Path(__file__).parent / "fixtures/kirabridge-cbd0f3a8-header.png"
+    reference = Image.open(reference_path).convert("RGB")
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 940, "height": 760}, device_scale_factor=2)
+    try:
+        choose_language(page, url, "de")
+        page.goto(url + "/", wait_until="networkidle")
+        header = page.locator(".topbar")
+        actual = Image.open(BytesIO(header.screenshot())).convert("RGB")
+        assert actual.size == reference.size == (1880, 200)
+        # Compare each control independently so a missing icon cannot disappear
+        # in the dark background. Allow for AppKit vs Chromium text antialiasing.
+        def difference(left, top, width, height):
+            expected = reference.crop((left, top - 1, left + width, top + height - 1))
+            observed = actual.crop((left, top, left + width, top + height))
+            return sum(ImageStat.Stat(ImageChops.difference(expected, observed)).mean) / 3
+
+        for index in range(6):
+            assert difference(656 + 96 * index, 24, 88, 88) < 23, index
+            left = 260 + 228 * index
+            assert difference(left, 136, 220, 50) < 20, index
+            # The active product changes the outline colour, never the shape.
+            assert difference(left, 136, 12, 12) < 22, index
+            button = header.locator(".td-family-row button").nth(index)
+            assert button.evaluate("el => getComputedStyle(el).borderRadius") == "5px"
+        assert header.locator(".brand-name").inner_text() == "ThreadDesk"
+        assert header.locator('[data-family-id="threaddesk"]').get_attribute("aria-current") == "page"
     finally:
         page.close()

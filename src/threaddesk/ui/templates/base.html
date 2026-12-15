@@ -26,12 +26,14 @@
   </head>
   <body class="np-ui" data-language="{{ lang }}" data-register="{{ register }}" data-ui-strings="{{ browser_strings|default('{}')|e }}">
     <div class="shell np-desktop{% block shell_class %}{% endblock %}">
-      <div class="td-toolbar" role="group" aria-label="{{ 'Window controls' if lang == 'en' else 'Fenstersteuerung' }}"></div>
+      <div class="td-window-bar">
+        <p class="brand-build" data-testid="build-label" data-build-id="{{ build_id }}" title="{{ build_description }}">{{ build_label }}</p>
+        <div class="td-toolbar" role="group" aria-label="{{ 'Window controls' if lang == 'en' else 'Fenstersteuerung' }}"></div>
+      </div>
       <header class="topbar">
         <div class="brand">
           <div>
             <p class="brand-name"><span class="brand-thread">Thread</span>Desk</p>
-            <p class="brand-build" data-testid="build-label" data-build-id="{{ build_id }}" title="{{ build_description }}">{{ build_label }}</p>
             <p class="brand-tag">{{ t("app.tagline") }}</p>
           </div>
         </div>

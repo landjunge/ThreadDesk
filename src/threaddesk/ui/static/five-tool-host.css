@@ -3,9 +3,10 @@
 .shell.np-desktop { min-width:0; min-height:0; height:100dvh; }
 .topbar { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:0 12px; min-height:0; padding:8px 16px 0; }
 .topbar .brand { grid-column:1; grid-row:1; min-width:0; }
-.brand-name { font-size:var(--np-title); color:#edf0f4; }
+.brand-name { font-size:28px; font-weight:700; color:#fff; }
 .brand-thread { color:#b99cff; }
-.brand-build { font-size:var(--np-meta); margin-top:0; }
+.td-window-bar { position:relative; flex:none; min-height:36px; }
+.td-window-bar .brand-build { position:absolute; top:50%; left:16px; max-width:calc(50% - 40px); overflow:hidden; text-overflow:ellipsis; transform:translateY(-50%); font-size:var(--np-meta); margin:0; }
 .np-appbar-host { grid-column:2; grid-row:1; justify-self:center; }
 .topbar-actions.td-workspace-actions { flex:0 0 auto; flex-wrap:wrap; padding:4px 16px; border-bottom:1px solid var(--border); }
 .topbar-language .lang-switch { display:flex; gap:4px; }
@@ -41,6 +42,7 @@
     gap:12px;
     padding:12px 16px 0;
   }
+  .topbar .brand { grid-row:1 / 3; align-self:center; transform:translateY(-2.5px); }
   .topbar .td-family-row { padding:0; }
 }
 @media (max-width:760px) {
@@ -54,8 +56,8 @@
 
 /* Family name row (design d08b73529010, #810): six product names below the six icons. */
 .td-family-row { grid-column:1 / -1; grid-row:2; justify-self:center; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(680px,100%); gap:4px; padding-block:6px 0; }
-.td-family-row button { min-width:0; height:25px; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:var(--np-gray-800,#25282e); color:var(--np-text,#edf0f4); padding:0 3px; font-size:var(--np-meta); cursor:pointer; }
-.td-family-row button:hover { background:var(--np-hover,#25282e); }
+.td-family-row button { min-width:0; height:25px; border:1px solid #818995; border-radius:5px; background:#25282d; color:#edf0f4; padding:0 3px; font-size:12px; font-weight:500; cursor:pointer; }
+.td-family-row button:hover { background:#363a42; }
 .td-family-row button[aria-current="page"] { border-color:var(--tool-accent); }
 .td-family-row button:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
 .td-kiros-icon { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; background:transparent; cursor:pointer; }

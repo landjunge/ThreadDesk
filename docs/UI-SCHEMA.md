@@ -7,7 +7,7 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 | Bereich | Bestehende Implementierung | Verantwortung |
 | --- | --- | --- |
 | Fenster | [Tauri-Host](../packaging/tauri/src-tauri/src/main.rs) mit einer WebView zum lokalen ThreadDeskServer | Betriebssystem-Fensterbedienung, geprüfter Wechsel zu einer Family-App mit Katalogkennung |
-| Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, Build-Hinweis, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge) |
+| Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge) |
 | Arbeitsleiste | `base.html`, unter dem gemeinsamen Kopf | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
 | Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, KirOS-Hausmeister (Übergabestatus), Beziehungen und Übergabepaket |
 | Wissensgraph | [`map.html`](../src/threaddesk/ui/templates/map.html) | Eigene Fachwerkzeuge für Suche, Filter und Kamera. Ein separater Graph-Inspektor für Auswahl und Dateien; Linksspalte des Schreibtischs ist hier nicht eingebunden |
@@ -184,7 +184,7 @@ Prüfnachweise / Verification
 
 Die Fensterleiste enthält rechts die beiden Schalter zum Ein- und Ausblenden der Seitenleisten.
 Die Desktop-App zeigt den Magneten in der Fenstermitte. Die Spalten behalten ihre Breite von 292 px.
-Der gemeinsame Kopf enthält die Wortmarke, die Build-Angabe und die Produktnavigation.
+Die Build-Angabe steht links in der Fensterleiste. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
 Die Arbeitsleiste darunter gehört ThreadDesk. Threads, Suche, Projekte, Wissen, Daten, Karte
 und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
 in dieser Leiste per Maus und Tastatur erreichbar.
@@ -196,3 +196,10 @@ Anwahl des betroffenen Ziels keinen weiteren Start aus.
 Die Maße stammen aus `FamilyLayout` und `ProductHeaderView` von KiraBridge/KirOS
 (`cbd0f3a8`). Der Browsertest prüft die Positionen und erlaubten Bedienelemente bei 940
 und 1358 Pixeln Breite in beiden Sprachen.
+
+Der GitHub-Check „Family header and window controls“ vergleicht zusätzlich jedes Symbol
+und jeden Namensbutton mit der [nativen Referenz](../tests/fixtures/kirabridge-cbd0f3a8-header.png).
+Quelle ist die installierte KiraBridge RC89 `cbd0f3a8` mit der integrierten Aufnahmefunktion
+(`--size 940x760 --scenario empty --language de`, dunkel, 2×, Ausschnitt ab Bildzeile 1).
+Die Referenz wird nur bei einer ausdrücklich genehmigten Designänderung ersetzt.
+Der Mac-Fensterwechsel wird separat in den installierten Apps geprüft.
