@@ -3,7 +3,8 @@
 .shell.np-desktop { min-width:0; min-height:0; height:100dvh; }
 .topbar { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:0 12px; min-height:0; padding:8px 16px 0; }
 .topbar .brand { grid-column:1; grid-row:1; min-width:0; }
-.brand-name { font-size:28px; font-weight:700; color:#fff; }
+/* Native Family wordmark, confined to this label. */
+.brand-name { --np-title:28px; font-size:var(--np-title); font-weight:700; color:#fff; }
 .brand-thread { color:#b99cff; }
 .td-window-bar { position:relative; flex:none; min-height:36px; }
 .td-window-bar .brand-build { position:absolute; top:50%; left:16px; max-width:calc(50% - 40px); overflow:hidden; text-overflow:ellipsis; transform:translateY(-50%); font-size:var(--np-meta); margin:0; }
@@ -56,7 +57,7 @@
 
 /* Family name row (design d08b73529010, #810): six product names below the six icons. */
 .td-family-row { grid-column:1 / -1; grid-row:2; justify-self:center; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(680px,100%); gap:4px; padding-block:6px 0; }
-.td-family-row button { min-width:0; height:25px; border:1px solid #818995; border-radius:5px; background:#25282d; color:#edf0f4; padding:0 3px; font-size:12px; font-weight:500; cursor:pointer; }
+.td-family-row button { min-width:0; height:25px; border:1px solid #818995; border-radius:5px; background:#25282d; color:#edf0f4; padding:0 3px; font-size:var(--np-meta); font-weight:500; cursor:pointer; }
 .td-family-row button:hover { background:#363a42; }
 .td-family-row button[aria-current="page"] { border-color:var(--tool-accent); }
 .td-family-row button:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
@@ -107,15 +108,25 @@ html[data-side-right="hidden"] .detail { grid-template-columns:minmax(0,1fr); }
   .detail .td-workspace-actions { gap:4px; padding:0 0 2px; }
   .detail .td-workspace-actions .view-nav { flex-basis:100%; gap:2px; }
   .detail .td-workspace-actions :is(.btn, .preferences > summary) {
-    font-size:13px;
+    font-size:var(--np-meta);
     min-height:40px;
     height:40px;
     padding:0 4px;
   }
   .detail .td-workspace-actions .topbar-language .btn { min-width:36px; }
-  .detail .td-workspace-actions .preferences-menu { right:50%; transform:translateX(50%); }
+
 }
 
 html[data-side-right="hidden"] .main .detail:not(.empty-detail) {
   grid-template-areas:"actions" "head" "notes";
+}
+
+.td-workspace-actions { position:relative; }
+.td-workspace-actions .preferences { position:static; }
+.td-workspace-actions .preferences-menu { right:0; max-width:100%; }
+@media (max-height:820px) {
+  .map-page:has(> .td-workspace-actions) {
+    padding-block:6px;
+    row-gap:4px;
+  }
 }

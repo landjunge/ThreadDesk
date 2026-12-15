@@ -187,7 +187,10 @@ Die Desktop-App zeigt den Magneten in der Fenstermitte. Die Spalten behalten ihr
 Die Build-Angabe steht links in der Fensterleiste. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
 Die Arbeitsleiste sitzt im Hauptbereich zwischen den Seitenleisten. Threads, Suche, Projekte, Wissen, Daten, Karte
 und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
-in dieser Leiste per Maus und Tastatur erreichbar.
+in dieser Leiste per Maus und Tastatur erreichbar. Ihr Sprachmenü öffnet sich innerhalb
+des Hauptbereichs. Bis 820 px Fensterhöhe lässt die Karte weniger Leerraum zwischen
+den Zeilen. Nur die sechs Produktnamen haben die 5 px Ecken der nativen Vorlage.
+Die Wortmarke nutzt 28 px, die Namen die Metaschrift mit 12 px.
 
 Symbol und Name verwenden in der Mac-App denselben Wechselauftrag. Bei laufendem Wechsel
 zum selben Ziel teilen sie dessen Ergebnis. Wenn die Bestätigung ausbleibt, meldet ThreadDesk
