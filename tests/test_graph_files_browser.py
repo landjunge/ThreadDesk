@@ -307,7 +307,7 @@ def test_script_and_unknown_format_remain_manageable_without_launch(graph_files)
 
 
 def test_graph_preview_table_search_and_3d_access(graph_files, tmp_path):
-    page, url, _, source, original, thread_id, _ = graph_files
+    page, url, _, source, original, _, _ = graph_files
     original.rename(source / "cities.csv")
     (source / "cities.csv").write_text('"Ort, Land, Region";Name\nBerlin;"<b>Berlin</b>"', encoding="utf-8")
     page, panel, record = imported(graph_files)
@@ -335,3 +335,13 @@ def test_graph_preview_table_search_and_3d_access(graph_files, tmp_path):
     expect(page.locator(f'[data-file-record="{record["id"]}"]')).to_be_visible()
     page.locator(f'[data-file-record="{record["id"]}"]').click()
     expect(page.locator("[data-file-body] td")).to_have_count(4)
+
+    page.locator("[data-file-name]").fill("places.csv")
+    with page.expect_response(lambda response: response.url.endswith("/api/graph/v2")
+                              and response.request.method == "POST") as refreshed:
+        page.locator('[data-file-action="rename"]').click()
+    assert refreshed.value.ok
+    expect(page.locator("[data-file-title]")).to_have_text("places.csv")
+    page.locator("[data-file-close]").click()
+    expect(page.locator("[data-map3d-detail-title]")).to_have_text("Library Project")
+    expect(page.locator(f'[data-file-record="{record["id"]}"]')).to_have_text("places.csv")
