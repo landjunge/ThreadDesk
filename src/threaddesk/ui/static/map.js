@@ -324,8 +324,8 @@
       activity.decorate(group, node);
       group.addEventListener("focus", () => updateLabels());
       group.addEventListener("blur", () => updateLabels());
-      group.addEventListener("pointerenter", () => { group.classList.add("is-hovered"); updateLabels(); });
-      group.addEventListener("pointerleave", () => { group.classList.remove("is-hovered"); updateLabels(); });
+      group.addEventListener("pointerenter", () => { group.classList.add("is-hovered"); trace(node.id); });
+      group.addEventListener("pointerleave", () => { group.classList.remove("is-hovered"); trace(null); });
 
       const select = (additive = false, userGesture = false) => {
         const opening = userGesture && root.querySelector('[data-map-inspector]').hidden;
@@ -391,6 +391,19 @@
           from, to, sizes.get(relation.source_id), sizes.get(relation.target_id)));
       });
     };
+
+    function trace(id) {
+      nodeLayer.classList.toggle("is-tracing", Boolean(id));
+      const adjacent = new Set([id]);
+      edges.forEach(({path, relation: {source_id, target_id}}) => {
+        const hit = source_id === id || target_id === id;
+        path.classList.toggle("is-traced", hit);
+        if (hit) { adjacent.add(source_id); adjacent.add(target_id); }
+      });
+      nodeLayer.querySelectorAll(".map-node").forEach(item =>
+        item.classList.toggle("is-traced", adjacent.has(item.dataset.nodeId)));
+      updateLabels();
+    }
 
     // Auswahl hebt ihre Verbindungen hervor und dämpft den Rest.
     const highlight = () => {

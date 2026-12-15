@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block shell_class %} graph-shell{% endblock %}
 {% block page_styles %}
+<link rel="stylesheet" href="/static/graph-files.css" />
 <link rel="stylesheet" href="/static/graph-workspace.css" />
 <link rel="stylesheet" href="/static/graph3d.css" />
 {% endblock %}
@@ -21,7 +22,9 @@
     </div>
     <div class="map3d-actions" aria-label="{{ t('map.controls') }}">
       <a class="btn btn-ghost" href="/map">{{ t('map3d.back') }}</a>
+      <button class="btn btn-ghost" type="button" data-map3d-zoom-out aria-label="{{ t('map.zoom_out') }}">−</button>
       <button class="btn btn-ghost" type="button" data-map3d-fit>{{ t('map3d.fit') }}</button>
+      <button class="btn btn-ghost" type="button" data-map3d-zoom-in aria-label="{{ t('map.zoom_in') }}">+</button>
       <p class="map3d-hint muted">{{ t('map3d.hint') }}</p>
       <p class="map3d-hint muted" data-map3d-fps role="status"></p>
     </div>
@@ -60,10 +63,13 @@
         <div><dt>{{ t('map3d.source') }}</dt><dd data-map3d-detail-source></dd></div>
       </dl>
       <p class="muted" data-map3d-detail-note>{{ t('map3d.note') }}</p>
+      {% include "partials/graph_files.html" %}
     </aside>
   </div>
 </main>
 <script src="/static/three-0.160.0.min.js" defer></script>
 <script src="/static/map3d-layout.js" defer></script>
+<script src="/static/file-viewer.js" defer></script>
+<script src="/static/graph-files.js" defer></script>
 <script src="/static/map3d.js" defer></script>
 {% endblock %}
