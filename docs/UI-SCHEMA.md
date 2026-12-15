@@ -8,7 +8,7 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 | --- | --- | --- |
 | Fenster | [Tauri-Host](../packaging/tauri/src-tauri/src/main.rs) mit einer WebView zum lokalen ThreadDeskServer | Betriebssystem-Fensterbedienung, geprüfter Wechsel zu einer Family-App mit Katalogkennung |
 | Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, Build-Hinweis, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge) |
-| Produktnavigation | `base.html`, zweite Kopfzeile | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
+| Arbeitsleiste | `base.html`, unter dem gemeinsamen Kopf | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
 | Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, KirOS-Hausmeister (Übergabestatus), Beziehungen und Übergabepaket |
 | Wissensgraph | [`map.html`](../src/threaddesk/ui/templates/map.html) | Eigene Fachwerkzeuge für Suche, Filter und Kamera. Ein separater Graph-Inspektor für Auswahl und Dateien; Linksspalte des Schreibtischs ist hier nicht eingebunden |
 
@@ -71,7 +71,7 @@ Tauri öffnet regulär mit 1360 × 780 Punkten und erlaubt mindestens 940 × 640
 | 940 × 640 | 292 / 356 / 292 px | 320 px |
 | 1360 × 780 | 292 / 776 / 292 px | 400 px |
 
-Die Werte sind aus einem synthetischen Arbeitsbereich in Chromium gemessen, ohne horizontales Scrollen des Dokuments. Die Höhe und Breite des eigentlichen Inhalts ergeben sich aus Einrückung, Kopfzeile und Abständen. Der Schreibtischkopf misst in beiden Breiten 101 CSS-Pixel, einschließlich der 40-Pixel-Produktnavigation. Die Karte hat zusätzlich eine eigene Fachtoolbar.
+Die Werte sind aus einem synthetischen Arbeitsbereich in Chromium gemessen, ohne horizontales Scrollen des Dokuments. Die Höhe und Breite des eigentlichen Inhalts ergeben sich aus Einrückung, Kopfzeile und Abständen. Der gemeinsame Kopf ist 100 CSS-Pixel hoch. Seine sechs 44-Pixel-Symbole beginnen 12 Pixel unter dem oberen Rand. Die 680 Pixel breite Namenszeile beginnt bei 68 Pixeln. Die Karte hat zusätzlich eine eigene Fachtoolbar.
 
 Beim Anlegen einer ungespeicherten Graphansicht bleibt der bearbeitete Titel beim Neuladen im selben Browserprofil, Arbeitsbereich und Graphdokument erhalten. Das Textfeld speichert lokal bis zum Absenden. Bei einem bestätigten Revision- oder Kapazitätskonflikt vor dem Schreiben kann derselbe Titel erhalten bleiben. Bei unklarer Rückgabe wird der abgesendete Titel nicht automatisch wiederhergestellt oder erneut gesendet. Diese Funktion veröffentlicht keine Ansicht und speichert keine Eingaben aus anderen Grapheditoren.
 
@@ -188,3 +188,11 @@ Der gemeinsame Kopf enthält die Wortmarke, die Build-Angabe und die Produktnavi
 Die Arbeitsleiste darunter gehört ThreadDesk. Threads, Suche, Projekte, Wissen, Daten, Karte
 und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
 in dieser Leiste per Maus und Tastatur erreichbar.
+
+Symbol und Name verwenden in der Mac-App denselben Wechselauftrag. Bei laufendem Wechsel
+zum selben Ziel teilen sie dessen Ergebnis. Wenn die Bestätigung ausbleibt, meldet ThreadDesk
+den unklaren Wechsel unter der Arbeitsleiste. Innerhalb dieser Ansicht löst eine zweite
+Anwahl des betroffenen Ziels keinen weiteren Start aus.
+Die Maße stammen aus `FamilyLayout` und `ProductHeaderView` von KiraBridge/KirOS
+(`cbd0f3a8`). Der Browsertest prüft die Positionen und erlaubten Bedienelemente bei 940
+und 1358 Pixeln Breite in beiden Sprachen.

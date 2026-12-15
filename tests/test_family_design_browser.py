@@ -21,6 +21,9 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
           const header=box('.topbar'), bar=box('.np-appbar-host'), body=box('.shell');
           return {center:(bar.left+bar.right)/2, viewport:innerWidth,
             headerHeight:header.height, bodyHeight:body.height,
+            iconTop:bar.top-header.top, iconWidth:bar.width,
+            rowTop:box('.td-family-row').top-header.top,
+            rowWidth:box('.td-family-row').width,
             documentWidth:document.documentElement.scrollWidth,
             buttons:[...document.querySelectorAll('.np-appbar-button,.td-kiros-icon')].map(e=>[e.offsetWidth,e.offsetHeight]),
             nameRowBottom:box('.td-family-row').bottom-header.top,
@@ -28,7 +31,14 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
             columns:['.sidebar','.desk-head','.desk-side'].map(s=>{const r=box(s);return [r.left,r.right,r.width];})};
         }""")
         assert abs(result['center']-width/2)<=1, result
-        assert result['headerHeight']<=100, result
+        assert result['headerHeight'] == 100, result
+        assert (result['iconTop'], result['iconWidth']) == (12, 284), result
+        assert (result['rowTop'], result['rowWidth']) == (68, 680), result
+        controls = page.locator('.topbar').locator('button, a, input, select, summary, [role=button]')
+        assert controls.count() == 12
+        assert controls.evaluate_all('''elements => elements.every(element =>
+            element.matches('.np-appbar-button, .td-kiros-icon, .td-family-row button[data-family-id]')
+        )''')
         assert result['nameRowBottom']<=100, result  # same 100 pt header block as KiraBridge
         assert result['bodyHeight']==664, result
         assert result['documentWidth']<=width, result
@@ -67,6 +77,8 @@ def test_native_switch_does_not_navigate_or_lose_unsaved_ui(design_browser):
         assert page.evaluate('nativeTargets')==['kirabridge']
         assert page.locator('[data-app-id="kirabridge"] .np-appbar-ring').get_attribute('data-connected')=='false'
         page.locator('[data-app-id="kirabridge"]').dispatch_event('click')
+        page.locator('[data-family-id="kirabridge"]').press("Enter")
+        expect(page.locator("[data-family-switch-status]")).to_be_visible()
         assert page.evaluate('nativeTargets.length')==1
     finally:
         page.close()
@@ -134,5 +146,33 @@ def test_family_window_controls_and_workspace_navigation(design_browser):
         expect(page).to_have_url(url + "/search")
         actions.locator('a[href="/map"]').click()
         expect(page).to_have_url(url + "/map")
+    finally:
+        page.close()
+
+
+def test_family_switch_shares_pending_and_unknown_results(design_browser):
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 940, "height": 760})
+    try:
+        page.add_init_script("""
+            window.calls = [];
+            window.__THREADDESK_FAMILY__ = {
+                switchTarget(id) {
+                    window.calls.push(id);
+                    return new Promise((resolve, reject) => {
+                        window.loseReceipt = () => reject(new Error("lost receipt"));
+                    });
+                },
+            };
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        page.locator('[data-app-id="threaddesk"]').click()
+        page.locator('[data-family-id="kiros"]').press("Enter")
+        page.locator(".td-kiros-icon").click()
+        assert page.evaluate("window.calls") == ["kiros"]
+        page.evaluate("window.loseReceipt()")
+        expect(page.locator("[data-family-switch-status]")).to_be_visible()
+        page.locator(".td-kiros-icon").press("Enter")
+        assert page.evaluate("window.calls") == ["kiros"]
     finally:
         page.close()

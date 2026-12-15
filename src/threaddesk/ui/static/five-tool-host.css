@@ -32,6 +32,17 @@
   .desk-side { padding-left:12px; }
   .topbar-actions .view-nav .btn { padding-inline:4px; }
 }
+/* KiraBridge/KirOS FamilyLayout: icon row at 12 pt, product labels at 68 pt. */
+@media (min-width:761px) {
+  .shell .topbar {
+    box-sizing:border-box;
+    height:100px;
+    grid-template-rows:44px 25px;
+    gap:12px;
+    padding:12px 16px 0;
+  }
+  .topbar .td-family-row { padding:0; }
+}
 @media (max-width:760px) {
   .topbar { grid-template-columns:1fr; }
   .topbar .td-family-row { grid-row:3; }
