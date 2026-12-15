@@ -1,4 +1,9 @@
-# ThreadDesk 0.2.0 (Tauri, Intel macOS)
+# ThreadDesk 0.2.1 (Tauri, Intel macOS)
+
+For the Intel candidate, run **Desktop installers** on the checked commit with
+**Build only the Intel Tauri app** selected. The job packages the local server inside
+the native window, checks the packaged server and signs the app ad hoc. The DMG,
+ZIP and checksums are attached to the run. Publishing requires a separate release.
 
 This desktop build bundles the existing local-first ThreadDesk Python HTTP server with an independent Tauri WebKit window. It does **not** require a Python installation on target machines.
 
