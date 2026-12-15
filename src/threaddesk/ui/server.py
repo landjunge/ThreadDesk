@@ -556,6 +556,8 @@ def create_app() -> FastAPI:
     async def lifespan(app: FastAPI):
         # Startup is separate from HTTP GET. Restored/selected profiles are
         # refreshed by their protected POST actions, never by rendering a view.
+        from threaddesk.storage.paths import prepare_workspace
+        app.state.working_directory = prepare_workspace(base_root())
         bootstrap_profile()
         app.state.server_sync_manager.start()
         app.state.library_runtime.start()
@@ -743,6 +745,9 @@ def create_app() -> FastAPI:
 
     def library_page(request: Request, **extra) -> HTMLResponse:
         catalog = LibraryImporter(_svc().store).catalog()
+        working = getattr(app.state, "working_directory", None)
+        if working and not catalog.get("source"):
+            catalog = {**catalog, "source": str(working)}
         return templates.TemplateResponse(
             request, "library_import.html", _ctx(request, {"library": catalog, **extra}),
         )
