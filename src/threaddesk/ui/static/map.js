@@ -182,6 +182,11 @@
       .map(node => ({...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId)}));
     return viewport.fit(points, VIEW_W, VIEW_H);
   };
+  const atOverview = () => {
+    const overview = overviewCamera();
+    return overview && Math.abs(scale - overview.scale) < 1e-6 &&
+      Math.abs(offsetX - overview.x) < 1e-6 && Math.abs(offsetY - overview.y) < 1e-6;
+  };
   // Einpassen heißt einpassen: der ganze Graph muss sichtbar werden.
   const fit = () => {
     if (gpu) { gpu.fit(); return; }
@@ -329,9 +334,7 @@
 
       const select = (additive = false, userGesture = false) => {
         const opening = userGesture && root.querySelector('[data-map-inspector]').hidden;
-        const overview = opening && overviewCamera();
-        const retainOverview = overview && Math.abs(scale - overview.scale) < 1e-6 &&
-          Math.abs(offsetX - overview.x) < 1e-6 && Math.abs(offsetY - overview.y) < 1e-6;
+        const retainOverview = opening && atOverview();
         if (!additive) {
           nodeLayer.querySelectorAll(".is-selected")
             .forEach((item) => item.classList.remove("is-selected"));
@@ -713,6 +716,13 @@
   else window.addEventListener("resize", resizeStage);
 
   // ---------------------------------------------------------------- Bedienung
+  // Opening the empty inspector manually also narrows the stage. Preserve
+  // deliberate pans and zooms, but keep the entire overview clickable.
+  root.querySelector("[data-map-inspector-toggle]")?.addEventListener("click", () => {
+    if (!gpu && !selectedNodeIds.size && !root.querySelector("[data-map-inspector]").hidden && atOverview()) {
+      resizeStage(); fit();
+    }
+  });
   root.querySelector("[data-map-zoom-in]").addEventListener("click", () => zoom(1.25));
   root.querySelector("[data-map-zoom-out]").addEventListener("click", () => zoom(1 / 1.25));
   root.querySelector("[data-map-reset]").addEventListener("click", fit);
