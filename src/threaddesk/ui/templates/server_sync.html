@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main id="main" class="main">
+  {% include "partials/workspace_actions.html" %}
 <article class="panel detail">
 <header class="panel-head"><h1>{{ t('sync.title') }}</h1><a class="btn btn-ghost" href="/?thread={{ current.id }}">{{ t('sync.back') }}</a></header>
 <h2>{{ current.title }}</h2><p class="muted">{{ t('sync.intro') }}</p>

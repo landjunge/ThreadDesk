@@ -185,13 +185,13 @@ Prüfnachweise / Verification
 Die Fensterleiste enthält rechts die beiden Schalter zum Ein- und Ausblenden der Seitenleisten.
 Die Desktop-App zeigt den Magneten in der Fenstermitte. Die Spalten behalten ihre Breite von 292 px.
 Die Build-Angabe steht links in der Fensterleiste. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
-Die Arbeitsleiste darunter gehört ThreadDesk. Threads, Suche, Projekte, Wissen, Daten, Karte
+Die Arbeitsleiste sitzt im Hauptbereich zwischen den Seitenleisten. Threads, Suche, Projekte, Wissen, Daten, Karte
 und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
 in dieser Leiste per Maus und Tastatur erreichbar.
 
 Symbol und Name verwenden in der Mac-App denselben Wechselauftrag. Bei laufendem Wechsel
 zum selben Ziel teilen sie dessen Ergebnis. Wenn die Bestätigung ausbleibt, meldet ThreadDesk
-den unklaren Wechsel unter der Arbeitsleiste. Innerhalb dieser Ansicht löst eine zweite
+den unklaren Wechsel direkt unter der Produktnavigation. Innerhalb dieser Ansicht löst eine zweite
 Anwahl des betroffenen Ziels keinen weiteren Start aus.
 Die Maße stammen aus `FamilyLayout` und `ProductHeaderView` von KiraBridge/KirOS
 (`cbd0f3a8`). Der Browsertest prüft die Positionen und erlaubten Bedienelemente bei 940

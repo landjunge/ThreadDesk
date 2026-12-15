@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="panel migration-center" data-whiteboards-page>
+  {% include "partials/workspace_actions.html" %}
   <header class="panel-head"><div><h1>{{ t('board.boards') }}</h1><p>{{ t('board.shared_thread') }}</p></div></header>
   <form class="inline-form" method="post" action="/whiteboards" data-whiteboard-create>
     <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />

@@ -106,7 +106,7 @@ def test_title_bar_switches_collapse_each_side_on_its_own_and_are_remembered(des
         }""")
         assert not overlap
         assert page.locator(".topbar .view-nav, .topbar .preferences, .topbar [data-help-open], .topbar .lang-switch").count() == 0
-        assert page.locator(".td-workspace-actions .view-nav a").count() == 7
+        assert page.locator("main .td-workspace-actions .view-nav a").count() == 7
         assert page.locator(".td-side-toggle").first.bounding_box()["x"] > 1358 / 2
         centre = page.evaluate("document.querySelector('.main').getBoundingClientRect().width")
         page.click('.td-side-toggle[data-side="left"]')
@@ -145,7 +145,27 @@ def test_family_window_controls_and_workspace_navigation(design_browser):
         expect(magnet).to_have_attribute("aria-pressed", "false")
         magnet.press("Enter")
         expect(magnet).to_have_attribute("aria-pressed", "true")
-        actions = page.locator(".td-workspace-actions")
+        actions = page.locator("main .td-workspace-actions")
+        expect(actions).to_have_count(1)
+        page.set_viewport_size({"width": 940, "height": 760})
+        assert actions.evaluate("""el => {
+            const rect = el.getBoundingClientRect();
+            return rect.left >= document.querySelector(".sidebar").getBoundingClientRect().right
+                && rect.right <= document.querySelector(".desk-side").getBoundingClientRect().left
+                && rect.height <= 130;
+        }""")
+        right = page.locator('.td-side-toggle[data-side="right"]')
+        right.press("Enter")
+        expect(page.locator(".desk-side")).to_be_hidden()
+        assert actions.bounding_box()["width"] > 580
+        right.click()
+        expect(page.locator(".desk-side")).to_be_visible()
+        original = page.locator(".thread-item.is-current").get_attribute("data-thread-id")
+        other = page.locator(".thread-item:not(.is-current)").first.get_attribute("data-thread-id")
+        for thread_id in (other, original):
+            page.locator(f'.thread-item[data-thread-id="{thread_id}"]').click()
+            expect(page.locator(".thread-item.is-current")).to_have_attribute("data-thread-id", thread_id)
+            expect(page.locator(".td-workspace-actions")).to_have_count(1)
         actions.locator('a[href="/search"]').press("Enter")
         expect(page).to_have_url(url + "/search")
         actions.locator('a[href="/map"]').click()

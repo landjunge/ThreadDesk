@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="knowledge-page" tabindex="0" aria-label="{{ t('knowledge.title') }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="knowledge-head">
     <div>
       <p class="eyebrow">{{ t("knowledge.eyebrow") }}</p>

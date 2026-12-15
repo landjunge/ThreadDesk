@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="data-page migration-center" data-trash-page data-strings="{{ trash_strings|e }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="panel-head"><div><h1>{{ t('trash.title') }}</h1><p>{{ t('trash.explain') }}</p></div>
     <button type="button" class="btn" data-trash-refresh>{{ t('trash.refresh') }}</button></header>
   <div class="toolbar" role="group" aria-label="{{ t('trash.title') }}">
