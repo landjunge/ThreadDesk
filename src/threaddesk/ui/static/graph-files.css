@@ -34,3 +34,42 @@
 .graph-files dialog h2 { overflow-wrap:anywhere; }
 .graph-files dialog select { width:100%; }
 .graph-files [data-file-message] { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.graph-files dialog[data-file-preview] {
+  width:min(68rem,94vw); max-height:92dvh; padding:0 20px 20px; color:var(--fg);
+  background:var(--bg-elevated); border:1px solid var(--border-strong); overscroll-behavior:contain;
+}
+.graph-files dialog.expanded { width:96vw; max-height:96dvh; }
+.graph-files dialog header {
+  align-items:center; gap:8px; position:sticky; top:0; z-index:1; padding-block:14px;
+  background:var(--bg-elevated); border-bottom:1px solid var(--border);
+}
+.graph-files dialog header > div { min-width:0; flex:1; }
+.graph-files dialog header :is(h2,small) { display:block; margin:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.graph-files dialog header .btn { flex:0 0 auto; width:auto; }
+[data-file-tools]:not(:empty) { display:flex; align-items:center; gap:12px; margin-block:10px; }
+[data-file-tools] input { flex:1; }
+[data-file-tools] .btn { width:auto; }
+.graph-files [data-file-body] {
+  max-height:54dvh; overflow:auto; background:var(--bg); padding:14px; margin-block:12px;
+  border:1px solid var(--border); overscroll-behavior:contain;
+}
+.graph-files dialog.expanded [data-file-body] { max-height:72dvh; }
+.graph-files [data-file-body] pre { margin:0; max-height:none; overflow:visible; font:14px/1.6 ui-monospace,monospace; }
+.graph-files [data-file-body] mark { background:#f6e5a0; color:#211d0e; }
+.graph-files [data-file-body] mark.current { background:#ffad59; outline:2px solid currentColor; }
+.graph-files dialog [data-file-body] :is(img,video,audio) { display:block; margin:auto; max-width:100%; max-height:49dvh; }
+.graph-files dialog.expanded [data-file-body] :is(img,video) { max-height:67dvh; }
+.graph-files dialog img { cursor:zoom-in; }
+.graph-files dialog [data-file-body] img.original { cursor:zoom-out; max-width:none; max-height:none; width:auto; }
+[data-file-body] table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+[data-file-body] td { border:1px solid var(--border); padding:7px 12px; white-space:pre; }
+[data-file-body] tr:nth-child(odd) { background:var(--bg-elevated); }
+.graph-files .file-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:12px; margin-top:12px; }
+.file-fields label { min-width:0; display:grid; gap:4px; }
+.file-fields [data-file-assignments] { grid-column:1/-1; order:1; margin:0; overflow-wrap:anywhere; }
+.graph-files dialog .map-actions { flex-wrap:wrap; }
+@media (max-width:560px) {
+  .graph-files dialog header { flex-wrap:wrap; }
+  .graph-files dialog header > div { flex-basis:100%; }
+}

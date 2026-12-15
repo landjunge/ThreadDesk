@@ -34,12 +34,15 @@
   // ---- Scene --------------------------------------------------------------
   let renderer = null, scene, camera, nodeMesh = null, edgeLines = null;
   let instancedIds = [], byIdMap = new Map(), selectedId = null;
-  let controller = null, raycaster = null, pointer = {x: 0, y: 0};
-  let requestId = 0, rafId = 0;
-  let currentGraph = null;
-  let qualityTier = 1;            // 1 = high (WebGL2), 0 = low (WebGL1/reduced)
-  let frameCount = 0, fpsStart = 0;
-  const fpsEl = root.querySelector("[data-map3d-fps]");
+  const stage = canvas.parentElement;
+  const labels = document.createElement("canvas");
+  labels.style.pointerEvents = "none";
+  labels.setAttribute("aria-hidden", "true");
+  stage.append(labels);
+  const ctx = labels.getContext("2d");
+  let controller, positions, bounds, hoverId, requestId = 0, rafId = 0;
+  let points = [], boxes = [], edges = [], neighbors = new Set();
+  const radius = node => isHub(node) ? 3.2 : node.kind === "agent" ? 2.3 : 1.65;
   const state = {query: "", kind: "", status: ""};
 
   const detailTitle = root.querySelector("[data-map3d-detail-title]");
@@ -49,45 +52,45 @@
   const inspector = root.querySelector("[data-map3d-inspector]");
 
   function dispose() {
-    requestId += 1;
-    cancelAnimationFrame(rafId);
-    if (nodeMesh) { nodeMesh.geometry.dispose(); nodeMesh.material.dispose(); nodeMesh = null; }
+    delete root.dataset.rendered;
+    controller = null;
+    hoverId = selectedId = null;
+    neighbors.clear();
+    boxes = []; points = []; edges = [];
+    if (inspector) inspector.hidden = true;
+    if (nodeMesh) {
+      nodeMesh.dispose();
+      nodeMesh.geometry.dispose();
+      nodeMesh.material.dispose();
+      nodeMesh = null;
+    }
     if (edgeLines) { edgeLines.geometry.dispose(); edgeLines.material.dispose(); edgeLines = null; }
-    if (renderer) { renderer.dispose(); renderer = null; }
-    selectedId = null;
   }
 
   function toneColor(node) { return TONE_COLORS[toneOf(node)] || TONE_COLORS.idle; }
 
-  function build(graph, container) {
-    const positions = window.ThreadDeskMap3dLayout(graph.nodes, graph.relations);
-    const isWebGL2 = !!document.createElement("canvas").getContext("webgl2");
-    qualityTier = isWebGL2 ? 1 : 0;
-    const segments = isWebGL2 ? 8 : 4;
-    const maxPixelRatio = isWebGL2 ? Math.min(2, window.devicePixelRatio || 1) : 1;
-
+  function build(graph) {
+    positions = window.ThreadDeskMap3dLayout(graph.nodes, graph.relations);
+    bounds = new THREE.Sphere().setFromPoints([...positions.values()].map(p => new THREE.Vector3().copy(p)));
     try {
-      renderer = new THREE.WebGLRenderer({canvas, antialias: isWebGL2, alpha: true, powerPreference: "high-performance"});
+      renderer ||= new THREE.WebGLRenderer({canvas, antialias: true, alpha: true, powerPreference: "high-performance"});
       if (!renderer.getContext()) throw Error("webgl_unavailable");
     } catch (err) {
       if (errorEl) { errorEl.hidden = false; errorEl.textContent = labelError + " (WebGL)"; }
       return;
     }
-    renderer.setPixelRatio(maxPixelRatio);
-    const width = container.clientWidth || 800, height = container.clientHeight || 600;
-    renderer.setSize(width, height);
-    renderer.setClearColor(0x070f14, 1);
-    frameCount = 0; fpsStart = 0;
-
+    const high = renderer.capabilities.isWebGL2;
+    const segments = high && graph.nodes.length < 500 ? 20 : 10;
+    renderer.setPixelRatio(high ? Math.min(2, window.devicePixelRatio || 1) : 1);
     scene = new THREE.Scene();
     scene.background = null;
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+    scene.add(new THREE.AmbientLight(0xffffff, 1.7));
+    const dir = new THREE.DirectionalLight(0xffffff, 2.1);
     dir.position.set(60, 90, 40);
     scene.add(dir);
 
-    camera = new THREE.PerspectiveCamera(55, width / height, 1, 5000);
-    camera.position.set(180, 130, 240);
+    camera = new THREE.PerspectiveCamera(50, 1, 0.5, 80000);
+    camera.position.set(100, 260, 200);
 
     // nodes (instanced) — one sphere per node, per-instance color
     const geo = new THREE.SphereGeometry(1, segments, segments);
@@ -95,15 +98,12 @@
     nodeMesh = new THREE.InstancedMesh(geo, mat, graph.nodes.length);
     nodeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.Color();
-    const scale = new THREE.Vector3();
-    const offset = new THREE.Vector3();
-    const quat = new THREE.Quaternion();
     const dummy = new THREE.Object3D();
     instancedIds = graph.nodes.map(node => node.id);
     byIdMap = new Map(graph.nodes.map(node => [node.id, node]));
     graph.nodes.forEach((node, index) => {
       const p = positions.get(node.id);
-      const s = isHub(node) ? 3.4 : (node.kind === "agent" ? 2.6 : 2.0);
+      const s = radius(node);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
@@ -122,8 +122,9 @@
     graph.relations.forEach(relation => {
       const a = positions.get(relation.source_id), b = positions.get(relation.target_id);
       if (!a || !b) return;
+      edges.push(relation);
       edgePos.push(a.x, a.y, a.z, b.x, b.y, b.z);
-      c2.set("#56737f"); edgeCol.push(c2.r, c2.g, c2.b, c2.r, c2.g, c2.b);
+      c2.set("#7395ad"); edgeCol.push(c2.r, c2.g, c2.b, c2.r, c2.g, c2.b);
     });
     const egeo = new THREE.BufferGeometry();
     egeo.setAttribute("position", new THREE.Float32BufferAttribute(edgePos, 3));
@@ -132,75 +133,130 @@
     edgeLines = new THREE.LineSegments(egeo, emat);
     scene.add(edgeLines);
 
-    raycaster = new THREE.Raycaster();
-    controller = makeController(camera, canvas, container, () => {
-      const s = sphere();
-      if (s) controller.setDistance(s.radius * 2.4);
-    });
-
+    controller = makeController(camera);
+    resize();
+    fit();
     if (summary) summary.textContent = summaryText({
       nodes: graph.counts.nodes, relations: graph.counts.relations,
     });
 
-    animate();
   }
 
-  function sphere() {
-    if (!nodeMesh || instancedIds.length === 0) return null;
-    const pts = [];
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < instancedIds.length; i += 1) {
-      nodeMesh.getMatrixAt(i, dummy.matrix);
-      pts.push(new THREE.Vector3().setFromMatrixPosition(dummy.matrix));
-    }
-    const s = new THREE.Sphere(); s.setFromPoints(pts); return s;
+  function resize() {
+    if (!controller) return;
+    const w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    labels.width = canvas.width;
+    labels.height = canvas.height;
+    ctx.setTransform(labels.width / w, 0, 0, labels.height / h, 0, 0);
+    if (controller.overview && instancedIds.length) fit();
+    else draw();
   }
+  new ResizeObserver(resize).observe(stage);
 
   function fit() {
-    if (!nodeMesh || instancedIds.length === 0) return;
-    const s = sphere();
-    if (!s) return;
-    controller.setTarget(s.center);
-    controller.setDistance(s.radius * 2.4);
-    camera.updateProjectionMatrix();
+    if (!controller || !instancedIds.length) return;
+    const angle = Math.atan(Math.tan(camera.fov * Math.PI / 360) * Math.min(camera.aspect, 1));
+    controller.center(bounds.center, Math.max(12, bounds.radius + 5) / Math.sin(angle), true);
   }
 
-  function animate() {
-    if (!renderer) return;
-    rafId = requestAnimationFrame(animate);
-    // FPS probe for performance reporting and automatic quality reduction:
-    // after ~90 rendered frames (~1.5s) report the measured rate and drop to
-    // the reduced tier when it cannot hold 24 FPS (the iMac-2015 reference).
-    if (frameCount === 0) fpsStart = performance.now();
-    frameCount += 1;
-    if (frameCount === 90) {
-      const elapsed = performance.now() - fpsStart;
-      const fps = (frameCount * 1000) / Math.max(1, elapsed);
-      if (fpsEl) fpsEl.textContent = `≈ ${Math.round(fps)} FPS`;
-      if (fps < 24 && qualityTier === 1) {
-        qualityTier = 0;
-        const graph = currentGraph;
-        if (graph) { dispose(); build(graph, root.querySelector("[data-map3d-stage]")); }
+  // Redraw only on changes. Use the same projected positions for picking
+  // and labelling so small distant nodes still have a usable hit area.
+  function draw() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      if (!controller) return;
+      renderer.render(scene, camera);
+      root.dataset.rendered = "true";
+      const w = stage.clientWidth, h = stage.clientHeight;
+      const style = getComputedStyle(root);
+      const fg = style.color, bg = style.getPropertyValue("--bg-elevated").trim() || "#182027";
+      ctx.clearRect(0, 0, w, h);
+      boxes = []; points = [];
+      if (w < 32 || h < 32) return;
+      if (!positions.size) {
+        ctx.fillStyle = fg;
+        ctx.font = "500 15px " + style.fontFamily;
+        ctx.textAlign = "center";
+        ctx.fillText(document.documentElement.lang === "en" ? "No nodes found" : "Keine Knoten gefunden", w/2, h/2);
+        ctx.textAlign = "start";
+        return;
       }
-    }
-    controller && controller.update();
-    renderer.render(scene, camera);
+      const v = new THREE.Vector3();
+      for (const [id, p] of positions) {
+        v.copy(p).applyMatrix4(camera.matrixWorldInverse);
+        const node = byIdMap.get(id);
+        const r = radius(node) * h * camera.projectionMatrix.elements[5] / (-2 * v.z);
+        v.applyMatrix4(camera.projectionMatrix);
+        if (Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) > 1) continue;
+        const x = (1 + v.x) * w / 2, y = (1 - v.y) * h / 2;
+        const active = id === selectedId || id === hoverId;
+        if (active) {
+          ctx.beginPath();
+          ctx.arc(x, y, r + 4, 0, 2 * Math.PI);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = fg;
+          ctx.stroke();
+        }
+        points.push({id, x, y, r, node, active, priority: active ? 3 : neighbors.has(id) ? 2 : isHub(node) ? 1 : 0});
+      }
+      points.sort((a,b) => b.priority - a.priority || b.r - a.r);
+      ctx.font = "600 13px " + style.fontFamily;
+      ctx.textBaseline = "middle";
+      for (const {id, x, y, r, node, active, priority} of points) {
+        if (boxes.length >= Math.max(4, Math.min(40, w * h / 18000))) break;
+        if (selectedId && priority < 2) continue;
+        const title = node.title || node.kind;
+        const text = title.length > 28 ? title.slice(0, 27) + "…" : title;
+        const width = Math.min(w - 12, Math.ceil(ctx.measureText(text).width) + 14);
+        const left = Math.max(6, Math.min(w - width - 6, x - width / 2));
+        for (const top of [y + r + 7, y - r - 31]) {
+          if (top < 2 || top > h - 26) continue;
+          if (boxes.some(b => Math.abs(top - b.top) < 27 && b.left < left + width + 4 && b.right > left - 4)) continue;
+          if (!active && points.some(p => p.x + p.r > left && p.x - p.r < left + width && p.y + p.r > top && p.y - p.r < top + 24)) continue;
+          boxes.push({id, left, right: left + width, top});
+          ctx.fillStyle = active ? fg : bg;
+          ctx.fillRect(left, top, width, 24);
+          ctx.fillStyle = active ? bg : fg;
+          ctx.fillText(text, left + 7, top + 12, width - 14);
+          break;
+        }
+      }
+    });
   }
 
-  // selection
-  function selectAt(clientX, clientY) {
-    if (!renderer || !nodeMesh || !raycaster) return;
-    const rect = canvas.getBoundingClientRect();
-    pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-    pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObject(nodeMesh, false);
-    const target = hit.length ? instancedIds[hit[0].instanceId] : null;
-    setSelection(target);
+  function pick(e) {
+    const {left, top} = canvas.getBoundingClientRect();
+    const x = e.clientX - left, y = e.clientY - top;
+    const box = boxes.find(b => b.left <= x && x <= b.right && y >= b.top && y <= b.top + 24);
+    if (box) return box.id;
+    let best = Infinity, hit = null;
+    for (const p of points) {
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < best && d < Math.max(10, p.r + 2)) { best = d; hit = p.id; }
+    }
+    return hit;
   }
+
   function setSelection(id) {
-    selectedId = id;
-    const dummy = new THREE.Object3D();
+    if (!controller) return;
+    selectedId = byIdMap.has(id) ? id : null;
+    neighbors.clear();
+    const attr = edgeLines.geometry.attributes.color;
+    const edgeColor = new THREE.Color();
+    const muted = new THREE.Color(getComputedStyle(stage).backgroundColor).lerp(new THREE.Color("#7395ad"), 0.18);
+    edges.forEach(({source_id, target_id}, i) => {
+      const connected = selectedId === source_id || selectedId === target_id;
+      if (connected) neighbors.add(selectedId === source_id ? target_id : source_id);
+      if (selectedId && !connected) edgeColor.copy(muted);
+      else edgeColor.set(connected ? "#30b6df" : "#7395ad");
+      for (const j of [2*i, 2*i+1]) attr.setXYZ(j, edgeColor.r, edgeColor.g, edgeColor.b);
+    });
+    edgeLines.material.opacity = selectedId ? 0.95 : 0.55;
+    attr.needsUpdate = true;
     const color = new THREE.Color();
     const node = selectedId ? byIdMap.get(selectedId) : null;
     if (node && inspector) {
@@ -213,64 +269,104 @@
       inspector.hidden = true;
       if (detailTitle) detailTitle.textContent = "Keine Auswahl";
     }
-    // re-color instances: selected = bright, all others dimmed
-    for (let i = 0; i < instancedIds.length; i += 1) {
-      const nid = instancedIds[i];
-      nodeMesh.getMatrixAt(i, dummy.matrix);
-      if (selectedId && nid !== selectedId) {
-        color.set(toneColor(byIdMap.get(nid))).multiplyScalar(0.35);
-      } else {
-        color.set(selectedId ? "#ffffff" : toneColor(byIdMap.get(nid)));
-      }
+    instancedIds.forEach((nid, i) => {
+      color.set(toneColor(byIdMap.get(nid)));
+      if (selectedId && nid !== selectedId && !neighbors.has(nid)) color.multiplyScalar(0.35);
       nodeMesh.setColorAt(i, color);
-    }
+    });
+    hoverId = null;
+    if (node) controller.center(positions.get(selectedId));
+    draw();
     if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
+    if (node) root.dispatchEvent(new CustomEvent("threaddesk:node-selected", {
+      detail: {id:node.id, thread_id:node.metadata?.thread_id},
+    }));
     root.dispatchEvent(new CustomEvent("threaddesk:graph3d-selection", {detail: node}));
   }
 
-  canvas.addEventListener("pointerdown", (e) => { if (controller) controller.press(e); });
-  window.addEventListener("pointermove", (e) => { if (controller) controller.move(e); });
-  window.addEventListener("pointerup", (e) => { if (controller) controller.release(e, (cx, cy) => selectAt(cx, cy)); });
-  canvas.addEventListener("wheel", (e) => { if (controller) { e.preventDefault(); controller.zoom(e.deltaY); } }, {passive: false});
-  canvas.addEventListener("dblclick", (e) => { e.preventDefault(); fit(); });
+  canvas.tabIndex = 0;
+  let drag = null;
+  canvas.addEventListener("pointerdown", e => {
+    if (!controller || !e.isPrimary || e.button > 1) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = {id:e.pointerId, x:e.clientX, y:e.clientY, pan:e.button === 1 || e.altKey, moved:false};
+  });
+  canvas.addEventListener("pointermove", e => {
+    if (!controller || !e.isPrimary) return;
+    if (!drag) {
+      const hit = pick(e);
+      if (hit !== hoverId) { hoverId = hit; draw(); }
+      canvas.style.cursor = hit ? "pointer" : "grab";
+      return;
+    }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    hoverId = null;
+    drag.moved = true;
+    drag.x = e.clientX; drag.y = e.clientY;
+    canvas.style.cursor = "grabbing";
+    controller.move(dx, dy, drag.pan);
+  });
+  canvas.addEventListener("pointerup", e => {
+    if (drag?.id === e.pointerId && !drag.moved && !drag.pan) setSelection(pick(e));
+  });
+  canvas.addEventListener("lostpointercapture", e => {
+    if (drag?.id === e.pointerId) { drag = null; canvas.style.cursor = "grab"; }
+  });
+  canvas.addEventListener("pointerleave", () => { hoverId = null; draw(); });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    controller?.zoom(e.deltaY * (e.deltaMode ? 16 : 1));
+  }, {passive:false});
+  canvas.addEventListener("dblclick", fit);
   root.querySelector("[data-map3d-fit]")?.addEventListener("click", fit);
+  root.querySelector("[data-map3d-zoom-in]")?.addEventListener("click", () => controller?.zoom(-220));
+  root.querySelector("[data-map3d-zoom-out]")?.addEventListener("click", () => controller?.zoom(220));
+  canvas.addEventListener("keydown", e => {
+    if (!controller || e.ctrlKey || e.metaKey) return;
+    const arrows = {ArrowLeft:[-32,0], ArrowRight:[32,0], ArrowUp:[0,-32], ArrowDown:[0,32]};
+    if (arrows[e.key]) controller.move(...arrows[e.key], e.altKey);
+    else if (e.key === "+" || e.key === "=") controller.zoom(-220);
+    else if (e.key === "-") controller.zoom(220);
+    else if (e.key === "Escape") setSelection(null);
+    else if (e.key === "Home") fit();
+    else return;
+    e.preventDefault();
+  });
 
-  // ---- tiny orbit controller ---------------------------------------------
-  function makeController(camera, el, container, onFit) {
-    let isDragging = false, lastX = 0, lastY = 0, panning = false;
-    const target = new THREE.Vector3(0, 0, 0);
-    const spherical = new THREE.Spherical().setFromVector3(camera.position.sub(target));
-    const state = { theta: spherical.theta, phi: spherical.phi, radius: spherical.radius };
+  function makeController(camera) {
+    const target = new THREE.Vector3();
+    const orbit = new THREE.Spherical().setFromVector3(camera.position);
     function apply() {
-      const s = new THREE.Spherical(state.radius, state.phi, state.theta);
-      camera.position.setFromSpherical(s).add(target);
+      orbit.radius = Math.max(16, Math.min(40000, orbit.radius));
+      camera.position.setFromSpherical(orbit).add(target);
       camera.lookAt(target);
+      draw();
     }
     return {
-      setTarget(v) { target.copy(v); apply(); },
-      setDistance(r) { state.radius = Math.max(20, Math.min(1200, r)); apply(); },
-      press(e) { isDragging = true; panning = e.button === 1 || e.altKey; lastX = e.clientX; lastY = e.clientY; },
-      move(e) {
-        if (!isDragging) return;
-        const dx = e.clientX - lastX, dy = e.clientY - lastY;
-        lastX = e.clientX; lastY = e.clientY;
-        if (panning) {
-          const f = state.radius / 300;
-          target.x -= dx * f * 0.5; target.y += dy * f * 0.5;
+      center(v, distance, overview = false) {
+        this.overview = overview;
+        target.copy(v);
+        if (distance) orbit.radius = distance;
+        apply();
+      },
+      move(dx, dy, pan) {
+        this.overview = false;
+        if (pan) {
+          const f = 2 * orbit.radius / (stage.clientHeight * camera.projectionMatrix.elements[5]);
+          target.add(new THREE.Vector3(-dx*f, dy*f, 0).applyQuaternion(camera.quaternion));
         } else {
-          state.theta -= dx * 0.005;
-          state.phi = Math.max(0.05, Math.min(Math.PI - 0.05, state.phi - dy * 0.005));
+          orbit.theta -= dx * 0.005;
+          orbit.phi = Math.max(0.05, Math.min(Math.PI - 0.05, orbit.phi - dy * 0.005));
         }
         apply();
       },
-      release() { isDragging = false; },
-      zoom(delta) { state.radius = Math.max(20, Math.min(1200, state.radius * (1 + delta * 0.001))); apply(); },
-      update() { /* no inertia */ },
+      zoom(delta) { this.overview = false; orbit.radius *= Math.exp(delta * 0.001); apply(); },
     };
   }
 
   // ---- data fetch ---------------------------------------------------------
-  async function load() {
+  async function load(focus = false) {
     const ticket = ++requestId;
     try {
       const body = {mode: "work", limit: 1000, offset: 0};
@@ -285,12 +381,10 @@
       const graph = await response.json();
       if (ticket !== requestId) return;
       if (!graph || !Array.isArray(graph.nodes)) throw Error("graph_unavailable");
-      currentGraph = graph;
-      const container = root.querySelector("[data-map3d-stage]");
-      dispose();
-      build(graph, container);
-      requestAnimationFrame(fit);
       if (errorEl) errorEl.hidden = true;
+      dispose();
+      build(graph);
+      if (focus && controller && instancedIds.length) setSelection(instancedIds[0]);
     } catch (err) {
       if (ticket === requestId && errorEl) { errorEl.hidden = false; errorEl.textContent = labelError; }
     }
@@ -300,6 +394,12 @@
   const kindSelect = root.querySelector("[data-map3d-kind]");
   const statusSelect = root.querySelector("[data-map3d-status]");
   let debounce = null;
+  queryInput?.addEventListener("keydown", e => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    clearTimeout(debounce);
+    state.query = queryInput.value.trim();
+    load(true);
+  });
   const applyFilters = () => {
     clearTimeout(debounce);
     debounce = setTimeout(() => {

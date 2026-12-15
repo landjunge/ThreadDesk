@@ -1010,6 +1010,7 @@ def create_app() -> FastAPI:
             return templates.TemplateResponse(request, "map3d.html", {
                 "request": request, "lang": lang, "register": register,
                 "workspace_id": workspace_identity(service.store),
+                "map_strings": json.dumps(i18n.catalog_for(lang, register), ensure_ascii=False),
                 "browser_strings": _browser_strings(lang, register),
             })
         finally:

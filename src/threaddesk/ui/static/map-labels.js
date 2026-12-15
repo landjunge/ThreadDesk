@@ -33,7 +33,7 @@ window.ThreadDeskMapLabels = (nodeLayer, state) => {
             x: offsetX + scale * point.x, y: offsetY + scale * point.y,
             radius: dimensions[1] * scale,
             halfWidth: dimensions[0] * scale, halfHeight: dimensions[1] * scale,
-            priority: important ? 3 : group.classList.contains("is-near") ? 2 :
+            priority: important ? 4 : group.classList.contains("is-traced") ? 3 : group.classList.contains("is-near") ? 2 :
               group.dataset.kind === "project" ? 1 : 0};
         });
       viewport.labels(candidates, VIEW_W, VIEW_H).forEach(item => {
