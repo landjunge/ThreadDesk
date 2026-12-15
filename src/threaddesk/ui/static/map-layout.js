@@ -193,6 +193,38 @@
       occupy(placed);
     });
 
+    // Improve the grid without moving restored or manually positioned nodes.
+    // Only incident edges change length on a swap. Cap work for dense graphs.
+    const cost = (id, slot, skip) => {
+      let total = 0;
+      for (const other of neighbors.get(id)) {
+        const target = points.get(other);
+        if (other !== skip && other !== id && target) {
+          total += ((target.x - slot.x) / MEMBER_W) ** 2 + ((target.y - slot.y) / MEMBER_H) ** 2;
+        }
+      }
+      return total;
+    };
+    if (nodes.length <= 128 && relations.length <= 800) {
+      for (let pass = 0; pass < 5; pass++) {
+        let changed = false;
+        placeOrder.forEach(({id}, i) => {
+          for (let j = i + 1; j < placeOrder.length; j++) {
+            const other = placeOrder[j].id;
+            if (membership.get(id) !== membership.get(other)) continue;
+            const a = points.get(id), b = points.get(other);
+            if (cost(id, b, other) + cost(other, a, id) + .01 <
+                cost(id, a, other) + cost(other, b, id)) {
+              points.set(id, {...b, r: a.r});
+              points.set(other, {...a, r: b.r});
+              changed = true;
+            }
+          }
+        });
+        if (!changed) break;
+      }
+    }
+
     // Expose the derived regions (read-only side channel on the result Map) so
     // the renderer can draw a subtle backdrop per group. Iterating the Map is
     // unaffected by this custom property.

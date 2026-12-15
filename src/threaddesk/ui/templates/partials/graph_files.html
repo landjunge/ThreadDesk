@@ -34,14 +34,27 @@
   <ul class="file-list" data-files-list></ul>
   <button class="btn btn-ghost" data-files-more hidden>{{ t('graph_files.more') }}</button>
   <dialog data-file-preview aria-labelledby="file-preview-heading">
-    <header><h2 id="file-preview-heading" data-file-title></h2><button class="btn btn-ghost" data-file-close>{{ t('graph_files.close') }}</button></header>
-    <div data-file-body></div>
+    <header>
+      <div><h2 id="file-preview-heading" data-file-title></h2><small class="muted" data-file-caption></small></div>
+      <button class="btn btn-ghost" type="button" data-file-action="reveal" aria-label="{{ t('graph_files.reveal') }}" title="{{ t('graph_files.location') }}">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 19V5h7l2 3h9v3M3 19l3-8h16l-3 8Z"/></svg>
+      </button>
+      <button class="btn btn-ghost" type="button" data-file-expand aria-pressed="false" aria-label="{{ t('graph_files.expand') }}" title="{{ t('graph_files.expand') }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+      </button>
+      <button class="btn btn-ghost" data-file-close>{{ t('graph_files.close') }}</button>
+    </header>
+    <div data-file-tools></div>
+    <div data-file-body tabindex="0"></div>
+    <p data-file-message aria-live="polite"></p>
     <details><summary>{{ t('graph_files.information') }}</summary><pre data-file-information class="muted"></pre></details>
+    <div class="file-fields">
     <label>{{ t('graph_files.name') }} <input data-file-name maxlength="240" /></label>
     <label>{{ t('graph_files.folder') }} <input data-file-folder maxlength="500" /></label>
     <label>{{ t('graph_files.project') }} <select data-file-project><option value="">{{ t('graph_files.keep_project') }}</option></select></label>
     <p class="muted" data-file-assignments></p>
     <label>{{ t('graph_files.add_node') }} <select data-file-node><option value="">{{ t('graph_files.no_node') }}</option></select></label>
+    </div>
     <div class="map-actions">
       <button class="btn" data-file-action="open">{{ t('graph_files.open') }}</button>
       <button class="btn btn-ghost" data-file-action="rename">{{ t('graph_files.rename') }}</button>
@@ -52,6 +65,5 @@
       <button class="btn btn-ghost" data-file-action="restore">{{ t('graph_files.restore') }}</button>
     </div>
     <button class="btn btn-ghost" data-file-check>{{ t("graph_files.check") }}</button>
-    <p data-file-message aria-live="polite"></p>
   </dialog>
 </section>

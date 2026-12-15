@@ -69,6 +69,7 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 | Status | Availability |
 | --- | --- |
 | **Released** | The published installer is for Intel Macs. [Releases and checksums](https://github.com/landjunge/ThreadDesk/releases) |
+| **Graph in development** | Select a node in 2D or 3D to highlight its neighbors. In 3D, drag to rotate and hold Alt while dragging to pan. Click a file in the inspector to preview it. The folder icon shows the stored library copy in the file manager. |
 | **Development source** | Work on search, the family app bar and project workflows continues in source. New graph-view title drafts are retained in the same local browser profile and workspace until submitted. While a sync is running, Desktop Configure reports that the binding is busy and leaves the saved settings intact. The optional left and right Showboxes share one player between the browser and the Mac app. The technical documentation describes the scope and limits. |
 | **In preparation** | Shared server and voice workflows depend on configured peers and their permissions. |
 
@@ -78,7 +79,7 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 1. Download the DMG from the official release and compare the SHA-256 checksum. On an Intel Mac running macOS 11 or later, open the DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
 2. If macOS blocks the ad-hoc-signed app on first launch, choose **System Settings → Privacy & Security → Open Anyway** for this app. [Apple instructions](https://support.apple.com/en-us/102445)
-3. Create a thread and add a note or import files. Before replacing an existing app, back up your workspace in `~/.threaddesk` or the `THREADDESK_HOME` you configured.
+3. Create a thread and add a note or import files. Back up your workspace before replacing the app. In the development version, new Mac installations use `~/Documents/KiraBridge Family/ThreadDesk/` for working files and `~/Library/Application Support/KiraBridge Family/ThreadDesk/` for internal data. Existing `~/.threaddesk` workspaces and configured `THREADDESK_HOME` paths stay in place.
 
 ## Documentation
 
@@ -109,6 +110,7 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 | Stand | Verfügbarkeit |
 | --- | --- |
 | **Veröffentlicht** | Der veröffentlichte Installer ist für Intel-Macs. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
+| **Graph im Quellcode** | Wähle in 2D oder 3D einen Knoten aus, um seine Nachbarn hervorzuheben. In 3D drehst du die Ansicht durch Ziehen und verschiebst sie mit Alt und Ziehen. Ein Klick auf eine Datei im Inspektor öffnet die Vorschau. Das Ordnersymbol zeigt die Bibliothekskopie im Dateimanager. |
 | **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
@@ -118,7 +120,7 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
 2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
-3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Vor dem Ersetzen einer bestehenden App sichere deinen Arbeitsbereich aus `~/.threaddesk` oder dem von dir gesetzten `THREADDESK_HOME`.
+3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Sichere vor dem Ersetzen der App deinen Arbeitsbereich. Im Entwicklungsstand verwenden neue Mac-Installationen `~/Documents/KiraBridge Family/ThreadDesk/` für Arbeitsdateien und `~/Library/Application Support/KiraBridge Family/ThreadDesk/` für interne Daten. Bestehende Arbeitsbereiche in `~/.threaddesk` und konfigurierte Pfade in `THREADDESK_HOME` bleiben erhalten.
 
 ### Dokumentation
 
