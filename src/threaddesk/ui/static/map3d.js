@@ -241,7 +241,7 @@
     return hit;
   }
 
-  function setSelection(id) {
+  function setSelection(id, notify = true) {
     if (!controller) return;
     selectedId = byIdMap.has(id) ? id : null;
     neighbors.clear();
@@ -278,7 +278,7 @@
     if (node) controller.center(positions.get(selectedId));
     draw();
     if (nodeMesh.instanceColor) nodeMesh.instanceColor.needsUpdate = true;
-    if (node) root.dispatchEvent(new CustomEvent("threaddesk:node-selected", {
+    if (node && notify) root.dispatchEvent(new CustomEvent("threaddesk:node-selected", {
       detail: {id:node.id, thread_id:node.metadata?.thread_id},
     }));
     root.dispatchEvent(new CustomEvent("threaddesk:graph3d-selection", {detail: node}));
@@ -344,6 +344,13 @@
       draw();
     }
     return {
+      snapshot() { return {orbit:orbit.clone(), target:target.clone()}; },
+      restore(view) {
+        this.overview = false;
+        orbit.copy(view.orbit);
+        target.copy(view.target);
+        apply();
+      },
       center(v, distance, overview = false) {
         this.overview = overview;
         target.copy(v);
@@ -366,7 +373,7 @@
   }
 
   // ---- data fetch ---------------------------------------------------------
-  async function load(focus = false) {
+  async function load(focus = false, refresh = false) {
     const ticket = ++requestId;
     try {
       const body = {mode: "work", limit: 1000, offset: 0};
@@ -382,14 +389,21 @@
       if (ticket !== requestId) return;
       if (!graph || !Array.isArray(graph.nodes)) throw Error("graph_unavailable");
       if (errorEl) errorEl.hidden = true;
+      const keep = refresh && selectedId;
+      const view = refresh && controller && !controller.overview && controller.snapshot();
       dispose();
       build(graph);
+      if (keep && controller && byIdMap.has(keep)) {
+        setSelection(keep, false);
+        if (view) controller.restore(view);
+      } else if (view && controller && !keep) controller.restore(view);
       if (focus && controller && instancedIds.length) setSelection(instancedIds[0]);
     } catch (err) {
       if (ticket === requestId && errorEl) { errorEl.hidden = false; errorEl.textContent = labelError; }
     }
   }
 
+  root.addEventListener("threaddesk:library-changed", () => load(false, true));
   const queryInput = root.querySelector("[data-map3d-query]");
   const kindSelect = root.querySelector("[data-map3d-kind]");
   const statusSelect = root.querySelector("[data-map3d-status]");
