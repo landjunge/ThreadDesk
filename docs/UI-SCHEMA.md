@@ -7,8 +7,8 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 | Bereich | Bestehende Implementierung | Verantwortung |
 | --- | --- | --- |
 | Fenster | [Tauri-Host](../packaging/tauri/src-tauri/src/main.rs) mit einer WebView zum lokalen ThreadDeskServer | Betriebssystem-Fensterbedienung, geprüfter Wechsel zu einer Family-App mit Katalogkennung |
-| Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, Build-Hinweis, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge), DE/EN |
-| Produktnavigation | `base.html`, zweite Kopfzeile | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
+| Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge) |
+| Arbeitsleiste | `base.html`, unter dem gemeinsamen Kopf | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
 | Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, KirOS-Hausmeister (Übergabestatus), Beziehungen und Übergabepaket |
 | Wissensgraph | [`map.html`](../src/threaddesk/ui/templates/map.html) | Eigene Fachwerkzeuge für Suche, Filter und Kamera. Ein separater Graph-Inspektor für Auswahl und Dateien; Linksspalte des Schreibtischs ist hier nicht eingebunden |
 
@@ -71,7 +71,7 @@ Tauri öffnet regulär mit 1360 × 780 Punkten und erlaubt mindestens 940 × 640
 | 940 × 640 | 292 / 356 / 292 px | 320 px |
 | 1360 × 780 | 292 / 776 / 292 px | 400 px |
 
-Die Werte sind aus einem synthetischen Arbeitsbereich in Chromium gemessen, ohne horizontales Scrollen des Dokuments. Die Höhe und Breite des eigentlichen Inhalts ergeben sich aus Einrückung, Kopfzeile und Abständen. Der Schreibtischkopf misst in beiden Breiten 101 CSS-Pixel, einschließlich der 40-Pixel-Produktnavigation. Die Karte hat zusätzlich eine eigene Fachtoolbar.
+Die Werte sind aus einem synthetischen Arbeitsbereich in Chromium gemessen, ohne horizontales Scrollen des Dokuments. Die Höhe und Breite des eigentlichen Inhalts ergeben sich aus Einrückung, Kopfzeile und Abständen. Der gemeinsame Kopf ist 100 CSS-Pixel hoch. Seine sechs 44-Pixel-Symbole beginnen 12 Pixel unter dem oberen Rand. Die 680 Pixel breite Namenszeile beginnt bei 68 Pixeln. Die Karte hat zusätzlich eine eigene Fachtoolbar.
 
 Beim Anlegen einer ungespeicherten Graphansicht bleibt der bearbeitete Titel beim Neuladen im selben Browserprofil, Arbeitsbereich und Graphdokument erhalten. Das Textfeld speichert lokal bis zum Absenden. Bei einem bestätigten Revision- oder Kapazitätskonflikt vor dem Schreiben kann derselbe Titel erhalten bleiben. Bei unklarer Rückgabe wird der abgesendete Titel nicht automatisch wiederhergestellt oder erneut gesendet. Diese Funktion veröffentlicht keine Ansicht und speichert keine Eingaben aus anderen Grapheditoren.
 
@@ -179,3 +179,32 @@ Prüfnachweise / Verification
 - `tests/test_server_sync_desktop.py::test_missing_access_visible_without_sync`
 - `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`
 - `tests/test_server_sync_browser_races.py::test_status_poll_replaces_one_alert_and_clears_stale_errors`
+
+## ThreadDesk – Fenster und Arbeitsbereich
+
+Die Fensterleiste enthält rechts die beiden Schalter zum Ein- und Ausblenden der Seitenleisten.
+Die Desktop-App zeigt den Magneten in der Fenstermitte. Die Spalten behalten ihre Breite von 292 px.
+Auf dem Mac liegen die Bedienelemente in derselben Zeile wie die drei nativen
+Fensterknöpfe. Der freie Platz dient zum Ziehen und Doppelklicken. Die Build-Angabe
+beginnt rechts der Fensterknöpfe. Eine zweite Titelleiste entfällt. Der gemeinsame Kopf zeigt Wortmarke und Produktnavigation.
+Die Arbeitsleiste sitzt im Hauptbereich zwischen den Seitenleisten. Threads, Suche, Projekte, Wissen, Daten, Karte
+und Papierkorb öffnen dieselben Ansichten wie zuvor. DE/EN, Sprachstil und Hilfe bleiben
+in dieser Leiste per Maus und Tastatur erreichbar. Ihr Sprachmenü öffnet sich innerhalb
+des Hauptbereichs. Bis 820 px Fensterhöhe lässt die Karte weniger Leerraum zwischen
+den Zeilen. Nur die sechs Produktnamen haben die 5 px Ecken der nativen Vorlage.
+Die Wortmarke nutzt 28 px, die Namen die Metaschrift mit 12 px.
+
+Symbol und Name verwenden in der Mac-App denselben Wechselauftrag. Bei laufendem Wechsel
+zum selben Ziel teilen sie dessen Ergebnis. Wenn die Bestätigung ausbleibt, meldet ThreadDesk
+den unklaren Wechsel direkt unter der Produktnavigation. Innerhalb dieser Ansicht löst eine zweite
+Anwahl des betroffenen Ziels keinen weiteren Start aus.
+Die Maße stammen aus `FamilyLayout` und `ProductHeaderView` von KiraBridge/KirOS
+(`cbd0f3a8`). Der Browsertest prüft die Positionen und erlaubten Bedienelemente bei 940
+und 1358 Pixeln Breite in beiden Sprachen.
+
+Der GitHub-Check „Family header and window controls“ vergleicht zusätzlich jedes Symbol
+und jeden Namensbutton mit der [nativen Referenz](../tests/fixtures/kirabridge-cbd0f3a8-header.png).
+Quelle ist die installierte KiraBridge RC89 `cbd0f3a8` mit der integrierten Aufnahmefunktion
+(`--size 940x760 --scenario empty --language de`, dunkel, 2×, Ausschnitt ab Bildzeile 1).
+Die Referenz wird nur bei einer ausdrücklich genehmigten Designänderung ersetzt.
+Der Mac-Fensterwechsel wird separat in den installierten Apps geprüft.

@@ -560,6 +560,8 @@ fn main() {
             let window_setup: Result<(), String> = (|| {
                 app.add_capability(tauri::ipc::CapabilityBuilder::new("local-family-switch")
                     .local(false).window("main").remote(format!("{}/*", origin))
+                    .permission("core:window:allow-start-dragging")
+                    .permission("core:window:allow-internal-toggle-maximize")
                     .permission("allow-family-switch").permission("allow-magnet-state").permission("allow-magnet-toggle"))
                     .map_err(|error| error.to_string())?;
                 app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
@@ -568,7 +570,7 @@ fn main() {
                     magnet::Store::standard(&app.path().home_dir().map_err(|error| error.to_string())?),
                     "ThreadDesk",
                 );
-                let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
@@ -579,7 +581,11 @@ fn main() {
                         })
                       });
                     "#)
-                    .title("ThreadDesk")
+                    .title("ThreadDesk");
+                // Overlay keeps macOS traffic lights and shares their row with Family controls.
+                #[cfg(target_os = "macos")]
+                let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+                let main_window = builder
                     .inner_size(1360.0, 780.0)
                     .min_inner_size(940.0, 640.0)
                     .background_color(tauri::window::Color(13, 14, 19, 255))

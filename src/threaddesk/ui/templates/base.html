@@ -26,77 +26,21 @@
   </head>
   <body class="np-ui" data-language="{{ lang }}" data-register="{{ register }}" data-ui-strings="{{ browser_strings|default('{}')|e }}">
     <div class="shell np-desktop{% block shell_class %}{% endblock %}">
+      <div class="td-window-bar" data-tauri-drag-region>
+        <p class="brand-build" data-tauri-drag-region data-testid="build-label" data-build-id="{{ build_id }}" title="{{ build_description }}">{{ build_label }}</p>
+        <div class="td-toolbar" data-tauri-drag-region role="group" aria-label="{{ 'Window controls' if lang == 'en' else 'Fenstersteuerung' }}"></div>
+      </div>
       <header class="topbar">
         <div class="brand">
           <div>
             <p class="brand-name"><span class="brand-thread">Thread</span>Desk</p>
-            <p class="brand-build" data-testid="build-label" data-build-id="{{ build_id }}" title="{{ build_description }}">{{ build_label }}</p>
             <p class="brand-tag">{{ t("app.tagline") }}</p>
           </div>
         </div>
         <div class="np-appbar-host" data-product-header></div>
-        <div class="topbar-language">
-          <nav class="lang-switch" aria-label="{{ t('nav.language') }}">
-            {% for code in languages %}
-            <form method="post" action="/lang/{{ code }}">
-              <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
-              <button type="submit" class="btn btn-ghost btn-compact{{ ' is-active' if code == lang else '' }}"
-               lang="{{ code }}"
-               aria-current="{{ 'true' if code == lang else 'false' }}">{{ code|upper }}</button></form>
-            {% endfor %}
-          </nav>
-        </div>
         <nav class="td-family-row" data-family-row></nav>
-        <div class="topbar-actions">
-          <nav class="view-nav" aria-label="{{ t('nav.label') }}">
-            <a href="/" class="btn btn-ghost btn-compact"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ t("nav.threads") }}</a>
-            <a href="/search" class="btn btn-ghost btn-compact"{% if request.url.path == '/search' %} aria-current="page"{% endif %}>{{ t("nav.search") }}</a>
-            <a href="/projects" class="btn btn-ghost btn-compact"{% if request.url.path.startswith('/projects') %} aria-current="page"{% endif %}>{{ t("project.memory.nav") }}</a>
-            <a href="/knowledge" class="btn btn-ghost btn-compact"{% if request.url.path == '/knowledge' %} aria-current="page"{% endif %}>{{ t("nav.knowledge") }}</a>
-            <a href="/data" class="btn btn-ghost btn-compact"{% if request.url.path == '/data' %} aria-current="page"{% endif %}>{{ t("data.nav") }}</a>
-            <a href="/map" class="btn btn-ghost btn-compact"{% if request.url.path == '/map' %} aria-current="page"{% endif %}>{{ t("nav.map") }}</a>
-            <a href="/trash" class="btn btn-ghost btn-compact"{% if request.url.path == '/trash' %} aria-current="page"{% endif %}>{{ t("trash.title") }}</a>
-          </nav>
-          <details class="np-disclosure preferences" data-disclosure="preferences">
-            <summary>{{ lang|upper }} · {{ t('register.' ~ register) }}</summary>
-            <div class="preferences-menu">
-          {# Klartext ist der Normalfall, Fachsprache ist zuschaltbar. #}
-          <nav class="lang-switch" aria-label="{{ t('nav.register') }}">
-            {% for value in registers %}
-            <form method="post" action="/mode/{{ value }}">
-              <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
-              <button type="submit" class="btn btn-ghost btn-compact{{ ' is-active' if value == register else '' }}"
-               title="{{ t('register.' ~ value ~ '.hint') }}"
-               aria-current="{{ 'true' if value == register else 'false' }}">{{ t('register.' ~ value) }}</button></form>
-            {% endfor %}
-          </nav>
-          {% if showbox_base_url %}
-          {% for side, show_label, campaign_label in [
-            ('links', t("showbox.show_left"), t("showbox.campaign_left")),
-            ('rechts', t("showbox.show_right"), t("showbox.campaign_right"))
-          ] %}
-          <label class="thread-showbox-setting" hidden>
-            <input type="checkbox" data-thread-showbox-toggle="{{ side }}" checked />
-            {{ show_label }}
-          </label>
-          <div class="thread-showbox-import" data-thread-showbox-campaign-settings="{{ side }}" hidden>
-            <label>{{ campaign_label }}
-              <select data-thread-showbox-campaign="{{ side }}"><option value="">{{ t("showbox.automatic") }}</option></select>
-            </label>
-            <label>{{ t("showbox.import") }}
-              <input type="file" accept=".zip,application/zip" data-thread-showbox-import="{{ side }}" />
-            </label>
-            <p data-thread-showbox-import-status="{{ side }}" data-error="{{ t('showbox.import_error') }}" role="status" hidden></p>
-          </div>
-          {% endfor %}
-          {% endif %}
-            </div>
-          </details>
-          <button type="button" class="btn btn-ghost btn-compact" data-help-open>
-            {{ t("help.open") }} <kbd>?</kbd>
-          </button>
-        </div>
       </header>
+      <p class="np-notice" data-family-switch-status role="status" hidden></p>
       <p id="request-state" class="request-state np-notice" aria-live="polite" hidden></p>
       {% block body %}{% endblock %}
     </div>

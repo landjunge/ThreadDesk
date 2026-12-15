@@ -4,6 +4,11 @@ on:
   # Native package builds are a separately scheduled acceptance step. Regular
   # pushes and PRs keep the Linux Tests workflow; they must not fan out to ARM.
   workflow_dispatch:
+    inputs:
+      tauri_intel:
+        description: Build only the Intel Tauri app
+        type: boolean
+        default: false
 
 # Active development: macOS builds and Linux acceptance. Windows is paused.
 # All-platform release publication remains paused without its Windows artifact.
@@ -16,6 +21,7 @@ concurrency:
 
 jobs:
   icons:
+    if: ${{ !inputs.tauri_intel }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -119,6 +125,81 @@ jobs:
             LICENSE
             ${{ matrix.artifact }}.*.sha256
             ${{ matrix.artifact }}.*.build.json
+          if-no-files-found: error
+
+  tauri-intel:
+    if: inputs.tauri_intel
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check release inputs and native startup
+        run: |
+          test "$(uname -m)" = x86_64
+          python scripts/check_release_inputs.py
+          python -m pip install -e '.[dev,ui,desktop]' pyinstaller
+          python -m pytest -q tests/test_desktop_entry.py tests/test_desktop_runtime.py
+          test -z "$(git status --porcelain)"
+      - name: Freeze the local server from the clean checkout
+        run: |
+          python -m PyInstaller --clean --noconfirm --distpath packaging/tauri/backend/dist --workpath packaging/tauri/backend/build packaging/tauri/backend/ThreadDeskServer.spec
+          python - <<'PYTHON'
+          import json, os, tomllib
+          from pathlib import Path
+          info = json.loads(Path("src/threaddesk/_build_info.json").read_text())
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert info["version"] == version
+          assert info["source_commit"] == os.environ["GITHUB_SHA"] and not info["dirty"]
+          PYTHON
+      - name: Build the native window once
+        working-directory: packaging/tauri
+        run: |
+          npm ci
+          npm run build
+      - name: Verify the bundled server and export the signed app as DMG and ZIP
+        run: |
+          app=packaging/tauri/src-tauri/target/release/bundle/macos/ThreadDesk.app
+          server="$app/Contents/Resources/bin/ThreadDeskServer"
+          main="$app/Contents/MacOS/threaddesk-tauri"
+          version="$(python -c 'from importlib.metadata import version; print(version("threaddesk"))')"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$version"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = de.netzwerkpunkt.threaddesk.tauri
+          test "$(lipo -archs "$main")" = x86_64
+          test "$(lipo -archs "$server")" = x86_64
+          cmp LICENSE "$app/Contents/Resources/LICENSE"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          "$server" --self-test
+          codesign --verify --deep --strict "$app"
+          mkdir dmg
+          ditto "$app" dmg/ThreadDesk.app
+          cp LICENSE dmg/LICENSE
+          ln -s /Applications dmg/Applications
+          base="ThreadDesk-$version-macOS-Intel"
+          hdiutil create -volname ThreadDesk -srcfolder dmg -format UDZO "$base.dmg"
+          hdiutil verify "$base.dmg"
+          ditto -c -k --keepParent "$app" "$base.zip"
+          shasum -a 256 "$base.dmg" "$base.zip" > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThreadDesk-Tauri-Intel-${{ github.sha }}
+          path: |
+            ThreadDesk-*-macOS-Intel.dmg
+            ThreadDesk-*-macOS-Intel.zip
+            SHA256SUMS
+            src/threaddesk/_build_info.json
+            LICENSE
           if-no-files-found: error
 
   acceptance:

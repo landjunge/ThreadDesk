@@ -6,6 +6,7 @@
 {% endblock %}
 {% block body %}
 <main class="map-page" tabindex="0" aria-label="{{ t('map.title') }}" data-graph-endpoint="/api/graph/v2?mode=work" data-graph-workspace-id="{{ workspace_id }}" data-strings='{{ map_strings|safe }}' data-actor-marks="{{ actor_marks_json }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="map-toolbar">
     <div>
       <p class="eyebrow">{{ t("map.eyebrow") }}</p>

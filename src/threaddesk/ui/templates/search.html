@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="panel migration-center" tabindex="0" aria-label="{{ t('search.title') }}" data-testid="search">
+  {% include "partials/workspace_actions.html" %}
   <h1>{{ t("search.title") }}</h1>
   <form method="get" action="/search">
     <label for="search-q">{{ t("search.query") }}</label>

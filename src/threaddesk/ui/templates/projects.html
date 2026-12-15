@@ -3,6 +3,7 @@
 {% block page_styles %}<link rel="stylesheet" href="/static/project-memory.css" />{% endblock %}
 {% block body %}
 <main class="knowledge-page project-memory" aria-labelledby="project-memory-title">
+  {% include "partials/workspace_actions.html" %}
   <header class="knowledge-head">
     <div>
       <h1 id="project-memory-title">{{ t('project.memory.title') }}</h1>
