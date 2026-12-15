@@ -26,6 +26,7 @@
   </head>
   <body class="np-ui" data-language="{{ lang }}" data-register="{{ register }}" data-ui-strings="{{ browser_strings|default('{}')|e }}">
     <div class="shell np-desktop{% block shell_class %}{% endblock %}">
+      <div class="td-toolbar" role="group" aria-label="{{ 'Window controls' if lang == 'en' else 'Fenstersteuerung' }}"></div>
       <header class="topbar">
         <div class="brand">
           <div>
@@ -35,6 +36,18 @@
           </div>
         </div>
         <div class="np-appbar-host" data-product-header></div>
+        <nav class="td-family-row" data-family-row></nav>
+      </header>
+      <div class="topbar-actions td-workspace-actions">
+          <nav class="view-nav" aria-label="{{ t('nav.label') }}">
+            <a href="/" class="btn btn-ghost btn-compact"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ t("nav.threads") }}</a>
+            <a href="/search" class="btn btn-ghost btn-compact"{% if request.url.path == '/search' %} aria-current="page"{% endif %}>{{ t("nav.search") }}</a>
+            <a href="/projects" class="btn btn-ghost btn-compact"{% if request.url.path.startswith('/projects') %} aria-current="page"{% endif %}>{{ t("project.memory.nav") }}</a>
+            <a href="/knowledge" class="btn btn-ghost btn-compact"{% if request.url.path == '/knowledge' %} aria-current="page"{% endif %}>{{ t("nav.knowledge") }}</a>
+            <a href="/data" class="btn btn-ghost btn-compact"{% if request.url.path == '/data' %} aria-current="page"{% endif %}>{{ t("data.nav") }}</a>
+            <a href="/map" class="btn btn-ghost btn-compact"{% if request.url.path == '/map' %} aria-current="page"{% endif %}>{{ t("nav.map") }}</a>
+            <a href="/trash" class="btn btn-ghost btn-compact"{% if request.url.path == '/trash' %} aria-current="page"{% endif %}>{{ t("trash.title") }}</a>
+          </nav>
         <div class="topbar-language">
           <nav class="lang-switch" aria-label="{{ t('nav.language') }}">
             {% for code in languages %}
@@ -46,17 +59,6 @@
             {% endfor %}
           </nav>
         </div>
-        <nav class="td-family-row" data-family-row></nav>
-        <div class="topbar-actions">
-          <nav class="view-nav" aria-label="{{ t('nav.label') }}">
-            <a href="/" class="btn btn-ghost btn-compact"{% if request.url.path == '/' %} aria-current="page"{% endif %}>{{ t("nav.threads") }}</a>
-            <a href="/search" class="btn btn-ghost btn-compact"{% if request.url.path == '/search' %} aria-current="page"{% endif %}>{{ t("nav.search") }}</a>
-            <a href="/projects" class="btn btn-ghost btn-compact"{% if request.url.path.startswith('/projects') %} aria-current="page"{% endif %}>{{ t("project.memory.nav") }}</a>
-            <a href="/knowledge" class="btn btn-ghost btn-compact"{% if request.url.path == '/knowledge' %} aria-current="page"{% endif %}>{{ t("nav.knowledge") }}</a>
-            <a href="/data" class="btn btn-ghost btn-compact"{% if request.url.path == '/data' %} aria-current="page"{% endif %}>{{ t("data.nav") }}</a>
-            <a href="/map" class="btn btn-ghost btn-compact"{% if request.url.path == '/map' %} aria-current="page"{% endif %}>{{ t("nav.map") }}</a>
-            <a href="/trash" class="btn btn-ghost btn-compact"{% if request.url.path == '/trash' %} aria-current="page"{% endif %}>{{ t("trash.title") }}</a>
-          </nav>
           <details class="np-disclosure preferences" data-disclosure="preferences">
             <summary>{{ lang|upper }} · {{ t('register.' ~ register) }}</summary>
             <div class="preferences-menu">
@@ -95,8 +97,7 @@
           <button type="button" class="btn btn-ghost btn-compact" data-help-open>
             {{ t("help.open") }} <kbd>?</kbd>
           </button>
-        </div>
-      </header>
+      </div>
       <p id="request-state" class="request-state np-notice" aria-live="polite" hidden></p>
       {% block body %}{% endblock %}
     </div>

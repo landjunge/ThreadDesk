@@ -28,7 +28,7 @@ def test_family_header_compact_columns_and_details(design_browser, width, langua
             columns:['.sidebar','.desk-head','.desk-side'].map(s=>{const r=box(s);return [r.left,r.right,r.width];})};
         }""")
         assert abs(result['center']-width/2)<=1, result
-        assert result['headerHeight']<=136, result  # 100 pt family header plus the view-navigation band
+        assert result['headerHeight']<=100, result
         assert result['nameRowBottom']<=100, result  # same 100 pt header block as KiraBridge
         assert result['bodyHeight']==664, result
         assert result['documentWidth']<=width, result
@@ -68,5 +68,71 @@ def test_native_switch_does_not_navigate_or_lose_unsaved_ui(design_browser):
         assert page.locator('[data-app-id="kirabridge"] .np-appbar-ring').get_attribute('data-connected')=='false'
         page.locator('[data-app-id="kirabridge"]').dispatch_event('click')
         assert page.evaluate('nativeTargets.length')==1
+    finally:
+        page.close()
+
+
+def test_title_bar_switches_collapse_each_side_on_its_own_and_are_remembered(design_browser):
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 1358, "height": 760})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        choose_language(page, url, "de")
+        page.goto(url + "/", wait_until="networkidle")
+        width = lambda: page.evaluate("document.querySelector('.sidebar').getBoundingClientRect().width")
+        assert page.locator(".td-toolbar .td-side-toggle").count() == 2
+        assert page.locator(".td-magnet-toggle").count() == 0, "the magnet toggle exists only in the packaged app"
+        assert abs(width() - 292) <= 1
+        overlap = page.evaluate("""() => {
+          const a = document.querySelector('.td-toolbar').getBoundingClientRect(), b = document.querySelector('.topbar-language .lang-switch').getBoundingClientRect();
+          return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+        }""")
+        assert not overlap
+        assert page.locator(".topbar .view-nav, .topbar .preferences, .topbar [data-help-open], .topbar .lang-switch").count() == 0
+        assert page.locator(".td-workspace-actions .view-nav a").count() == 7
+        assert page.locator(".td-side-toggle").first.bounding_box()["x"] > 1358 / 2
+        centre = page.evaluate("document.querySelector('.main').getBoundingClientRect().width")
+        page.click('.td-side-toggle[data-side="left"]')
+        assert page.evaluate("getComputedStyle(document.querySelector('.sidebar')).display") == "none"
+        assert page.evaluate("document.querySelector('.main').getBoundingClientRect().width") > centre + 250
+        assert page.get_attribute('.td-side-toggle[data-side="left"]', "aria-pressed") == "false"
+        assert page.get_attribute('.td-side-toggle[data-side="right"]', "aria-pressed") == "true", "the other side is unaffected"
+        page.reload(wait_until="networkidle")
+        assert page.evaluate("getComputedStyle(document.querySelector('.sidebar')).display") == "none", "remembered"
+        page.click('.td-side-toggle[data-side="left"]')
+        assert abs(width() - 292) <= 1
+        assert not errors, errors
+    finally:
+        page.close()
+
+
+def test_family_window_controls_and_workspace_navigation(design_browser):
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 940, "height": 760})
+    try:
+        page.add_init_script("""
+            let enabled = true;
+            window.__THREADDESK_FAMILY__ = {
+                magnetState: async () => enabled,
+                magnetToggle: async () => (enabled = !enabled),
+            };
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        magnet = page.locator(".td-magnet-toggle")
+        expect(magnet).to_have_attribute("aria-pressed", "true")
+        for width in (940, 1358):
+            page.set_viewport_size({"width": width, "height": 760})
+            bounds = magnet.bounding_box()
+            assert abs(bounds["x"] + bounds["width"] / 2 - width / 2) <= 1
+        magnet.click()
+        expect(magnet).to_have_attribute("aria-pressed", "false")
+        magnet.press("Enter")
+        expect(magnet).to_have_attribute("aria-pressed", "true")
+        actions = page.locator(".td-workspace-actions")
+        actions.locator('a[href="/search"]').press("Enter")
+        expect(page).to_have_url(url + "/search")
+        actions.locator('a[href="/map"]').click()
+        expect(page).to_have_url(url + "/map")
     finally:
         page.close()

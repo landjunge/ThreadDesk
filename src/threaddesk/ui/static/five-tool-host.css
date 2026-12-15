@@ -7,13 +7,13 @@
 .brand-thread { color:#b99cff; }
 .brand-build { font-size:var(--np-meta); margin-top:0; }
 .np-appbar-host { grid-column:2; grid-row:1; justify-self:center; }
-.topbar-language { grid-column:3; grid-row:1; justify-self:end; }
+.topbar-actions.td-workspace-actions { flex:0 0 auto; flex-wrap:wrap; padding:4px 16px; border-bottom:1px solid var(--border); }
 .topbar-language .lang-switch { display:flex; gap:4px; }
 .topbar-language .btn { min-width:44px; height:40px; }
-.topbar-actions { grid-column:1 / -1; grid-row:2; min-width:0; justify-content:space-between; gap:8px; }
-.topbar-actions .view-nav { display:flex; flex:1; gap:4px; min-width:0; }
+.topbar-actions { min-width:0; justify-content:space-between; gap:8px; }
+.topbar-actions .view-nav { display:flex; flex:1 1 auto; flex-wrap:wrap; gap:4px; min-width:0; }
 .topbar-actions .view-nav .btn { padding-inline:8px; }
-.topbar-actions .preferences { margin-left:auto; }
+
 .topbar-actions .preferences > summary { white-space:nowrap; }
 .workspace { grid-template-columns:var(--family-side-width,292px) minmax(0,1fr); flex:1; min-height:0; }
 .sidebar { padding:16px; gap:16px; }
@@ -33,10 +33,10 @@
   .topbar-actions .view-nav .btn { padding-inline:4px; }
 }
 @media (max-width:760px) {
-  .topbar { grid-template-columns:minmax(0,1fr) auto; }
-  .topbar-language { grid-column:2; }
+  .topbar { grid-template-columns:1fr; }
+  .topbar .td-family-row { grid-row:3; }
   .np-appbar-host { grid-column:1 / -1; grid-row:2; }
-  .topbar-actions { grid-row:3; flex-wrap:wrap; }
+  .topbar-actions { flex-wrap:wrap; }
   .topbar-actions .view-nav { flex-wrap:wrap; }
   .workspace { overflow:auto; grid-template-columns:var(--family-side-width,292px) minmax(420px,1fr); }
 }
@@ -51,11 +51,15 @@
 .td-kiros-icon:hover { background:var(--np-hover,#25282e); }
 .td-kiros-icon:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
 .np-appbar-host { display:flex; align-items:center; gap:4px; }
-.topbar-actions { grid-row:3; }
+
 @media (max-width:760px) { .td-family-row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 
-/* Magnet toggle (packaged app only): small toolbar icon in the top-right corner, green when on. */
-.td-magnet-toggle { position:fixed; top:8px; right:12px; z-index:30; width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
+/* Keep window controls independent of the product and workspace controls. */
+.topbar-language { display:flex; align-items:center; gap:12px; }
+.td-toolbar { position:relative; display:flex; flex:none; justify-content:flex-end; gap:4px; padding:4px 16px; }
+.td-toolbar:empty { display:none; }
+.td-toolbar .td-magnet-toggle { position:absolute; left:50%; transform:translateX(-50%); }
+.td-side-toggle, .td-magnet-toggle { width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
 .td-magnet-toggle[aria-pressed="true"] { color:#4fe08e; border-color:#4fe08e; }
 .td-magnet-toggle:hover { background:var(--np-hover,#25282e); }
 .td-magnet-toggle:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
@@ -70,3 +74,12 @@
 }
 .github-status [role="alert"] { display: block; font-weight: 600; }
 .github-status code { white-space: normal; }
+/* Side-column switches: the title-bar icons collapse each side on its own (the hidden column's width goes to the centre). */
+.td-side-toggle { height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
+.td-side-toggle[aria-pressed="true"] { color:var(--np-text,#edf0f4); }
+.td-side-toggle:hover { background:var(--np-hover,#25282e); }
+.td-side-toggle:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
+html[data-side-left="hidden"] .sidebar { display:none; }
+html[data-side-left="hidden"] .workspace { grid-template-columns:minmax(0,1fr); }
+html[data-side-right="hidden"] .desk-side { display:none; }
+html[data-side-right="hidden"] .detail { grid-template-columns:minmax(0,1fr); }

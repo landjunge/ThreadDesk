@@ -65,6 +65,8 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 
 **GitHub, KirOS and sync in development** · These changes describe the source code. The released download may differ.
 
+- **Window controls.** Show or hide either sidebar at the top right. In the Mac app, the magnet in the middle links Family windows. Search, Map, language and Help sit just below the app names.
+
 - **Check GitHub status** (`682e29e`). Use `github.bind` to link each of the six product threads to its designated repository for KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate or Agent Authority. Opening a linked thread shows the local branch, full commit SHA and, for a unique match, the pull request and check results. This requires a matching local checkout and GitHub access through `gh`. The comparison is read-only and sends no thread content. It distinguishes push, merge and installation status and leaves missing or conflicting evidence unresolved.
 - **KirOS housekeeping** (`f2d362a`). ThreadDesk no longer uses Ollama or offers local model selection, execution or queuing. The handoff remains pending because ThreadDesk cannot yet send jobs to the central KirOS service.
 - **Server sync**. The development version syncs up to 8 MiB of project metadata per document when both peers are updated. The project page reports a missing or blank access token on opening and on each status refresh, even in manual mode. This check needs no contact with the sync server. The warning clears on the next refresh after the token is restored.
@@ -113,6 +115,8 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
 **GitHub, KirOS und Synchronisierung im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
+
+- **Fenster bedienen.** Oben rechts blendest du die Seitenleisten ein oder aus. Der Magnet in der Mitte verbindet in der Mac-App die Fenster der Familie. Suche, Karte, Sprache und Hilfe findest du direkt unter den App-Namen.
 
 - **GitHub-Stand prüfen** (`682e29e`). Die sechs Produktthreads für KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate und Agent Authority lassen sich mit `github.bind` fest ihrem jeweiligen Repository zuordnen. Beim Öffnen zeigt ThreadDesk den lokalen Branch, den vollständigen Commit und bei eindeutigem Treffer den Pull Request mit Prüfergebnis. Der Abgleich erfordert einen passenden lokalen Checkout und GitHub-Zugriff über `gh`. Er liest nur, sendet keine Thread-Inhalte und unterscheidet Push, Merge und Installation. Fehlende oder widersprüchliche Nachweise bleiben offen.
 - **KirOS-Hausmeister** (`f2d362a`). ThreadDesk verwendet Ollama nicht mehr. Die lokale Modellauswahl, Ausführung und Warteschlange entfallen. Der Thread zeigt „Übergabe offen“, weil ThreadDesk noch keine Aufträge an den zentralen KirOS-Dienst senden kann.
