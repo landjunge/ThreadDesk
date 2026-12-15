@@ -80,6 +80,7 @@ ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fe
 | --- | --- |
 | **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
 | **Entwicklungsstand** | Der 3D-Graph übernimmt die gewählte Sprache. Kleine Gruppen erscheinen kompakt, damit verbundene Knoten beim Zoomen erreichbar bleiben. Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Details und Grenzen stehen in der technischen Dokumentation. |
+| **Graph im Quellcode** | Wähle in 2D oder 3D einen Knoten aus, um seine Nachbarn hervorzuheben. In 3D drehst du die Ansicht durch Ziehen und verschiebst sie mit Alt und Ziehen. Ein Klick auf eine Datei im Inspektor öffnet die Vorschau. Das Ordnersymbol zeigt die Bibliothekskopie im Dateimanager. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
