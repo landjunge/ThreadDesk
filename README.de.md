@@ -66,6 +66,7 @@ ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fe
 | Stand | Verfügbarkeit |
 | --- | --- |
 | **Veröffentlicht** | Der veröffentlichte Installer ist für Intel-Macs. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
+| **Graph im Quellcode** | Wähle in 2D oder 3D einen Knoten aus, um seine Nachbarn hervorzuheben. In 3D drehst du die Ansicht durch Ziehen und verschiebst sie mit Alt und Ziehen. Ein Klick auf eine Datei im Inspektor öffnet die Vorschau. Das Ordnersymbol zeigt die Bibliothekskopie im Dateimanager. |
 | **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Details und Grenzen stehen in der technischen Dokumentation. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
