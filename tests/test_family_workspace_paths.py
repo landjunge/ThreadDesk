@@ -33,9 +33,12 @@ def test_preserve_old_mac_and_explicit_paths(tmp_path, monkeypatch):
     assert not (tmp_path / "Documents").exists()
 
 
-def test_non_mac_keeps_existing_default(tmp_path, monkeypatch):
+def test_linux_default_preserves_existing_user_data(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(paths, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    assert paths.default_root() == tmp_path / "data/KiraBridge Family/ThreadDesk"
+    (tmp_path / ".threaddesk").mkdir()
     assert paths.default_root() == tmp_path / ".threaddesk"
 
 

@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod family_owner;
 use std::{
     ffi::OsString,
     fs::{File, OpenOptions},
@@ -97,7 +99,7 @@ async fn family_switch(
 fn workspace_dir() -> PathBuf {
     workspace_dir_for(
         std::env::var_os("THREADDESK_HOME"),
-        std::env::var_os("HOME"),
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
     )
 }
 
@@ -465,6 +467,14 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
         .setup(|app| {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            let owner = {
+                let folder = app.path().data_dir()?.join("KiraBridge Family/ThreadDesk");
+                let Some(owner) = family_owner::claim(&folder)? else {
+                    std::process::exit(0);
+                };
+                owner
+            };
             let data = if std::env::var_os("HOME").is_some_and(|home| !home.is_empty()) {
                 workspace_dir()
             } else {
@@ -611,6 +621,17 @@ fn main() {
                 return Err(message.into());
             }
             app.manage(Backend(Mutex::new(owned.take())));
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            {
+                let handle = app.handle().clone();
+                owner.listen(move || {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                })?;
+            }
 
             Ok(())
         })
