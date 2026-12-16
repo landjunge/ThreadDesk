@@ -50,6 +50,8 @@ ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fe
 
 **Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/ThreadDesk/issues).
 
+**Erste Aufgaben zum Mitmachen:** [Ersten lokalen Thread anlegen](https://github.com/landjunge/ThreadDesk/issues/178) · [Lokale Nutzung von Sync trennen](https://github.com/landjunge/ThreadDesk/issues/179).
+
 ## Für Nutzer
 
 **ThreadDesk ist das lokale Projektgedächtnis für deine KI-Arbeit.** Halte fest, was entschieden ist, welche Dateien dazugehören und wo es weitergeht. Beim Wiedereinstieg findest du den Arbeitsstand im Thread, auch wenn das ursprüngliche Gespräch längst beendet ist.

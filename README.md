@@ -50,6 +50,8 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 
 **Contribute:** [See open tasks and report issues](https://github.com/landjunge/ThreadDesk/issues).
 
+**Good first issues:** [Create a first local thread](https://github.com/landjunge/ThreadDesk/issues/178) · [Separate local setup from sync](https://github.com/landjunge/ThreadDesk/issues/179).
+
 ## For users
 
 **ThreadDesk is local project memory for AI-assisted work.** Keep decisions, files and current progress together. When you return to a project, the thread shows where to pick up, even after the original chat has ended.
