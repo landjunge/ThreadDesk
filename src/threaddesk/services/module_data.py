@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import errno
 import json
 import os
 import stat
@@ -14,38 +15,48 @@ MAX_RECORDS = 10000
 
 
 @contextmanager
-def locked_artifact(store, name):
-    """Cross-process lock for writers of this existing artifact family."""
+def locked_artifact(store, name, *, blocking=True):
+    """Acquire the verified artifact lock. A nonblocking caller gets False on contention."""
     path = store.artifact_path(name)
     if path.is_symlink():
         raise InvalidState("module_control_path")
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    descriptor = os.open(path, flags, 0o600)
     try:
-        with os.fdopen(descriptor, "a+b") as stream:
+        with os.fdopen(os.open(path, flags, 0o600), "a+b") as stream:
             identity = os.fstat(stream.fileno())
             current = path.lstat()
             if (not stat.S_ISREG(identity.st_mode) or identity.st_nlink != 1
                     or (identity.st_dev, identity.st_ino) != (current.st_dev, current.st_ino)):
                 raise InvalidState("module_control_path")
-            if os.name == "nt":
-                import msvcrt
-                if os.fstat(stream.fileno()).st_size == 0:
-                    stream.write(b"\0")
-                    stream.flush()
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-                try:
-                    yield
-                finally:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    if os.fstat(stream.fileno()).st_size == 0:
+                        stream.write(b"\0")
+                        stream.flush()
+                    stream.seek(0)
+                    mode = msvcrt.LK_LOCK if blocking else msvcrt.LK_NBLCK
+                    msvcrt.locking(stream.fileno(), mode, 1)
+                else:
+                    import fcntl
+                    mode = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+                    fcntl.flock(stream.fileno(), mode)
+            except OSError as exc:
+                if blocking or exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+                    raise
+                yield False
+                return
+            try:
+                current = path.lstat()
+                if (not stat.S_ISREG(current.st_mode) or current.st_nlink != 1
+                        or (identity.st_dev, identity.st_ino) != (current.st_dev, current.st_ino)):
+                    raise InvalidState("module_control_path")
+                yield True
+            finally:
+                if os.name == "nt":
                     stream.seek(0)
                     msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-                try:
-                    yield
-                finally:
+                else:
                     fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
     except OSError as exc:
         raise InvalidState("module_control_path") from exc
