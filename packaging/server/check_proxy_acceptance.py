@@ -76,6 +76,17 @@ with httpx.Client(base_url='https://server.example.org',verify=context,
     response=http.post(api+'/metadata/sync',content=metadata,headers={'Content-Type':'application/json'})
     assert response.status_code==200,(response.status_code,response.text[:500])
     assert response.json()['document']['thread']['notes']==notes
+    large = response.json()['document']
+    large['thread']['description'] = notes
+    for idx in range(20):
+        large['whiteboard']['fixture:'+str(idx)] = dict(
+            actor='owner',actor_type='human',created_at='2026-12-01T12:00:00+00:00',
+            entry_type='note',content=notes[:5000],metadata={})
+    metadata=json.dumps({'operation_id':'proxy-large-board','base':incoming,'document':large},ensure_ascii=True).encode()
+    assert len(metadata)>4*1024*1024
+    response=http.post(api+'/metadata/sync',content=metadata,headers={'Content-Type':'application/json'})
+    assert response.status_code==200,(response.status_code,response.text[:500])
+    assert response.json()['document']['thread']['description']==notes
     # Real ordinary upload still works; default route does not inherit a larger cap.
     assert http.put(api+'/offline',json={'enabled':True}).status_code==200
     content=b'ordinary verified project file'
@@ -170,7 +181,7 @@ def main():
                 elif isinstance(value,list):
                     for item in value:walk(item)
             walk(adapted_json)
-            assert sorted(limits)==[512*1024,4*1024*1024,96*1024*1024],limits
+            assert sorted(limits)==[512*1024,4*1024*1024,16896*1024,96*1024*1024],limits
             run('exec',proxy,'caddy','validate','--config','/tmp/td-proxy/Caddyfile','--adapter','caddyfile')
             app_bootstrap=textwrap.dedent('''\
                 import os,json

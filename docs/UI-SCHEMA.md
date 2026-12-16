@@ -85,3 +85,11 @@ The green toggle in the top-right corner exists only in the packaged app (`magne
 `magnetToggle` are native-owned commands for the owned local main window). Default: on.
 Verified by Rust tests of the store, coordinates and concurrency; the on-screen behaviour of the
 window moves is accepted by the owner, not by these tests.
+
+## Server-Synchronisierung / Server sync
+
+Bei einer bestehenden Bindung ohne Token zeigen Startansicht und Statusabfrage den Zustand `disconnected` mit `sync_credentials_missing`. Der Client sendet dabei keine Netzwerkanfrage.
+
+For an existing binding without a token, the initial view and polling report `disconnected` with `sync_credentials_missing`. The client makes no network request.
+
+Prüfnachweis / Verification — `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`.

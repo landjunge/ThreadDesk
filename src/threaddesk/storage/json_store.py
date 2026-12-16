@@ -268,6 +268,11 @@ class JsonStore(JsonLifecycleStore):
         folder = self.root / "management-operations"
         return [self._read_json(path) for path in sorted(folder.glob("*.json"))]
 
+    def list_metadata_operations(self):
+        """Read only the metadata journal used by sync and resolution."""
+        folder = self.root / "management-operations"
+        return [self._read_json(path) for path in sorted(folder.glob("metadata_*.json"))]
+
     def get_management_operation(self, operation_id):
         path = self.root / "management-operations" / f"{operation_id}.json"
         return self._read_json(path) if path.exists() else None
@@ -689,6 +694,35 @@ class JsonStore(JsonLifecycleStore):
                     return stored, False
                 finally:
                     _unlock(lock)
+
+    def append_replica_history(self, thread_id, entries):
+        """Stage new immutable replica contributions in the caller's transaction."""
+        if not self.in_transaction:
+            raise RuntimeError("Replica history requires a transaction")
+        self.get_thread(thread_id)
+        folder = self._whiteboard_dir(thread_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / ".append.lock").open("a+b") as lock:
+            _lock_exclusive(lock)
+            try:
+                existing = self.list_whiteboard(thread_id)
+                keys = {row.external_key for row in existing if row.external_key}
+                ordinal = max((row.ordinal for row in existing), default=0)
+                for entry in entries:
+                    if (entry.thread_id != thread_id or not entry.id
+                            or entry.id in {".", ".."} or entry.id != Path(entry.id).name
+                            or "\\" in entry.id or not entry.external_key
+                            or not entry.external_key.startswith("metadata:")):
+                        raise InvalidState("whiteboard_id")
+                    path = folder / f"{entry.id}.json"
+                    if entry.external_key in keys or self._staged_exists(path) or path.is_symlink():
+                        raise InvalidState("whiteboard_conflict")
+                    keys.add(entry.external_key)
+                    ordinal += 1
+                    entry.ordinal = ordinal
+                    self._write_json(path, entry.to_dict())
+            finally:
+                _unlock(lock)
 
     def expired_entry_ids(self, thread_id: str, now) -> list[str]:
         """Entry ids past expiry, without the full-list helper."""

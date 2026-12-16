@@ -37,6 +37,10 @@ MAX_MANIFEST_BODY = 96 * 1024 * 1024
 def body_limit(path: str) -> int:
     if path.startswith('/api/projects/') and path.endswith('/manifest'):
         return MAX_MANIFEST_BODY
+    if path.startswith('/api/projects/') and path.endswith(('/metadata/sync', '/metadata/resolve')):
+        from threaddesk.server_sync.metadata import MAX_DOCUMENT_BYTES
+        # Sync sends base and document. Resolution sends current and chosen values.
+        return 2 * MAX_DOCUMENT_BYTES + MAX_BODY
     return 4 * 1024 * 1024 if '/metadata/' in path else MAX_BODY
 
 
