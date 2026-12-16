@@ -128,7 +128,7 @@ def test_no_hardcoded_text_in_templates(template: Path) -> None:
 # test_every_dropdown_value_has_a_label prueft dafuer jeden moeglichen Wert.
 DYNAMIC_PREFIXES = {"map.age.", "map.mode.", "kind.", "status.", "relation.", "prompt.target.",
                     "prompt.variant.", "register.", "whiteboard.entry.", "board.state.",
-                    "hausmeister.phase.", "room.state.", "room.role.", "return.review.", "sync.state.",
+                    "room.state.", "room.role.", "return.review.", "sync.state.",
                     "search.field."}
 
 

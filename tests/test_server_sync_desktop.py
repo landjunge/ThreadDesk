@@ -1,7 +1,6 @@
 """Explicit desktop authority, policy races and actual existing-core server binding."""
 import json
 import re
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -37,6 +36,27 @@ def test_private_binding_authority_and_offline_generation(tmp_path):
                   approved_roots=[core.store.workspace_path/'threads'])
     with pytest.raises(InvalidState):
         book.save(tid,url='https://other.example',project_id='',root=root,token='')
+
+
+def test_missing_sync_access_is_reported_before_transport(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path/'desk'))
+    tid = core.create('Legacy project').id
+    root = tmp_path/'files'
+    root.mkdir()
+    book = BindingBook(core)
+    cfg = book.save(tid, url='https://server.example', project_id='existing',
+                    root=root, token='x'*32, automatic=False)
+    book.update(tid, {'token': None}, config_id=cfg['config_id'])
+    monkeypatch.setattr('threaddesk.server_sync.desktop._http_client',
+                        lambda **kw: pytest.fail('unexpected network request'))
+    result = DesktopSyncManager(lambda: core).run_once(core, tid)
+    assert result == {'state':'disconnected', 'error':'sync_credentials_missing'}
+    assert book.view(tid)['status']['error'] == 'sync_credentials_missing'
+    assert not book.view(tid)['automatic']
+    from threaddesk.core.errors import ManagementError
+    with pytest.raises(ManagementError) as failure:
+        DesktopSyncManager(lambda: core).reconcile_lifecycle(core, tid)
+    assert failure.value.code == 'sync_credentials_missing'
 
 
 class BorrowedHTTP:
@@ -130,7 +150,6 @@ def test_desktop_form_is_csrf_protected_and_never_reflects_credential(tmp_path,m
     other=core.create('Different active project')
     root=tmp_path/'files';root.mkdir()
     monkeypatch.setattr(desktop,'_svc',lambda:ThreadService(JsonStore(workspace)))
-    monkeypatch.setattr(desktop,'_hausmeister_status',lambda *_:{'enabled':False,'models':[],'phase':'off','model':'','ollama_ok':False})
     app=desktop.create_app()
     monkeypatch.setattr(app.state.server_sync_manager,'run_once',lambda *_:{'state':'pending'})
     http=TestClient(app,base_url='http://127.0.0.1',client=('127.0.0.1',51000))
@@ -166,3 +185,54 @@ def test_desktop_form_is_csrf_protected_and_never_reflects_credential(tmp_path,m
     assert http.post(uri,data=resolution).status_code==200
     assert core.get(thread.id).context.notes=='Incoming changed notes'
     assert http.post(uri,data=resolution).status_code==200  # Exact retry returns saved receipt.
+
+
+@pytest.mark.parametrize('token', [None, '', ' \t ', False])
+def test_missing_access_visible_without_sync(tmp_path, monkeypatch, token):
+    from threaddesk.ui import server as desktop
+
+    workspace = tmp_path / 'desk'
+    core = ThreadService(JsonStore(workspace))
+    tid = core.create('Manual sync').id
+    root = tmp_path / 'files'
+    root.mkdir()
+    book = BindingBook(core)
+    cfg = book.save(tid, url='https://server.example', project_id='existing',
+                    root=root, token='x' * 32, automatic=False)
+    cid = cfg['config_id']
+    book.record(tid, cid, {'state': 'ready'})
+    book.update(tid, {'token': token}, config_id=cid)
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('A status read must not start sync or contact the server')
+
+    monkeypatch.setattr(desktop, '_svc', lambda: ThreadService(JsonStore(workspace)))
+    monkeypatch.setattr(DesktopSyncManager, 'run_once', unexpected)
+    monkeypatch.setattr('threaddesk.server_sync.desktop._http_client', unexpected)
+    http = TestClient(desktop.create_app(), base_url='http://127.0.0.1', client=('127.0.0.1', 51000))
+    uri = f'/threads/{tid}/server-sync'
+    before = {p: p.read_bytes() for p in book.root.glob('*.json')}
+    for lang, label in [('de', 'Zugangsschlüssel fehlt'), ('en', 'Access token missing')]:
+        page = http.get(uri, params={'lang': lang})
+        assert page.status_code == 200
+        assert page.text.count('sync_credentials_missing') == 1
+        assert re.search(r'id="desktop-sync-error" role="alert"[^>]*>[^<]*' + label, page.text)
+        assert re.search(r'name="token"[^>]*required', page.text)
+    result = http.get('/api' + uri).json()
+    assert result['status'] == {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+    assert result['token_configured'] is False and 'token' not in result
+    assert {p: p.read_bytes() for p in book.root.glob('*.json')} == before
+
+    book.record(tid, cid, result['status'])
+    book.update(tid, {'token': 'y' * 32}, config_id=cid)
+    assert http.get('/api' + uri).json()['status'] == {'state': 'pending'}
+    book.record(tid, cid, {'state': 'disconnected', 'error': 'HTTPStatusError',
+                           'http_status': 403, 'detail': 'Denied', 'issues': ['sample issue'],
+                           'missing_files': ['missing.txt']})
+    failure = http.get(uri).text
+    assert failure.count('HTTPStatusError 403 Denied') == 1
+    assert failure.count('sample issue') == failure.count('missing.txt') == 1
+    book.record(tid, cid, {'state': 'ready'})
+    restored = http.get(uri).text
+    assert 'sync_credentials_missing' not in restored and 'y' * 32 not in restored
+    assert http.get('/api' + uri).json()['status']['state'] == 'ready'

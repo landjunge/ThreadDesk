@@ -19,6 +19,11 @@ _BOOK_MUTATIONS = threading.local()
 _RUN_LOCKS = {}
 
 
+def _has_token(config):
+    token = config.get('token')
+    return isinstance(token, str) and bool(token.strip())
+
+
 def _write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if any(p.is_symlink() for p in (path, path.parent)):
@@ -169,9 +174,16 @@ class BindingBook:
         public['owner_references_text'] = '\n'.join(config.get('owner_references',[]))
         public['approved_roots_text'] = '\n'.join(config.get('approved_roots',[]))
         public['configured'] = True
-        public['token_configured'] = bool(config.get('token'))
-        status = _read(self.root / (thread_id + '.status.json'))
-        public['status'] = status if status and status.get('config_id') == config['config_id'] else {'state':'pending'}
+        # Credentials can change without a new sync pass, especially in manual mode.
+        public['token_configured'] = _has_token(config)
+        if not public['token_configured']:
+            public['status'] = {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+        else:
+            status = _read(self.root / (thread_id + '.status.json'))
+            if (not status or status.get('config_id') != config['config_id']
+                    or status.get('error') == 'sync_credentials_missing'):
+                status = {'state': 'pending'}
+            public['status'] = status
         if trashed:
             public['status'] = {**public['status'], 'state':'blocked'}
         return {**public, **common}
@@ -361,6 +373,10 @@ class DesktopSyncManager:
             if not current_config:
                 return {'state':'unconfigured'}
             config=current_config
+            if not _has_token(config):
+                status = {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+                book.record(thread_id, config['config_id'], status)
+                return status
             if not config.get('device_id'):
                 config['device_id'] = recover_binding_device_id(book.root, thread_id, config)
                 book.update(thread_id, {'device_id':config['device_id']}, config_id=config['config_id'])

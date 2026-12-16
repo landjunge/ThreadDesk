@@ -421,7 +421,7 @@ def _create(page, title: str) -> None:
 
 
 def test_user_renames_switches_archives_and_keeps_file_paths(tmp_path: Path) -> None:
-    """TD-THREAD-02, TD-THREAD-04, TD-THREAD-05, TD-FILE-01, TD-HAUS-01, TD-HELP-01."""
+    """TD-THREAD-02, TD-THREAD-04, TD-THREAD-05, TD-FILE-01, TD-HELP-01."""
     home = tmp_path / "desk"
     home.mkdir()
     desk = Desk(home)
@@ -465,17 +465,6 @@ def test_user_renames_switches_archives_and_keeps_file_paths(tmp_path: Path) -> 
             page.locator("#files").scroll_into_view_if_needed()
             expect(page.locator("#files")).to_contain_text("Keine Dateipfade.")
 
-            _open_section(page, "hausmeister")
-            page.locator("[data-hausmeister]").scroll_into_view_if_needed()
-            model = page.locator("[data-hausmeister-model]")
-            expect(model).to_have_value("")
-            expect(page.locator("[data-hausmeister]")).to_contain_text("Kein lokales Modell gewählt")
-            page.locator("[data-hausmeister]").get_by_role(
-                "button", name="Modell übernehmen", exact=True
-            ).click()
-            expect(model).to_have_value("")
-            expect(page.locator("[data-hausmeister]")).to_contain_text("Kein lokales Modell gewählt")
-            expect(page.locator('#workspace .banner-ok[role="status"]')).to_have_text("Kein lokales Modell gewählt")
             expect(page.locator(".banner-error:visible")).to_have_count(0)
 
             page.locator("[data-help-open]").click()
@@ -841,65 +830,42 @@ def test_user_opens_graph_json_and_exports_private_knowledge(tmp_path: Path) -> 
     assert page_errors == []
 
 
-def test_user_switches_the_housekeeper_without_a_model(tmp_path: Path) -> None:
-    """TD-HAUS-01. Ein, aus, fehlendes Modell, wartender Auftrag. Kein Modellergebnis."""
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_user_sees_unavailable_kiros_handoff(tmp_path: Path, language: str) -> None:
+    """TD-HAUS-01. Legacy settings cannot enable a local job or change the handoff status."""
     home = tmp_path / "desk"
     home.mkdir()
+    legacy = home / "hausmeister.json"
+    legacy.write_text('{"version":1,"enabled":true,"model":"saved-synthetic"}', encoding="utf-8")
+    before = legacy.read_bytes()
     desk = Desk(home)
     page_errors: list[str] = []
-    order = "Nur vormerken, nicht ausführen"
     try:
         url = desk.start()
         with sync_playwright() as play:
-            before = _chrome_pids()
-            browser = _launch(play)
+            browser = _launch(play, ["--disable-features=Translate"])
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             page.bring_to_front()
             page.on("pageerror", lambda exc: page_errors.append(str(exc)))
-            choose_language(page, url, "de")
-            page.wait_for_function("() => window.Alpine !== undefined")
-            _raise_chrome(before)
-            _create(page, "Hausmeister")
+            choose_language(page, url, language)
+            create = _create if language == "de" else _create_en
+            create(page, "ThreadDesk #206")
             _open_section(page, "hausmeister")
-            _open_section(page, "hausmeister")
-            section = page.locator("[data-hausmeister]")
+            section = page.locator('details[data-disclosure="hausmeister"]')
             section.scroll_into_view_if_needed()
-            probe = section.inner_text()
-            assert (
-                "Ollama ist lokal erreichbar" in probe
-                or "Ollama ist nicht erreichbar" in probe
-            )
-            section.get_by_role("button", name="Einschalten", exact=True).click()
-            expect(section.get_by_role("button", name="Ausschalten", exact=True)).to_be_visible()
-            expect(page.locator("[data-hausmeister-order]")).to_be_visible()
-            expect(page.locator('#workspace .banner-ok[role="status"]')).to_have_text("Einschalten")
-            page.locator("[data-hausmeister-run]").click()
-            expect(page.get_by_role("alert")).to_have_text("Auftrag nicht ausgeführt")
-            expect(page.locator("[data-hausmeister-entry]")).to_have_count(0)
-            page.locator("[data-hausmeister-order]").fill(order)
-            page.locator("[data-hausmeister-run]").click()
-            expect(page.get_by_role("alert")).to_have_text("Kein lokales Modell gewählt")
-            expect(page.locator("h1")).to_have_text("Hausmeister")
-            page.locator("[data-hausmeister-order]").fill(order)
-            page.locator("[data-hausmeister-later]").click()
-            expect(page.locator('#workspace .banner-ok[role="status"]')).to_have_text("Auftrag wartet")
-            queued = (home / "hausmeister-queue.json").read_text(encoding="utf-8")
-            assert order in queued
-            page.locator("[data-hausmeister]").get_by_role(
-                "button", name="Ausschalten", exact=True
-            ).click()
-            expect(page.locator("[data-hausmeister-order]")).to_have_count(0)
-            expect(page.locator("[data-hausmeister]").get_by_role(
-                "button", name="Einschalten", exact=True
-            )).to_be_visible()
-            expect(page.locator('#workspace .banner-ok[role="status"]')).to_have_text("Ausschalten")
-            _raise_chrome(before, "fenster-hausmeister.png")
-            _shot(page, "13-hausmeister.png")
+            expect(section.locator("summary")).to_have_text(_sentence("hausmeister.title", language))
+            status = section.locator('[data-kiros-handoff="unavailable"]')
+            expect(status).to_be_visible()
+            expect(status).to_have_text(_sentence("hausmeister.handoff_unavailable", language))
+            expect(section.locator("form, button, select, input, textarea")).to_have_count(0)
+            expect(page.locator("body")).not_to_contain_text("saved-synthetic")
+            _shot(page, f"kiros-handoff-{language}.png")
             browser.close()
     finally:
         desk.stop()
     assert page_errors == []
-
+    assert legacy.read_bytes() == before
+    assert not (home / "hausmeister-queue.json").exists()
 
 
 def _sentence(key: str, language: str) -> str:
@@ -1111,183 +1077,6 @@ def test_user_reads_action_notices_in_english(tmp_path: Path) -> None:
 
             _raise_chrome(before, "fenster-hinweise.png")
             _shot(page, "17-hinweise.png")
-            browser.close()
-    finally:
-        desk.stop()
-    assert page_errors == []
-
-
-def _alert(page, text: str) -> None:
-    banner = page.locator(".toast-stack .banner-error")
-    expect(banner).to_be_visible()
-    expect(banner).to_have_text(text)
-
-
-def test_user_reads_housekeeper_phases_in_english(tmp_path: Path) -> None:
-    """TD-HAUS-01. Englische Hausmeister-Sätze. Kein Auftrag an Ollama.
-
-    „Waiting for a job“ steht nur, wenn ein bereits gelistetes Modell
-    gespeichert ist und kein Auftrag wartet. „Working“ und „Paused“
-    brauchen einen laufenden Auftrag und bleiben in diesem Lauf weg.
-    """
-    home = tmp_path / "desk"
-    home.mkdir()
-    desk = Desk(home)
-    page_errors: list[str] = []
-    title = "Housekeeper"
-    order = "Remember this, do not run it"
-    phase_keys = (
-        "hausmeister.phase.waiting_for_order",
-        "hausmeister.phase.waiting_for_quiet",
-        "hausmeister.phase.working",
-        "hausmeister.phase.paused",
-    )
-    try:
-        url = desk.start()
-        with sync_playwright() as play:
-            before = _chrome_pids()
-            browser = _launch(play, ["--disable-features=Translate"])
-            page = browser.new_page(
-                viewport={"width": 1440, "height": 900},
-                locale="en-US",
-            )
-            page.bring_to_front()
-            page.on("pageerror", lambda exc: page_errors.append(str(exc)))
-            choose_language(page, url, "en")
-            page.wait_for_function("() => window.Alpine !== undefined")
-            _raise_chrome(before)
-            expect(page.locator("html")).to_have_attribute("lang", "en")
-            page.wait_for_function(
-                "() => { const root = document.querySelector('.new-thread');"
-                " return !!(root && root._x_dataStack); }"
-            )
-            button = page.locator("[data-new-thread]")
-            field = page.locator("[data-new-title]")
-            button.click()
-            expect(field).to_be_visible()
-            field.fill(title)
-            page.locator("#thread-list").get_by_role(
-                "button", name=_sentence("list.create", "en"), exact=True
-            ).click()
-            expect(page.locator("h1")).to_have_text(title)
-
-            _open_section(page, "hausmeister")
-            section = page.locator("[data-hausmeister]")
-            section.scroll_into_view_if_needed()
-            phase = page.locator("[data-hausmeister-phase]")
-            probe = section.inner_text()
-            reachable = _sentence("hausmeister.reachable", "en")
-            unreachable = _sentence("hausmeister.unreachable", "en")
-            assert reachable in probe or unreachable in probe
-            ollama_up = reachable in probe
-            expect(phase).to_have_attribute("data-hausmeister-phase", "off")
-            for key in phase_keys:
-                expect(phase).not_to_contain_text(_sentence(key, "en"))
-            expect(page.locator("[data-hausmeister-model]")).to_have_value("")
-            expect(page.locator("[data-hausmeister-model] option:checked")).to_have_text(
-                _sentence("hausmeister.model_none", "en")
-            )
-            expect(section).to_contain_text(_sentence("hausmeister.title", "en"))
-            expect(section).to_contain_text(_sentence("hausmeister.no_model", "en"))
-            expect(section.get_by_role(
-                "button", name=_sentence("hausmeister.turn_on", "en"), exact=True
-            )).to_be_visible()
-            _hides(
-                page, "de",
-                "hausmeister.title", "hausmeister.reachable", "hausmeister.unreachable",
-                "hausmeister.no_model", "hausmeister.model_none", "hausmeister.turn_on",
-                "hausmeister.turn_off", "hausmeister.use_model", "hausmeister.run",
-                "hausmeister.later", "hausmeister.failed", "hausmeister.queued",
-                "hausmeister.phase.waiting_for_order", "hausmeister.phase.waiting_for_quiet",
-                "hausmeister.phase.working", "hausmeister.phase.paused",
-                "hausmeister.disabled",
-            )
-
-            names = page.locator("[data-hausmeister-model] option").evaluate_all(
-                "els => els.map((el) => el.value).filter(Boolean)"
-            )
-            if ollama_up and names:
-                page.locator("[data-hausmeister-model]").select_option(names[0])
-                section.get_by_role(
-                    "button", name=_sentence("hausmeister.use_model", "en"), exact=True
-                ).click()
-                _notice(page, _sentence("hausmeister.use_model", "en"))
-                expect(phase).to_have_attribute("data-hausmeister-phase", "off")
-                expect(section).not_to_contain_text(_sentence("hausmeister.no_model", "en"))
-                section.get_by_role(
-                    "button", name=_sentence("hausmeister.turn_on", "en"), exact=True
-                ).click()
-                _notice(page, _sentence("hausmeister.turn_on", "en"))
-                expect(phase).to_have_attribute("data-hausmeister-phase", "waiting_for_order")
-                expect(phase).to_contain_text(_sentence("hausmeister.reachable", "en"))
-                expect(phase).to_contain_text(
-                    _sentence("hausmeister.phase.waiting_for_order", "en")
-                )
-                for key in phase_keys[1:]:
-                    expect(phase).not_to_contain_text(_sentence(key, "en"))
-                _raise_chrome(before, "fenster-hausmeister-en.png")
-                _shot(page, "19-hausmeister.png")
-                page.locator("[data-hausmeister-model]").select_option("")
-                section.get_by_role(
-                    "button", name=_sentence("hausmeister.use_model", "en"), exact=True
-                ).click()
-                _notice(page, _sentence("hausmeister.no_model", "en"))
-                expect(phase).to_have_attribute("data-hausmeister-phase", "no_model")
-                expect(phase).not_to_contain_text(
-                    _sentence("hausmeister.phase.waiting_for_order", "en")
-                )
-            else:
-                section.get_by_role(
-                    "button", name=_sentence("hausmeister.turn_on", "en"), exact=True
-                ).click()
-                _notice(page, _sentence("hausmeister.turn_on", "en"))
-                expect(phase).to_have_attribute(
-                    "data-hausmeister-phase",
-                    "no_model" if ollama_up else "ollama_down",
-                )
-                for key in phase_keys:
-                    expect(phase).not_to_contain_text(_sentence(key, "en"))
-                _raise_chrome(before, "fenster-hausmeister-en.png")
-                _shot(page, "19-hausmeister.png")
-
-            expect(page.locator("[data-hausmeister-order]")).to_be_visible()
-            expect(page.locator("[data-hausmeister-order]")).to_have_attribute(
-                "placeholder", _sentence("hausmeister.order_placeholder", "en")
-            )
-            expect(section.get_by_role(
-                "button", name=_sentence("hausmeister.run", "en"), exact=True
-            )).to_be_visible()
-            expect(section.get_by_role(
-                "button", name=_sentence("hausmeister.later", "en"), exact=True
-            )).to_be_visible()
-            page.locator("[data-hausmeister-run]").click()
-            _alert(page, _sentence("hausmeister.failed", "en"))
-            expect(page.locator("[data-hausmeister-entry]")).to_have_count(0)
-            page.locator("[data-hausmeister-order]").fill(order)
-            page.locator("[data-hausmeister-run]").click()
-            _alert(page, _sentence("hausmeister.no_model", "en"))
-            expect(page.locator("h1")).to_have_text(title)
-            expect(page.locator("[data-hausmeister-entry]")).to_have_count(0)
-            page.locator("[data-hausmeister-order]").fill(order)
-            page.locator("[data-hausmeister-later]").click()
-            _notice(page, _sentence("hausmeister.queued", "en"))
-            queued = (home / "hausmeister-queue.json").read_text(encoding="utf-8")
-            assert order in queued
-            expect(phase).to_have_attribute(
-                "data-hausmeister-phase",
-                "no_model" if ollama_up else "ollama_down",
-            )
-            for key in phase_keys:
-                expect(phase).not_to_contain_text(_sentence(key, "en"))
-            section.get_by_role(
-                "button", name=_sentence("hausmeister.turn_off", "en"), exact=True
-            ).click()
-            expect(page.locator("[data-hausmeister-order]")).to_have_count(0)
-            expect(section.get_by_role(
-                "button", name=_sentence("hausmeister.turn_on", "en"), exact=True
-            )).to_be_visible()
-            _notice(page, _sentence("hausmeister.turn_off", "en"))
-            expect(phase).to_have_attribute("data-hausmeister-phase", "off")
             browser.close()
     finally:
         desk.stop()

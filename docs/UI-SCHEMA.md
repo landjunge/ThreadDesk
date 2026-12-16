@@ -9,10 +9,47 @@ Dieses Dokument beschreibt den technischen Vertrag der ThreadDesk-Oberfläche. D
 | Fenster | [Tauri-Host](../packaging/tauri/src-tauri/src/main.rs) mit einer WebView zum lokalen ThreadDeskServer | Betriebssystem-Fensterbedienung, geprüfter Wechsel zu einer Family-App mit Katalogkennung |
 | Gemeinsamer Kopf | [`base.html`](../src/threaddesk/ui/templates/base.html) und [Family-Adapter](../src/threaddesk/ui/static/threaddesk-product-header.js) | Wortmarke, Build-Hinweis, fünf Produktziele aus dem gepinnten Baustein plus KirOS-Symbol und Sechs-Namen-Reihe ([`threaddesk-family-row.js`](../src/threaddesk/ui/static/threaddesk-family-row.js), Design d08b73529010, #810; Kopfblock 100 pt wie KiraBridge), DE/EN |
 | Produktnavigation | `base.html`, zweite Kopfzeile | Threads, Suche, Projekte, Wissenspool, Daten, Karte und Papierkorb. Aktuelle Seite per `aria-current` |
-| Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, Hausmeister, Beziehungen und Übergabepaket |
+| Schreibtisch | [`workspace.html`](../src/threaddesk/ui/templates/partials/workspace.html) und [`thread_detail.html`](../src/threaddesk/ui/templates/partials/thread_detail.html) | Links Threads, Gate und Raum. In der Mitte ausgewählter Thread, aktueller Stand, Whiteboard-Verlauf und Notizen. Rechts aufklappbare Dateien, Zwischenstände, Prompt, KirOS-Hausmeister (Übergabestatus), Beziehungen und Übergabepaket |
 | Wissensgraph | [`map.html`](../src/threaddesk/ui/templates/map.html) | Eigene Fachwerkzeuge für Suche, Filter und Kamera. Ein separater Graph-Inspektor für Auswahl und Dateien; Linksspalte des Schreibtischs ist hier nicht eingebunden |
 
 Die WebView zeigt denselben oberen Rahmen wie der eigenständige lokale Browser. Produktwechsel und Seitennavigation haben unterschiedliche Aufgaben. Lokale Kontextaktionen wie Grafikfilter oder „Whiteboard schließen“ bleiben an ihrem jeweiligen Arbeitsobjekt. Im beobachteten Schreibtisch führen zwei Links zur selben Route `/whiteboards`. Der Browser zeigt fehlende Produktziele ausdrücklich an. Ein Start- oder Fenstersignal bestätigt für sich keinen Dienststatus.
+
+## KiraBridge-Referenzen / KiraBridge references
+
+Im aufklappbaren „Aktuellen Stand“ zeigen Mac-WebView und lokaler Browser
+die Kennungen als kopierbaren Text unter „KiraBridge-Referenzen“.
+Die Serveransicht zeigt sie über den Einträgen des gewählten Whiteboards.
+Beim Projektwechsel verschwindet die bisherige Liste sofort. Keine Aktion
+oder Verknüpfung ist an die Kennung gebunden.
+
+`whiteboard.stand`, der lokale Stand und das authentifizierte Server-Whiteboard
+verwenden dieselben Einträge des jeweiligen Threads. `metadata.work_id` hat
+das Format `tw-[0-9a-f]{32}`. Der frühe Schlüssel `bridge_work_id` bleibt lesbar.
+Beide Schlüssel müssen bei gemeinsamer Angabe übereinstimmen. Fehlen Referenzen,
+entfallen Anzeige und Zusatzfelder. Als Quellen dienen ausschließlich der
+Beleg für die angezeigte Aufgabe und der letzte fachliche Beitrag. Nennt der
+Beitrag ausdrücklich eine andere lokale Aufgabe, entfällt seine Referenz.
+Bei offener lokaler Aufgabe zählen nur lokale Beiträge. Ein später datierter
+Import bleibt im Verlauf, auch bei gleichem Titel oder `original_task_id`.
+Eine neue Aufgabe ohne Beleg übernimmt keine Kennung aus dem Verlauf.
+`work_ids` enthält so höchstens zwei verschiedene Kennungen in sortierter
+Reihenfolge. Die Webansicht verwirft längere Listen älterer Server vollständig.
+`work_id` ist bei einer Kennung deren Wert, bei mehreren oder bei einem offenen
+Whiteboard-Konflikt `null`. Ungültige historische Referenzen bleiben im lokalen
+Original erhalten. Der Export lässt beide widersprüchlichen Felder aus.
+
+`metadata_conflict_count` zählt nur belegte, ungelöste Konflikte des Threads
+im jeweiligen Sync-Journal. Die Standansicht zeigt die Anzahl ohne alternative
+Inhalte. Fehlt der Zähler, ist damit kein erfolgreicher Abgleich belegt.
+Einträge mit fremder Thread- oder Projektbindung bleiben in der Historie.
+Importierte Whiteboard-Einträge setzen keine lokale Aufgabe, Zuständigkeit
+oder nächste Aktion. Ein Aufgabenwechsel beendet die Suche nach älteren
+Schritten. Bei überlappenden Web-Abfragen gilt nur die jüngste Anfrage
+der aktuellen Projektauswahl.
+
+Offline-Nachweise finden sich in `tests/test_server_sync_work_reference.py`,
+`tests/test_whiteboard.py`, `tests/test_server_sync_api.py` und
+`tests/test_server_sync_browser_races.py`.
 
 ## Rollen und Bedienelemente / Controls and state
 
@@ -59,10 +96,13 @@ Der [Showbox-Browsertest](../tests/test_showbox_right_browser.py) prüft beide S
 python -m pytest -q tests/test_showbox_right_browser.py
 ```
 
+Für „ThreadDesk Arbeiten“ #206 zeigt der Abschnitt „KirOS-Hausmeister“ im ausgewählten Thread die offene Übergabe an. In diesem Stand kann ThreadDesk keine Aufträge an den zentralen Dienst senden. Es gibt keine lokale Modellauswahl, Ausführung oder Warteschlange. Der Browser sendet keine Eingabeaktivität an einen Hausmeister.
+
 Gezielt betroffene Workflows lassen sich mit folgenden vorhandenen Fixtures prüfen:
 
 ```sh
 python -m pytest -q \
+  tests/test_desk_browser.py::test_user_sees_unavailable_kiros_handoff \
   tests/test_desk_browser.py::test_user_keeps_notes_and_snapshot_across_restart \
   tests/test_graph_workspace_browser.py::test_inspector_file_action_and_resize_preserve_workspace_and_camera \
   tests/test_room_browser.py::test_team_room_real_browser
@@ -85,3 +125,57 @@ The green toggle in the top-right corner exists only in the packaged app (`magne
 `magnetToggle` are native-owned commands for the owned local main window). Default: on.
 Verified by Rust tests of the store, coordinates and concurrency; the on-screen behaviour of the
 window moves is accepted by the owner, not by these tests.
+
+## GitHub im Produktthread · ThreadDesk Arbeiten #209
+
+Im Kopf der sechs Produktthreads lädt [die Statusanzeige](../src/threaddesk/ui/templates/partials/github.html)
+beim Öffnen und erneuten Auswählen über `GET /partials/github/{thread_id}` den aktuellen Stand.
+Die ID bestimmt das erlaubte Repository und das lokale Hauptarbeitsverzeichnis.
+Big Plan hat keine Zuordnung. Der lokale Befehl `github.bind` speichert ausschließlich die
+freigegebene Kombination aus `id` und `repository` in `context.extra.github_repository`
+mit Schreibrecht, Operationskennung und erwarteter Revision. Bestehende Abweichungen bleiben erhalten.
+`github.status` benötigt Leserecht. Fehlt die Bindung, weicht der Remote ab oder fehlt der
+lokale Branch, bleibt die Zuordnung offen. Die Ansicht überträgt keinen Threadtext an GitHub.
+
+Lokaler Branch und vollständiger Commit stehen getrennt von Push, PR-Link, Prüfungen,
+Merge und Installation. Nur ein eindeutiger PR mit passendem Kopf-Repo, Branch und SHA
+erhält einen Link. Fehlende Nachweise bleiben ungeklärt. Nur der paketierte ThreadDesk-Server
+am Installationspfad kann seinen eigenen sauberen Build mit dem lokalen Commit vergleichen.
+Der Quellbetrieb und die anderen Produkte liefern keinen Installationsnachweis.
+
+Prüfung mit [Thread- und Speicherfällen](../tests/test_family_github.py) und
+[GitHub-Lesefällen](../tests/test_github_read.py). Im sichtbaren Testfenster per Maus
+ThreadDesk auswählen, per Eingabetaste zum widersprüchlich belegten KirOS-Thread wechseln
+und ThreadDesk erneut öffnen. Die zweite Abfrage muss wieder denselben Stand zeigen,
+solange sich der GitHub-Stand und der lokale Checkout nicht ändern.
+
+### Graphansichten und gespeicherte Auswahl
+
+Die 2D-Karte ordnet kleine Gruppen und einzelne große Komponenten von der
+Mitte aus an. Projekte und ihre direkten Nachbarn erhalten die zentralen
+Plätze. Bestehende Koordinaten bleiben erhalten. Die Ansichtssteuerung
+behält ihren eigenen Bereich für Filter, Speichern und Laden.
+
+Der Link zur 3D-Ansicht und die Texte von Filtern, Ladefehlern und Inspektor
+folgen der gewählten Sprache. Die Werte der Filter bleiben sprachunabhängig.
+Der 2D-Link führt zurück zur Karte. Die Beschriftungen der Gruppen,
+die Überschrift im 3D-Inspektor und der GitHub-Status nutzen die vorhandenen
+Schriftgrößen der Oberfläche.
+
+Prüfungen in `test_graph_view_control_browser.py`, `test_graph_workspace_browser.py`,
+`test_pr95_graph_active_center_review_fix.py`, `test_pr95_saved_view_filters_review_fix.py`,
+`test_i18n.py`, `test_map3d_browser.py` und `test_ui_assets.py`.
+
+## Server-Synchronisierung / Server sync
+
+Bei einer bestehenden Projektbindung haben fehlende, leere oder nur aus Leerraum bestehende Zugangsschlüssel Vorrang vor gespeicherten Erfolgsanzeigen. Beim Öffnen und bei der lokalen Statusabfrage alle fünf Sekunden erscheint `disconnected` mit `sync_credentials_missing` und einem Hinweis zur Eingabe. Das gilt auch bei ausgeschalteter Automatik. Der Papierkorb behält den Zustand `blocked`. Die Prüfung startet keinen Abgleich und kontaktiert keinen Sync-Server.
+
+Ein einziges Fehlerfeld (`#desktop-sync-error`, `role="alert"`) zeigt Fehlercode, gegebenenfalls HTTP-Status und Hinweis. Gleiche Meldungen lösen keine erneute Aktualisierung aus. Hinweise und fehlende Dateien werden in einer gemeinsamen Liste ersetzt. Nach Wiederherstellung des Zugangs entfällt die Warnung beim nächsten Abruf. Ein gespeicherter Zugangsfehler wird dann als `pending` angezeigt, bis ein neuer Status vorliegt.
+
+On opening and every five seconds, the project page checks the local binding for a missing, empty or whitespace-only token. This overrides cached success even in manual mode. The state is `disconnected` with `sync_credentials_missing` unless the project is in the trash, where it stays `blocked`. Reading the status never starts a sync or contacts the sync server. One alert displays the error and updates only when its text changes. Each refresh replaces the list of issues and missing files. Restoring access clears the warning on refresh. A cached missing-token error then becomes `pending` until a new result arrives.
+
+Prüfnachweise / Verification
+
+- `tests/test_server_sync_desktop.py::test_missing_access_visible_without_sync`
+- `tests/test_server_sync_desktop.py::test_missing_sync_access_is_reported_before_transport`
+- `tests/test_server_sync_browser_races.py::test_status_poll_replaces_one_alert_and_clears_stale_errors`

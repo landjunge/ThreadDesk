@@ -17,9 +17,12 @@ from threaddesk.core.models import (
     ENTRY_TYPES,
     Thread,
     WhiteboardEntry,
+    bridge_work_id,
     new_id,
     now_iso,
+    require_work_reference,
 )
+from threaddesk.services.sync_conflicts import open_conflicts
 from threaddesk.services.actors import ActorRegistry, require_entry_actor
 from threaddesk.core.secrets import reject_secrets
 from threaddesk.services.gnom_jobs import TERMINAL, GnomJobRegistry
@@ -173,12 +176,24 @@ def _append_event(store, thread_id, **fields):
         return entry, duplicate
 
 
-def stand(store: Any, thread: Thread) -> dict[str, Any]:
-    drop_expired(store, thread.id)
-    entries = store.list_whiteboard(thread.id)
-    nodes = store.list_nodes()
-    relations = store.list_relations()
-    by_id = {node.id: node for node in nodes}
+def scoped_entries(thread: Thread, entries: list[WhiteboardEntry]) -> list[WhiteboardEntry]:
+    """Foreign addressing stays in history and cannot change this thread's stand."""
+    extra = thread.context.extra or {}
+    organization = extra.get("organization")
+    project = organization.get("project_id") if isinstance(organization, dict) else None
+    project = project or extra.get("project_id")
+    return [
+        entry for entry in entries
+        if entry.thread_id == thread.id
+        and entry.metadata.get("thread_id", thread.id) == thread.id
+        and (
+            "project_id" not in entry.metadata
+            or (project and entry.metadata["project_id"] == project)
+        )
+    ]
+
+
+def _current_task(thread, nodes, local):
     extra = thread.context.extra or {}
     linked = [
         node
@@ -192,6 +207,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
     ]
     linked.sort(key=lambda node: (node.updated_at, node.id), reverse=True)
     task_node = linked[0] if linked else None
+    task_entry = None
     open_task = None
     task_id = None
     if task_node is not None:
@@ -202,24 +218,80 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         if isinstance(extra.get("task_id"), str):
             task_id = extra["task_id"]
     else:
-        for entry in reversed(entries):
+        for entry in reversed(local):
+            # A progress receipt may name only the task ID. Keep looking for
+            # that task's label without crossing into a previous assignment.
             label = entry.metadata.get("task")
+            if task_id and entry.task_id != task_id:
+                if entry.task_id or entry.entry_type == "task" or label:
+                    break
+                continue
             if isinstance(label, str) and label.strip():
                 open_task = label.strip()
+            elif entry.entry_type == "task" and entry.content.strip():
+                open_task = entry.content.splitlines()[0][:160]
+            elif entry.task_id:
+                if task_entry is None:
+                    task_entry = entry
                 task_id = entry.task_id
-                break
-        if open_task is None:
-            for entry in reversed(entries):
-                if entry.entry_type == "task" and entry.content.strip():
-                    open_task = entry.content.splitlines()[0][:160]
-                    task_id = entry.task_id
-                    break
-        if open_task is None:
-            for entry in reversed(entries):
-                if entry.task_id:
-                    open_task = thread.title
-                    task_id = entry.task_id
-                    break
+                open_task = thread.title
+                continue
+            else:
+                continue
+            task_id = entry.task_id
+            task_entry = entry
+            break
+
+    return task_node, open_task, task_id, task_entry
+
+
+def _current_sources(thread, nodes, history):
+    entries = scoped_entries(thread, history)
+    # Replicas have portable provenance, never a local task or next action.
+    local = [entry for entry in entries if "sync_origin" not in entry.metadata]
+    task = _current_task(thread, nodes, local)
+    _, open_task, _, _ = task
+    # A replica cannot prove membership in a local task, even with the same
+    # label, original_task_id or a later timestamp. Keep it in history only.
+    contributions = local if open_task else entries
+    last = next(
+        (entry for entry in reversed(contributions)
+         if entry.entry_type in RELEVANT and entry.content.strip()),
+        None,
+    )
+    return local, task, last
+
+
+def _references(store, thread, task_id, task_entry, last_entry):
+    """Only the evidence behind the displayed task and last contribution is current."""
+    conflicts = open_conflicts(store, thread.id)
+    result: dict[str, Any] = {"metadata_conflict_count": len(conflicts)} if conflicts else {}
+    # A graph or context task can take precedence over a different board task.
+    if last_entry and last_entry.task_id and last_entry.task_id != task_id:
+        last_entry = None
+    ids = sorted({
+        ref for entry in (task_entry, last_entry)
+        if entry is not None and (ref := bridge_work_id(entry.metadata))
+    })
+    if ids:
+        disputed = any(c["path"].startswith("whiteboard/") for c in conflicts)
+        result.update(work_ids=ids, work_id=ids[0] if len(ids) == 1 and not disputed else None)
+    return result
+
+
+def work_references(store, thread: Thread, history: list[WhiteboardEntry]) -> dict[str, Any]:
+    _, (_, _, task_id, task_entry), last = _current_sources(thread, store.list_nodes(), history)
+    return _references(store, thread, task_id, task_entry, last)
+
+
+def stand(store: Any, thread: Thread) -> dict[str, Any]:
+    drop_expired(store, thread.id)
+    history = store.list_whiteboard(thread.id)
+    nodes = store.list_nodes()
+    relations = store.list_relations()
+    by_id = {node.id: node for node in nodes}
+    local, task, last_entry = _current_sources(thread, nodes, history)
+    task_node, open_task, task_id, task_entry = task
 
     actor = None
     actor_type = None
@@ -245,23 +317,28 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
                 actor = "Gnom-Hub"
                 actor_type = "gnom-hub-v1"
                 break
-    if actor is None and entries:
-        actor = entries[-1].actor
-        actor_type = entries[-1].actor_type
+    if actor is None and local:
+        actor = local[-1].actor
+        actor_type = local[-1].actor_type
 
-    last = None
-    for entry in reversed(entries):
-        if entry.entry_type in RELEVANT and entry.content.strip():
-            last = entry.content
-            break
+    last = last_entry.content if last_entry else None
     if last is None and thread.context.notes.strip():
         last = thread.context.notes.strip()
 
     next_step = None
-    for entry in reversed(entries):
+    active_ref = None
+    for entry in reversed(local):
+        ref = bridge_work_id(entry.metadata)
+        if entry.task_id and entry.task_id != task_id:
+            break
+        if active_ref and ref and ref != active_ref:
+            break
+        active_ref = active_ref or ref
         step = entry.metadata.get("next_step")
         if isinstance(step, str) and step.strip():
             next_step = step.strip()
+            break
+        if entry.entry_type == "task" or entry.metadata.get("task"):
             break
 
     return {
@@ -269,13 +346,14 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         "title": thread.title,
         "status": thread.status,
         "description": thread.description,
+        **_references(store, thread, task_id, task_entry, last_entry),
         "open_task": open_task,
         "task_id": task_id,
         "actor": actor,
         "actor_type": actor_type,
         "last_stand": last,
         "next_step": next_step,
-        "entry_count": len(entries),
+        "entry_count": len(history),
         "updated_at": thread.updated_at,
     }
 
@@ -508,6 +586,7 @@ def _metadata(value: Mapping[str, Any] | None) -> dict[str, Any]:
     loaded = json.loads(encoded)
     if not isinstance(loaded, dict):
         raise InvalidState("whiteboard_metadata")
+    require_work_reference(loaded)
     return loaded
 
 

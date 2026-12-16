@@ -10,16 +10,17 @@ import re
 import sqlite3
 import uuid
 
-from threaddesk.core.errors import NotFound
+from threaddesk.core.errors import InvalidState, NotFound
 from threaddesk.core.models import (ACTOR_TYPES, ENTRY_TYPES, NODE_STATUSES, STATUSES,
                                    KnowledgeNode, Relation, Snapshot, WhiteboardEntry,
-                                   ThreadContext, new_id, now_iso)
+                                   ThreadContext, bridge_work_id, new_id, now_iso, require_work_reference)
 from threaddesk.core.secrets import reject_secrets
+from threaddesk.services.sync_conflicts import open_conflicts
 from threaddesk.server_sync.store import SyncError, validate_path
 
 FORMAT = 'threaddesk.metadata.v1'
-MAX_DOCUMENT_BYTES = 1024 * 1024
-MAX_HISTORY_PAYLOAD_BYTES = MAX_DOCUMENT_BYTES
+MAX_DOCUMENT_BYTES = 8 * 1024 * 1024
+MAX_HISTORY_PAYLOAD_BYTES = 1024 * 1024
 MISSING = {'$missing': True}
 # The server accepts these stored values as inert history. Keep live authoring enums unchanged.
 HISTORICAL_ACTOR_TYPES = ('assistant',)
@@ -61,6 +62,24 @@ def _portable(value):
         return None
 
 
+def _portable_references(metadata):
+    if bridge_work_id(metadata) is None:
+        metadata.pop('work_id', None)
+        metadata.pop('bridge_work_id', None)
+
+
+def _checkpoint_base(raw):
+    # Only normalize a private copy before forming a NEW operation. Never
+    # change the body bound to an existing operation ID or relax wire validation.
+    base = json.loads(raw)
+    board = base.get('whiteboard') if isinstance(base, dict) else None
+    if isinstance(board, dict):
+        for entry in board.values():
+            if isinstance(entry, dict) and isinstance(entry.get('metadata'), dict):
+                _portable_references(entry['metadata'])
+    return validate_document(base)
+
+
 def _empty():
     return {'format': FORMAT, 'thread': {}, 'nodes': {}, 'relations': {}, 'whiteboard': {}}
 
@@ -74,7 +93,7 @@ def validate_document(document):
         raise SyncError('Invalid metadata document', 'invalid_metadata')
     encoded = _canonical(document)
     if len(encoded.encode()) > MAX_DOCUMENT_BYTES:
-        raise SyncError('Metadata exceeds explicit 1 MiB document limit; no content was truncated', 'metadata_too_large', 413)
+        raise SyncError(f'Metadata exceeds {MAX_DOCUMENT_BYTES} bytes; no content was truncated', 'metadata_too_large', 413)
     reject_secrets(encoded)
     thread = document['thread']
     if not isinstance(thread, dict) or thread.keys() - {'title','description','status','notes','prompts','files','project_origin'}:
@@ -116,6 +135,10 @@ def validate_document(document):
                     raise SyncError('Invalid whiteboard entry')
                 if any(not isinstance(item[k],str) for k in ('actor','created_at','content')) or not isinstance(item['metadata'],dict):
                     raise SyncError('Invalid whiteboard value')
+                try:
+                    require_work_reference(item['metadata'])
+                except InvalidState as exc:
+                    raise SyncError('Invalid whiteboard work reference', 'invalid_metadata') from exc
                 if 'sync_origin' in item['metadata']:
                     raise SyncError('Portable entry cannot choose internal origin metadata')
     for origin in [thread.get('project_origin')]+[n.get('project_origin') for n in document['nodes'].values()]:
@@ -237,6 +260,9 @@ def export_document(core, thread_id):
     for entry in core.store.list_whiteboard(thread.id, include_trashed=True):
         origin = entry.metadata.get('sync_origin') or ns+':'+entry.id
         metadata = {k:deepcopy(v) for k,v in entry.metadata.items() if k!='sync_origin'}
+        # Before the reference contract these were free-form keys. Keep the
+        # original locally, but never export a malformed or contradictory pair.
+        _portable_references(metadata)
         # Preserve addressing as inert origin metadata, never a dispatch request.
         for key in ('task_id','handoff_id','run_id','actor_id','instance_id','room_id','external_key'):
             if not entry.metadata.get('sync_origin') and getattr(entry,key,None):
@@ -434,7 +460,8 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
             relation.source_id,relation.target_id,relation.kind=node_ids[item['source']],node_ids[item['target']],item['kind']
             relation.revision+=1
         core.store.save_relation(relation)
-    board = {_e.metadata.get('sync_origin') or _namespace(core)+':'+_e.id:_e for _e in core.store.list_whiteboard(thread_id)}
+    board = current['whiteboard']
+    history = []
     for origin,item in document['whiteboard'].items():
         if origin in board:
             continue
@@ -443,7 +470,16 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
              actor=item['actor'],actor_type=item['actor_type'],created_at=item['created_at'],
              entry_type=item['entry_type'],content=item['content'],external_key='metadata:'+_hash(origin),
              metadata={**deepcopy(item['metadata']),'sync_origin':origin})
-        core.store.append_whiteboard_entry(entry)
+        history.append(entry)
+    if history and hasattr(core.store, 'append_replica_history'):
+        core.store.append_replica_history(thread_id, history)
+    elif history:
+        keys = {row.external_key for row in core.store.list_whiteboard(thread_id)}
+        for entry in history:
+            if entry.external_key in keys:
+                raise InvalidState("whiteboard_conflict")
+            keys.add(entry.external_key)
+            core.store.append_whiteboard_entry(entry)
     thread.updated_at=now_iso()
     core.store.save_thread(thread)
     apply_lifecycle(core, thread_id, document, phase='after', explicit_resolution=lifecycle_resolution)
@@ -495,9 +531,7 @@ def synchronize(core,thread_id,operation_id,base,document):
 
 def list_conflicts(core,thread_id):
     core.store.get_thread(thread_id, include_trashed=True)
-    records=[r for r in core.store.list_management_operations() if r.get('thread_id')==thread_id and r.get('kind','').startswith('metadata_')]
-    resolved={r['result'].get('resolved_conflict') for r in records if r.get('kind')=='metadata_resolve'}
-    return [deepcopy(c) for r in records for c in r['result'].get('conflicts',[]) if c['id'] not in resolved]
+    return deepcopy(open_conflicts(core.store, thread_id))
 
 
 def metadata_status(core,thread_id):
@@ -597,10 +631,14 @@ class MetadataReplica:
             pending=json.loads(row[1])
             if pending['project_id']!=project_id:
                 raise SyncError('Pending metadata operation belongs to another project','metadata_scope',409)
+            # A legacy pending payload may already have reached its destination.
+            # Preserve it verbatim for reconciliation if it is no longer valid.
+            validate_document(pending['base'])
+            validate_document(pending['document'])
         else:
             with self.core.store.transaction():
                 local=export_document(self.core,self.thread_id)
-            base=json.loads(row[0])
+            base=_checkpoint_base(row[0])
             if local == base:
                 # Polling an unchanged replica must not create another full-size
                 # immutable receipt every few seconds. This authenticated GET is

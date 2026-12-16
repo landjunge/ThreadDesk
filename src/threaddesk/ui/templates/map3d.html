@@ -5,59 +5,60 @@
 <link rel="stylesheet" href="/static/graph3d.css" />
 {% endblock %}
 {% block body %}
-<main class="map3d-page" tabindex="0" aria-label="3D-Graph"
+<main class="map3d-page" tabindex="0" aria-label="{{ t('map3d.graph') }}"
       data-graph3d-endpoint="/api/graph/v2?mode=work"
       data-graph-workspace-id="{{ workspace_id }}"
-      data-summary-fmt="{nodes} Knoten · {relations} Verbindungen"
-      data-error-text="Graph konnte nicht geladen werden.">
+      data-summary-fmt="{{ t('map3d.summary') }}"
+      data-local="{{ t('map3d.local') }}"
+      data-error-text="{{ t('map3d.error') }}">
   <header class="map3d-toolbar">
     <div>
-      <p class="eyebrow">Übersicht</p>
-      <h1>Graph · 3D</h1>
+      <p class="eyebrow">{{ t('map.eyebrow') }}</p>
+      <h1>{{ t('map3d.title') }}</h1>
       <p class="muted" data-map3d-summary></p>
       <p class="muted" data-map3d-error role="status" hidden></p>
     </div>
-    <div class="map3d-actions" aria-label="Steuerung">
-      <a class="btn btn-ghost" href="/map">2D-Ansicht</a>
-      <button class="btn btn-ghost" type="button" data-map3d-fit>Einpassen</button>
-      <p class="map3d-hint muted">Ziehen · Mausrad · Doppelklick</p>
+    <div class="map3d-actions" aria-label="{{ t('map.controls') }}">
+      <a class="btn btn-ghost" href="/map">{{ t('map3d.back') }}</a>
+      <button class="btn btn-ghost" type="button" data-map3d-fit>{{ t('map3d.fit') }}</button>
+      <p class="map3d-hint muted">{{ t('map3d.hint') }}</p>
       <p class="map3d-hint muted" data-map3d-fps role="status"></p>
     </div>
   </header>
-  <div class="map3d-filters" aria-label="Filter">
-    <label>Suche <input type="search" data-map3d-query placeholder="Titel …" /></label>
-    <label>Typ
+  <div class="map3d-filters" aria-label="{{ t('map3d.filters') }}">
+    <label>{{ t('map3d.search') }} <input type="search" data-map3d-query placeholder="{{ t('map3d.placeholder') }}" /></label>
+    <label>{{ t('map3d.type') }}
       <select data-map3d-kind>
-        <option value="">alle</option>
-        <option>agent</option><option>workflow</option><option>project</option>
-        <option>tool</option><option>task</option><option>decision</option><option>document</option>
-        <option>result</option><option>resource</option><option>capability</option><option>budget</option><option>incident</option>
+        <option value="">{{ t('map3d.all') }}</option>
+        <option value="agent">{{ t('kind.agent') }}</option><option value="workflow">{{ t('kind.workflow') }}</option><option value="project">{{ t('kind.project') }}</option>
+        <option value="tool">{{ t('kind.tool') }}</option><option value="task">{{ t('kind.task') }}</option><option value="decision">{{ t('kind.decision') }}</option><option value="document">{{ t('kind.document') }}</option>
+        <option value="result">{{ t('kind.result') }}</option><option value="resource">{{ t('map3d.resource') }}</option><option value="capability">{{ t('map3d.capability') }}</option><option value="budget">{{ t('map3d.budget') }}</option><option value="incident">{{ t('map3d.incident') }}</option>
       </select>
     </label>
-    <label>Status
+    <label>{{ t('map.filter_status') }}
       <select data-map3d-status>
-        <option value="">alle</option>
-        <option>active</option><option>idea</option><option>blocked</option><option>paused</option>
-        <option>done</option><option>in_progress</option><option>archived</option>
+        <option value="">{{ t('map3d.all') }}</option>
+        <option value="active">{{ t('status.active') }}</option><option value="idea">{{ t('status.idea') }}</option><option value="blocked">{{ t('status.blocked') }}</option><option value="paused">{{ t('status.paused') }}</option>
+        <option value="done">{{ t('status.done') }}</option><option value="in_progress">{{ t('status.in_progress') }}</option><option value="archived">{{ t('status.archived') }}</option>
       </select>
     </label>
-    <button class="btn btn-ghost" type="button" data-map3d-clear>Filter aufheben</button>
+    <button class="btn btn-ghost" type="button" data-map3d-clear>{{ t('map.clear_filters') }}</button>
   </div>
   <div class="map3d-body">
     <div class="map3d-stage" data-map3d-stage>
-      <canvas data-map3d-canvas aria-label="3D-Graph"></canvas>
+      <canvas data-map3d-canvas aria-label="{{ t('map3d.graph') }}"></canvas>
     </div>
-    <aside class="map3d-inspector" data-map3d-inspector aria-label="Details" hidden>
+    <aside class="map3d-inspector" data-map3d-inspector aria-label="{{ t('map3d.details') }}" hidden>
       <header class="map3d-inspector-head">
-        <h2 data-map3d-detail-title>Keine Auswahl</h2>
-        <button class="btn btn-ghost" type="button" data-map3d-inspector-close aria-label="Schließen">×</button>
+        <h2 data-map3d-detail-title>{{ t('map.no_selection') }}</h2>
+        <button class="btn btn-ghost" type="button" data-map3d-inspector-close aria-label="{{ t('map.inspector_close') }}">×</button>
       </header>
       <dl data-map3d-detail-meta>
-        <div><dt>Typ</dt><dd data-map3d-detail-kind></dd></div>
-        <div><dt>Status</dt><dd data-map3d-detail-status></dd></div>
-        <div><dt>Quelle</dt><dd data-map3d-detail-source></dd></div>
+        <div><dt>{{ t('map3d.type') }}</dt><dd data-map3d-detail-kind></dd></div>
+        <div><dt>{{ t('map.filter_status') }}</dt><dd data-map3d-detail-status></dd></div>
+        <div><dt>{{ t('map3d.source') }}</dt><dd data-map3d-detail-source></dd></div>
       </dl>
-      <p class="muted" data-map3d-detail-note>Klick auf einen Knoten zeigt Details.</p>
+      <p class="muted" data-map3d-detail-note>{{ t('map3d.note') }}</p>
     </aside>
   </div>
 </main>

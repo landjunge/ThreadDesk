@@ -49,6 +49,27 @@ def test_project_list_uses_the_title_synchronized_through_metadata(server):
     assert http.get('/api/projects',headers=auth(tokens['bob'])).json()['projects'] == []
 
 
+def test_large_board_round_trip_with_large_common_base(server):
+    from copy import deepcopy
+    _, tokens, http = server
+    headers = auth(tokens['alice'])
+    endpoint = '/api/projects/' + new_project(http, tokens['alice']) + '/metadata'
+    base = http.get(endpoint, headers=headers).json()['document']
+    incoming = deepcopy(base)
+    for index in range(60):
+        incoming['whiteboard'][f'source:{index}'] = dict(
+            actor='owner', actor_type='human', created_at='2026-12-01T12:00:00+00:00',
+            entry_type='note', content=('Verlauf ' * 5000) + str(index), metadata={})
+    for turn in range(2):
+        response = http.post(endpoint+'/sync',headers=headers,
+                             json={'operation_id':f'large-board-{turn}',
+                                   'base':base,'document':incoming})
+        assert response.status_code == 200, response.text[:200]
+        assert response.json()['conflicts'] == []
+        base = http.get(endpoint, headers=headers).json()['document']
+        assert base['whiteboard'] == incoming['whiteboard']
+
+
 def upload(http, token, pid, transfer, content, base=None, path='note.md'):
     endpoint = f'/api/projects/{pid}/uploads/{transfer}'
     headers = auth(token)
@@ -218,3 +239,74 @@ def test_large_bounded_manifest_handles_header_and_stream_without_enlarging_uplo
                        content=(b' '*40 for _ in range(2)))
     assert response.status_code==413
     assert http.get(uri+'/status',headers=headers).json()['required_bytes']==5000
+
+
+def test_large_task_conflict_resolution(server):
+    from copy import deepcopy
+    _, tokens, http = server
+    headers = auth(tokens['alice'])
+    endpoint = '/api/projects/' + new_project(http, tokens['alice']) + '/metadata'
+    base = http.get(endpoint, headers=headers).json()['document']
+    for label in ('initial', 'current', 'incoming'):
+        document = deepcopy(base)
+        details = '' if label == 'initial' else label[0] * (2 * 1024 * 1024)
+        document['nodes']['fixture:task'] = dict(
+            kind='task', title='Task', status='idea', details=details, metadata={})
+        response = http.post(endpoint+'/sync', headers=headers, json={
+            'operation_id': 'large-task-'+label, 'base': base, 'document': document})
+        assert response.status_code == 200, response.text[:200]
+        if label == 'initial':
+            base = http.get(endpoint, headers=headers).json()['document']
+    conflict, = [c for c in response.json()['conflicts'] if c['path'].endswith('details')]
+    resolved = http.post(endpoint+'/resolve', headers=headers, json={
+        'conflict_id': conflict['id'], 'expected_current': conflict['current'],
+        'chosen_value': conflict['incoming'], 'operation_id': 'resolve-large-task'})
+    assert resolved.status_code == 200, resolved.text[:200]
+    saved = http.get(endpoint, headers=headers).json()['document']
+    assert saved['nodes']['fixture:task']['details'] == details
+
+
+def test_work_reference_visible_only_to_project_owner(server):
+    from copy import deepcopy
+
+    _, tokens, http = server
+    headers = auth(tokens["alice"])
+    pid = new_project(http, tokens["alice"])
+    api = f"/api/projects/{pid}"
+    ref = "tw-" + "7a" * 16
+    base = http.get(api + "/metadata", headers=headers).json()["document"]
+    incoming = deepcopy(base)
+    incoming["whiteboard"]["mac:event"] = {
+        "entry_type": "progress", "actor": "Owner", "actor_type": "human",
+        "content": "Update", "created_at": "2026-12-14T12:00:00+00:00",
+        "metadata": {"work_id": ref, "attempt_id": "try-1"},
+    }
+    request = {"operation_id": "sync-once", "base": base, "document": incoming}
+    assert http.post(api + "/metadata/sync", headers=headers, json=request).status_code == 200
+    board = http.get(api + "/whiteboard", headers=headers).json()
+    assert board["work_id"] == ref and board["work_ids"] == [ref]
+    entry, = board["entries"]
+    assert entry["task_id"] is entry["run_id"] is entry["handoff_id"] is None
+    other = auth(tokens["bob"])
+    for response in (
+        http.get(api + "/whiteboard", headers=other),
+        http.post(api + "/metadata/sync", headers=other, json=request),
+        http.get(api + "/whiteboard", headers=auth(ref)),
+        http.get(f"/api/projects/{ref}/whiteboard", headers=headers),
+    ):
+        assert response.status_code in {400, 401, 403, 404}
+        assert "try-1" not in response.text
+    assert http.get(api + "/whiteboard", headers=headers).json() == board
+
+    # A rejected alternative stays out of the public stand until resolution.
+    altered = deepcopy(incoming)
+    altered["whiteboard"]["mac:event"]["metadata"]["work_id"] = "tw-" + "c" * 32
+    conflict = http.post(api + "/metadata/sync", headers=headers, json={
+        "operation_id": "dispute", "base": incoming, "document": altered,
+    })
+    assert conflict.json()["state"] == "conflict"
+    response = http.get(api + "/whiteboard", headers=headers)
+    stand = response.json()
+    assert stand["work_id"] is None and stand["work_ids"] == [ref]
+    assert stand["metadata_conflict_count"] == 1
+    assert "tw-" + "c" * 32 not in response.text

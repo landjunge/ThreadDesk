@@ -31,7 +31,7 @@
       "wordmark_width": 480,
       "wordmark_dark": "brand/wordmark.svg",
       "wordmark_light": "brand/wordmark-light.svg",
-      "readme_de": false,
+      "readme_de": true,
       "downloads": "releases"
     },
     {
@@ -47,7 +47,7 @@
       "wordmark_width": 350,
       "wordmark_dark": "assets/design/wordmarks/4AllPass-dark.svg",
       "wordmark_light": "assets/design/wordmarks/4AllPass-light.svg",
-      "readme_de": false,
+      "readme_de": true,
       "downloads": "releases"
     },
     {
@@ -80,7 +80,7 @@
       "wordmark_width": 440,
       "wordmark_dark": "assets/design/wordmarks/AgentAuthority-dark.svg",
       "wordmark_light": "assets/design/wordmarks/AgentAuthority-light.svg",
-      "readme_de": false,
+      "readme_de": true,
       "downloads": "source",
       "source_version": "0.3.0a2"
     },
@@ -97,7 +97,7 @@
       "wordmark_width": 400,
       "wordmark_dark": "assets/design/wordmarks/BlockDesign-dark.svg",
       "wordmark_light": "assets/design/wordmarks/BlockDesign-light.svg",
-      "readme_de": false,
+      "readme_de": true,
       "downloads": "source",
       "source_version": "0.2.0"
     },

@@ -35,6 +35,11 @@
         const below = {x, y: item.y + item.radius + 12};
         const above = {x, y: item.y - item.radius - item.height - 12};
         const choices = [below, above];
+        // At overview scale a full 12 px gap may hide a two-line title.
+        // Try 8 px on either side, retaining all shape and label checks.
+        if (item.priority < 3) {
+          choices.push({x, y: below.y - 4}, {x, y: above.y + 4});
+        }
         if (item.priority >= 3) {
           choices.push({x: item.x + item.halfWidth + 12, y: item.y - item.height / 2},
             {x: item.x - item.halfWidth - item.width - 12, y: item.y - item.height / 2});

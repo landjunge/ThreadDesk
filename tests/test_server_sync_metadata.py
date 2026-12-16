@@ -33,6 +33,34 @@ def change(core,tid,**fields):
         core.store.save_thread(thread)
 
 
+def test_replica_history_single_scan_and_conflict_atomicity(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'history'))
+    tid = core.create('Project').id
+    store = core.store
+    scans = []
+    original = store.list_whiteboard
+
+    def scan(thread_id, **kw):
+        scans.append(thread_id)
+        return original(thread_id, **kw)
+
+    monkeypatch.setattr(store, 'list_whiteboard', scan)
+
+    def entry(i):
+        return WhiteboardEntry(id=f'e{i}', thread_id=tid, actor='owner', actor_type='human',
+            entry_type='note', content=f'Note {i}', created_at='2026-12-01T12:00:00+00:00',
+            external_key=f'metadata:{i}', metadata={'sync_origin':f'source:{i}'})
+
+    with store.transaction():
+        store.append_replica_history(tid, [entry(i) for i in range(80)])
+    assert scans == [tid]
+    assert [e.ordinal for e in original(tid)] == list(range(1, 81))
+    with pytest.raises(InvalidState, match='whiteboard_conflict'):
+        with store.transaction():
+            store.append_replica_history(tid, [entry(81), entry(1)])
+    assert len(original(tid)) == 80
+
+
 class Wire:
     def __init__(self,core,tid):
         self.core,self.tid=core,tid
@@ -404,3 +432,69 @@ def test_relocated_imported_graph_ids_cannot_overwrite_foreign_scope(pair):
     assert error.value.status==409 and error.value.code=='metadata_scope'
     assert next(r for r in remote.list_relations() if r.id==relation.id).to_dict()==before_relation
     assert remote.get_node(unrelated.id).metadata['thread_id']==foreign_thread.id
+
+
+def test_json_status_skips_unrelated_receipts(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'status'))
+    tid = core.create('Project').id
+    with core.store.transaction():
+        core.store.save_management_operation('command-other', {'kind': 'command'})
+    read = core.store._read_json
+    opened = []
+
+    def observe(path):
+        if path.parent.name == 'management-operations':
+            opened.append(path.name)
+        return read(path)
+
+    monkeypatch.setattr(core.store, '_read_json', observe)
+    assert list_conflicts(core, tid) == []
+    assert 'command-other.json' not in opened
+    assert {'kind': 'command'} in core.store.list_management_operations()
+
+
+def test_legacy_checkpoint_references_only_normalized_for_new_sync(pair, tmp_path):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={'note': 'keep'}, external_key='first')
+    replica.sync_once(wire.http, pid, 'token')
+    base = json.loads(replica.db.execute('SELECT base FROM checkpoint').fetchone()[0])
+    entry = next(iter(base['whiteboard'].values()))
+    entry['metadata'].update(work_id='old', bridge_work_id='tw-' + 'b' * 32)
+    with pytest.raises(SyncError, match='work reference'):
+        validate_document(base)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET base=?', (json.dumps(base),))
+    change(local, tid, notes='after')
+    result = replica.sync_once(wire.http, pid, 'token')
+    assert result['state'] == 'synced' and remote.get(pid).context.notes == 'after'
+    saved, pending = replica.db.execute('SELECT base,pending FROM checkpoint').fetchone()
+    assert pending is None and len(wire.calls) == 2
+    metadata = next(iter(json.loads(saved)['whiteboard'].values()))['metadata']
+    assert metadata['note'] == 'keep'
+    assert 'work_id' not in metadata and 'bridge_work_id' not in metadata
+
+
+@pytest.mark.parametrize('bad_side', ['base', 'document'])
+def test_invalid_pending_reference_preserved_without_network(pair, tmp_path, bad_side):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={}, external_key='first')
+    payload = dict(project_id=pid, operation_id='historic', base=export_document(local, tid),
+                   document=export_document(local, tid))
+    next(iter(payload[bad_side]['whiteboard'].values()))['metadata']['work_id'] = 'old'
+    raw = json.dumps(payload)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET pending=?', (raw,))
+    with pytest.raises(SyncError, match='work reference'):
+        replica.sync_once(wire.http, pid, 'token')
+    assert wire.calls == [] and wire.get_codes == []
+    assert replica.db.execute('SELECT pending FROM checkpoint').fetchone()[0] == raw

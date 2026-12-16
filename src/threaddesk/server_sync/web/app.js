@@ -175,7 +175,23 @@ async function upload(path,bytes,base,pid=selected.id) {
 }
 async function showEntries() {
   const pid=selected.id,epoch=selectionEpoch;
-  const {entries}=await api('/api/projects/'+pid+'/whiteboard');if(selected?.id!==pid||selectionEpoch!==epoch)return;$('entries').replaceChildren();
+  // A refresh and a completed append can overlap on the same project.
+  const read=Symbol();
+  showEntries.latest=read;
+  const {entries,work_ids=[],metadata_conflict_count=0}=await api('/api/projects/'+pid+'/whiteboard');
+  if(selected?.id!==pid||selectionEpoch!==epoch||showEntries.latest!==read)return;
+  $('entries').replaceChildren();
+  if(metadata_conflict_count) {
+    $('entries').append(el('p',`Offene Sync-Konflikte: ${metadata_conflict_count}`));
+  }
+  // Older servers may send an unscoped historical list. Never guess its current IDs.
+  if(Array.isArray(work_ids) && work_ids.length && work_ids.length<=2) {
+    const refs=el('div');
+    refs.className='entry';
+    refs.append(el('strong','Aktueller Stand · KiraBridge-Referenzen'));
+    for(const id of work_ids) refs.append(el('p',id));
+    $('entries').append(refs);
+  }
   for(const entry of entries.slice().reverse()) {const row=el('div');row.className='entry';row.append(el('strong',`${entry.entry_type} · ${entry.actor}`),el('p',entry.content));$('entries').append(row);}
 }
 $('login-form').onsubmit=e=>{e.preventDefault();run(async()=>{const value=await api('/auth/login','POST',{token:$('token').value});csrf=value.csrf;$('token').value='';await enter();});};

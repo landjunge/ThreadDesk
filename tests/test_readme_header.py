@@ -58,3 +58,20 @@ def test_init_writes_license_and_readme_block(tmp_path):
         tool.main(["check", "--product", "agent-authority", "--repo", str(dest)])
         == 0
     )
+
+
+def test_language_links_and_downloads_survive_repeated_header_updates():
+    tool = _tool()
+    products, by_key = tool.load_catalog()
+    for product in products:
+        assert product["readme_de"]
+        for german in (False, True):
+            block = '<a href="https://example.org/releases/download/v1/test">ZIP</a>'
+            page = tool.header(products, product, german, block)
+            assert "<!-- README-LANGUAGES -->" in page
+            assert tool.split_header(page + "\nBody\n") == (block, "Body\n")
+            target = "README.md" if german else "README.de.md"
+            assert f'href="{target}"' in page
+            for other in by_key.values():
+                if other is not product:
+                    assert tool.peer_url(other, german) in page
