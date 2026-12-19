@@ -5,8 +5,15 @@ line names the original whiteboard entries it rests on, with their real date.
 Nothing is guessed and no age limit is invented:
 
 * A decision is replaced only by an explicit reference (``REPLACE_KEYS``) that
-  resolves to another entry of the same thread. A newer decision on another
-  subject does not replace it.
+  resolves to exactly one entry of the same thread. A newer decision on another
+  subject does not replace it. A bare ordinal can belong to another board, so it
+  resolves locally only with a stated ``reference_thread_id`` of this thread (or
+  a ``{"thread_id": ..., "ordinal"|"entry_id": ...}`` reference). Anything not
+  safely resolvable is never linked locally; the lines it could concern show it
+  as unconfirmed.
+* "Newer" follows the order of store and display: created_at, then ordinal. A
+  later captured but older dated entry is not newer; with equal dates a missing
+  or zero ordinal proves nothing.
 * Related means: the entry carries no task, or the task of the shown working
   state. Several related, unreplaced decisions are shown as ambiguous with all
   their links; the newest is never chosen in their place.
@@ -21,6 +28,7 @@ Nothing is guessed and no age limit is invented:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from threaddesk.core.models import Thread, WhiteboardEntry
@@ -39,45 +47,103 @@ COMPLETE = frozenset({"done", "completed", "verified"})
 MAX_LINKS = 5
 
 
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _stamp(entry: WhiteboardEntry) -> datetime | None:
+    try:
+        parsed = datetime.fromisoformat(str(entry.created_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _order(entry: WhiteboardEntry) -> tuple[datetime, int, str]:
+    """Same order as store and display: created_at, then ordinal, then id."""
+    return (_stamp(entry) or _EPOCH, entry.ordinal or 0, entry.id)
+
+
+def _newer(a: WhiteboardEntry, b: WhiteboardEntry) -> bool:
+    """True only when ``a`` is provably newer than ``b``.
+
+    The capture order (ordinal) never overrides an older creation date. With
+    equal dates the ordinals decide, but only when both are set (> 0).
+    """
+    sa, sb = _stamp(a), _stamp(b)
+    if sa is None or sb is None:
+        return False
+    if sa != sb:
+        return sa > sb
+    return bool(a.ordinal and b.ordinal and a.ordinal > b.ordinal)
+
+
 def _values(value: Any) -> list[Any]:
     items = value if isinstance(value, (list, tuple)) else [value]
-    return [v for v in items if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip()]
+    return [v for v in items if (isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip())
+            or (isinstance(v, dict) and v)]
 
 
-def _resolve(entries: list[WhiteboardEntry], value: Any) -> list[WhiteboardEntry]:
-    key = str(value).strip()
-    ordinal = int(key) if key.isdigit() and len(key) < 9 else None
-    return [
-        e for e in entries
-        if e.id == key or (e.external_key and e.external_key == key)
-        or (ordinal is not None and e.ordinal == ordinal)
-    ]
+class _Index:
+    """Resolve references to exactly one entry of this thread, or to none."""
+
+    def __init__(self, thread: Thread, entries: list[WhiteboardEntry]) -> None:
+        self.thread_id = thread.id
+        self.by_id = {e.id: e for e in entries}
+        self.by_key: dict[str, list[WhiteboardEntry]] = {}
+        self.by_ordinal: dict[int, list[WhiteboardEntry]] = {}
+        for e in entries:
+            if e.external_key:
+                self.by_key.setdefault(e.external_key, []).append(e)
+            if e.ordinal:
+                self.by_ordinal.setdefault(e.ordinal, []).append(e)
+
+    def resolve(self, holder: WhiteboardEntry, raw: Any) -> WhiteboardEntry | None:
+        scoped = holder.metadata.get("reference_thread_id") == self.thread_id
+        if isinstance(raw, dict):
+            if raw.get("thread_id") != self.thread_id:
+                return None  # another board, or no board stated
+            scoped = True
+            raw = raw.get("entry_id") or raw.get("external_key") or raw.get("ordinal")
+            if isinstance(raw, bool) or not isinstance(raw, (str, int)):
+                return None
+        key = str(raw).strip()
+        if key in self.by_id:
+            return self.by_id[key]
+        if len(self.by_key.get(key, ())) == 1:
+            return self.by_key[key][0]
+        # A bare ordinal names an entry of *some* board: only a stated board of
+        # this thread makes it safe to link locally.
+        if scoped and key.isdigit() and len(key) < 9 and len(self.by_ordinal.get(int(key), ())) == 1:
+            return self.by_ordinal[int(key)][0]
+        return None
 
 
-def _links(entries: list[WhiteboardEntry], keys: frozenset[str]) -> dict[str, set[str]]:
-    """Map target entry id -> ids of entries that point at it with ``keys``."""
-    found: dict[str, set[str]] = {}
+def _references(thread: Thread, entries: list[WhiteboardEntry]):
+    """-> (replaced: target id -> replacer ids, confirmations: target id -> ids,
+    unresolved: [(referencing entry, key)] for replacement references)."""
+    index = _Index(thread, entries)
+    replaced: dict[str, set[str]] = {}
+    confirmations: dict[str, set[str]] = {}
+    unresolved: list[tuple[WhiteboardEntry, str]] = []
     for entry in entries:
         for key, raw in entry.metadata.items():
-            if key not in keys:
+            if key not in REPLACE_KEYS | REPLACED_BY_KEYS | CONFIRM_KEYS:
                 continue
             for value in _values(raw):
-                for target in _resolve(entries, value):
-                    if target.id != entry.id:
-                        found.setdefault(target.id, set()).add(entry.id)
-    return found
-
-
-def _replaced_map(entries: list[WhiteboardEntry]) -> dict[str, set[str]]:
-    replaced = _links(entries, REPLACE_KEYS)
-    for entry in entries:  # "X was superseded by Y": the pointer sits on X
-        for key, raw in entry.metadata.items():
-            if key in REPLACED_BY_KEYS:
-                for value in _values(raw):
-                    for by in _resolve(entries, value):
-                        if by.id != entry.id:
-                            replaced.setdefault(entry.id, set()).add(by.id)
-    return replaced
+                target = index.resolve(entry, value)
+                if target is None:
+                    if key not in CONFIRM_KEYS:
+                        unresolved.append((entry, key))
+                    continue
+                if target.id == entry.id:
+                    continue
+                if key in CONFIRM_KEYS:
+                    confirmations.setdefault(target.id, set()).add(entry.id)
+                elif key in REPLACED_BY_KEYS:  # "X was superseded by Y": pointer sits on X
+                    replaced.setdefault(entry.id, set()).add(target.id)
+                else:
+                    replaced.setdefault(target.id, set()).add(entry.id)
+    return replaced, confirmations, unresolved
 
 
 def _source(thread: Thread, entry: WhiteboardEntry) -> dict[str, Any]:
@@ -93,10 +159,9 @@ def _source(thread: Thread, entry: WhiteboardEntry) -> dict[str, Any]:
 
 
 def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str | None = None) -> dict[str, Any]:
-    entries = sorted(effective_entries(raw_entries), key=lambda e: (e.ordinal, e.created_at, e.id))
+    entries = sorted(effective_entries(raw_entries), key=_order)
     by_id = {e.id: e for e in entries}
-    replaced = _replaced_map(entries)
-    confirmations = _links(entries, CONFIRM_KEYS)
+    replaced, confirmations, unresolved = _references(thread, entries)
 
     def related(e: WhiteboardEntry) -> bool:
         return anchor_task is None or e.task_id in (None, anchor_task)
@@ -112,17 +177,23 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
                 "source": src(evidence)[0] if evidence else None, **extra}
 
     def confirmed_on(evidence: WhiteboardEntry) -> WhiteboardEntry:
-        later = [by_id[i] for i in confirmations.get(evidence.id, ()) if i in by_id and by_id[i].ordinal >= evidence.ordinal]
-        return max(later, key=lambda e: (e.ordinal, e.created_at), default=evidence)
+        later = [by_id[i] for i in confirmations.get(evidence.id, ()) if i in by_id and not _newer(evidence, by_id[i])]
+        return max(later, key=_order, default=evidence)
+
+    def unverified(evidence: WhiteboardEntry) -> list[dict[str, Any]]:
+        """Entries whose replacement reference is unresolvable and not older than the evidence."""
+        holders = {e.id: e for e, _ in unresolved
+                   if e.id != evidence.id and related(e) and not _newer(evidence, e)}
+        return [_source(thread, e) for e in sorted(holders.values(), key=_order, reverse=True)[:MAX_LINKS]]
 
     def checked(evidence: WhiteboardEntry, text: str, **extra: Any) -> dict[str, Any]:
         """Valid evidence: confirmed, or changed since with the newer entries named."""
         last = confirmed_on(evidence)
-        newer = [e for e in entries if e.ordinal > last.ordinal and related(e)
+        newer = [e for e in entries if _newer(e, last) and related(e)
                  and e.id not in confirmations.get(evidence.id, ())]
-        out = line("changed" if newer else "confirmed", [evidence], text, **extra)
+        out = line("changed" if newer else "confirmed", [evidence], text, unverified=unverified(evidence), **extra)
         out["confirmed_by"] = _source(thread, last)
-        out["newer"] = {"count": len(newer), "latest": _source(thread, newer[-1])} if newer else None
+        out["newer"] = {"count": len(newer), "latest": _source(thread, max(newer, key=_order))} if newer else None
         return out
 
     scoped = [e for e in entries if related(e)]
@@ -147,10 +218,10 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
         status = str(top.metadata.get("status", "")).strip().lower()
         issues = top.metadata.get("open_issues")
         open_issues = isinstance(issues, (list, tuple)) and any(str(i).strip() for i in issues)
-        against = [e for e in scoped if e.ordinal > top.ordinal and e.entry_type == "problem" and valid(e)]
+        against = [e for e in scoped if _newer(e, top) and e.entry_type == "problem" and valid(e)]
         if status in NOT_FINISHED or open_issues or against:
             done = line("contradicted", [top] + against[:MAX_LINKS - 1], top.content.strip()[:400],
-                        reason="problem" if against else "status", completed=False)
+                        reason="problem" if against else "status", completed=False, unverified=unverified(top))
         else:
             done = checked(top, top.content.strip()[:400], completed=status in COMPLETE)
     else:
@@ -162,5 +233,5 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
 
     lines = {"applies": applies, "done": done, "next": nxt}
     proven = [line_["confirmed_by"] for line_ in lines.values() if line_["state"] in ("confirmed", "changed")]
-    last = max(proven, key=lambda s: (s["created_at"], s["ordinal"]), default=None)
+    last = max(proven, key=lambda s: _order(by_id[s["entry_id"]]), default=None)
     return {"lines": lines, "last_confirmed": last}

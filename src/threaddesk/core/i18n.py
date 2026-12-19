@@ -677,6 +677,7 @@ CATALOG: dict[str, dict[str, str]] = {
     "head.state.contradicted_problem": {"de": "Nicht als erledigt belegt: danach wurde ein Problem gemeldet", "en": "Not evidenced as done: a problem was reported afterwards"},
     "head.state.contradicted_status": {"de": "Nicht als erledigt belegt: Status des Ergebnisses ist nicht abgeschlossen", "en": "Not evidenced as done: the result's status is not finished"},
     "head.state.changed": {"de": "Seitdem geändert · neuere Einträge: {count} (nur Hinweis auf jüngere Aktivität)", "en": "Changed since · newer entries: {count} (hint of newer activity only)"},
+    "head.state.unverified": {"de": "Verweis nicht eindeutig auflösbar, Gültigkeit unbestätigt: {count}", "en": "Reference not unambiguously resolvable, validity unconfirmed: {count}"},
     "whiteboard.title": {"de": "Verlauf", "en": "History"},
     "whiteboard.empty": {"de": "Noch kein Beitrag.", "en": "No entries yet."},
     "whiteboard.actor.human": {"de": "Mensch", "en": "Human"},

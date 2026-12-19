@@ -18,6 +18,12 @@
       {% for source in line.sources %}
       <a class="head-source" data-head-source href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
       {% endfor %}
+      {% if line.unverified %}
+      <span class="head-flag" data-head-flag="unverified">{{ t('head.state.unverified', count=line.unverified|length) }}</span>
+      {% for source in line.unverified %}
+      <a class="head-source" data-head-unverified href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
+      {% endfor %}
+      {% endif %}
       {% if line.state == 'changed' %}
       <a class="head-source" data-head-newer href="{{ line.newer.latest.href }}">{{ t('head.newest') }} #{{ line.newer.latest.ordinal }} · {{ line.newer.latest.date }}</a>
       {% endif %}
