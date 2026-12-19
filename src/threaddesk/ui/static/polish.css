@@ -816,7 +816,7 @@ html, body { overflow: auto; }
 .head-state { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); }
 .head-line { background: var(--bg-elevated); padding: var(--space-2) var(--space-4); border-left: 2px solid var(--border-strong); }
 .head-line p { margin: var(--space-1) 0 0; overflow-wrap: anywhere; }
-.head-line.head-unconfirmed, .head-line.head-missing, .head-line.head-ambiguous, .head-line.head-replaced, .head-line.head-contradicted { border-left-style: dashed; }
+.head-line.head-changed, .head-line.head-missing, .head-line.head-ambiguous, .head-line.head-replaced, .head-line.head-contradicted { border-left-style: dashed; }
 .head-source, .head-confirmed a { font-size: var(--text-sm); }
 .head-flag { display: inline-block; font-size: var(--text-sm); color: var(--fg-muted); border: 1px dashed var(--border-strong); padding: 0 var(--space-2); margin-left: var(--space-2); }
 .head-confirmed { margin: var(--space-2) 0 0; font-size: var(--text-sm); }

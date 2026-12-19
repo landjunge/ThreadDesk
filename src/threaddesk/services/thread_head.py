@@ -10,10 +10,13 @@ Nothing is guessed and no age limit is invented:
 * Related means: the entry carries no task, or the task of the shown working
   state. Several related, unreplaced decisions are shown as ambiguous with all
   their links; the newest is never chosen in their place.
-* A result is only shown as done while no later related problem or
-  non-finished status stands against it.
-* Evidence is unconfirmed when later related entries that can change that line
-  exist and no later entry confirms it explicitly (``CONFIRM_KEYS``).
+* A result is the "last result evidence". It counts as done only with an
+  explicit completion status (``COMPLETE``); a later related problem, an open
+  status or listed open issues stand against it. Free text is never read.
+* Any later related entry, notes included, marks a line as changed since. Such
+  an entry is only a hint of newer activity: it replaces no decision, is no
+  completion evidence and sets no next step. An explicit later confirmation
+  (``CONFIRM_KEYS``) resets the date.
 """
 
 from __future__ import annotations
@@ -31,12 +34,7 @@ REPLACE_KEYS = frozenset({
 REPLACED_BY_KEYS = frozenset({"superseded_by", "superseded_by_ordinal"})
 CONFIRM_KEYS = frozenset({"confirms", "confirms_entry", "confirms_entry_id"})
 NOT_FINISHED = frozenset({"unknown", "failed", "error", "blocked", "partial", "pending", "open"})
-# Later entries of these types can change a line; others never count against it.
-CHANGES = {
-    "applies": frozenset({"decision"}),
-    "done": frozenset({"result", "problem"}),
-    "next": frozenset({"decision", "result", "problem", "task"}),
-}
+COMPLETE = frozenset({"done", "completed", "accepted", "delivered", "verified"})
 MAX_LINKS = 5
 
 
@@ -116,12 +114,12 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
         later = [by_id[i] for i in confirmations.get(evidence.id, ()) if i in by_id and by_id[i].ordinal >= evidence.ordinal]
         return max(later, key=lambda e: (e.ordinal, e.created_at), default=evidence)
 
-    def checked(kind: str, evidence: WhiteboardEntry, text: str, **extra: Any) -> dict[str, Any]:
-        """Valid evidence: confirmed, or unconfirmed with the newer entries named."""
+    def checked(evidence: WhiteboardEntry, text: str, **extra: Any) -> dict[str, Any]:
+        """Valid evidence: confirmed, or changed since with the newer entries named."""
         last = confirmed_on(evidence)
-        newer = [e for e in entries if e.ordinal > last.ordinal and related(e) and valid(e)
-                 and e.entry_type in CHANGES[kind] and e.id not in confirmations.get(evidence.id, ())]
-        out = line("unconfirmed" if newer else "confirmed", [evidence], text, **extra)
+        newer = [e for e in entries if e.ordinal > last.ordinal and related(e)
+                 and e.id not in confirmations.get(evidence.id, ())]
+        out = line("changed" if newer else "confirmed", [evidence], text, **extra)
         out["confirmed_by"] = _source(thread, last)
         out["newer"] = {"count": len(newer), "latest": _source(thread, newer[-1])} if newer else None
         return out
@@ -132,7 +130,7 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
     decisions = [e for e in scoped if e.entry_type == "decision" and e.content.strip()]
     standing = [e for e in decisions if valid(e)]
     if len(standing) == 1:
-        applies = checked("applies", standing[0], standing[0].content.strip()[:400])
+        applies = checked(standing[0], standing[0].content.strip()[:400])
     elif standing:
         applies = line("ambiguous", standing[::-1], count=len(standing))
     elif decisions:
@@ -146,20 +144,22 @@ def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str |
     if results:
         top = results[-1]
         status = str(top.metadata.get("status", "")).strip().lower()
+        issues = top.metadata.get("open_issues")
+        open_issues = isinstance(issues, (list, tuple)) and any(str(i).strip() for i in issues)
         against = [e for e in scoped if e.ordinal > top.ordinal and e.entry_type == "problem" and valid(e)]
-        if status in NOT_FINISHED or against:
+        if status in NOT_FINISHED or open_issues or against:
             done = line("contradicted", [top] + against[:MAX_LINKS - 1], top.content.strip()[:400],
-                        reason="status" if status in NOT_FINISHED else "problem")
+                        reason="problem" if against else "status", completed=False)
         else:
-            done = checked("done", top, top.content.strip()[:400])
+            done = checked(top, top.content.strip()[:400], completed=status in COMPLETE)
     else:
         done = line("missing", [])
 
-    # Next step: the newest valid, related next_step; later state changes make it unconfirmed.
+    # Next step: the newest valid, related next_step; later entries mark it as changed.
     steps = [e for e in scoped if valid(e) and isinstance(e.metadata.get("next_step"), str) and e.metadata["next_step"].strip()]
-    nxt = checked("next", steps[-1], steps[-1].metadata["next_step"].strip()[:400]) if steps else line("missing", [])
+    nxt = checked(steps[-1], steps[-1].metadata["next_step"].strip()[:400]) if steps else line("missing", [])
 
     lines = {"applies": applies, "done": done, "next": nxt}
-    proven = [line_["confirmed_by"] for line_ in lines.values() if line_["state"] in ("confirmed", "unconfirmed")]
+    proven = [line_["confirmed_by"] for line_ in lines.values() if line_["state"] in ("confirmed", "changed")]
     last = max(proven, key=lambda s: (s["created_at"], s["ordinal"]), default=None)
     return {"lines": lines, "last_confirmed": last}

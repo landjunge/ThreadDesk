@@ -1,7 +1,7 @@
 <section class="desk-stand" aria-label="{{ t('whiteboard.stand') }}">
   {% set head = stand.head %}
   <ul class="head-state" data-head-state aria-label="{{ t('head.title') }}">
-    {% for key, label in [('applies', t('head.applies')), ('done', t('head.done')), ('next', t('head.next'))] %}
+    {% for key, label in [('applies', t('head.applies')), ('done', t('head.done') if head.lines.done.completed else t('head.result')), ('next', t('head.next'))] %}
     {% set line = head.lines[key] %}
     <li class="head-line head-{{ line.state }}" data-head-line="{{ key }}" data-head-state-value="{{ line.state }}">
       <span class="muted head-label">{{ label }}</span>
@@ -13,12 +13,12 @@
       {% if line.state == 'ambiguous' %}<span class="head-flag" data-head-flag="ambiguous">{{ t('head.state.ambiguous', count=line.count) }}</span>
       {% elif line.state == 'replaced' %}<span class="head-flag" data-head-flag="replaced">{{ t('head.state.replaced') }}</span>
       {% elif line.state == 'contradicted' %}<span class="head-flag" data-head-flag="contradicted">{% if line.reason == 'status' %}{{ t('head.state.contradicted_status') }}{% else %}{{ t('head.state.contradicted_problem') }}{% endif %}</span>
-      {% elif line.state == 'unconfirmed' %}<span class="head-flag" data-head-flag="unconfirmed">{{ t('head.state.unconfirmed', count=line.newer.count) }}</span>
+      {% elif line.state == 'changed' %}<span class="head-flag" data-head-flag="changed">{{ t('head.state.changed', count=line.newer.count) }}</span>
       {% endif %}
       {% for source in line.sources %}
       <a class="head-source" data-head-source href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
       {% endfor %}
-      {% if line.state == 'unconfirmed' %}
+      {% if line.state == 'changed' %}
       <a class="head-source" data-head-newer href="{{ line.newer.latest.href }}">{{ t('head.newest') }} #{{ line.newer.latest.ordinal }} · {{ line.newer.latest.date }}</a>
       {% endif %}
     </li>
