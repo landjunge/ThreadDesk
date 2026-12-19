@@ -114,3 +114,15 @@ def test_last_confirmed_keeps_the_real_evidence_date_when_lines_changed_since() 
     head = thread_head.build(new_thread("T"), [_e(1, "decision", "gilt", 3), _e(2, "note", "später", 9)])
     assert head["lines"]["applies"]["state"] == "changed"
     assert head["last_confirmed"]["date"] == "2026-01-03" and head["last_confirmed"]["entry_id"] == "e1"
+
+
+def test_accepted_or_delivered_alone_never_count_as_done() -> None:
+    for status in ("accepted", "delivered"):
+        done = _head([_e(1, "result", "übergeben", 1, status=status)])["done"]
+        assert done["completed"] is False and done["state"] == "confirmed", status
+
+
+def test_explicitly_evidenced_completion_is_still_shown_as_done() -> None:
+    for status in ("done", "completed", "verified"):
+        done = _head([_e(1, "result", "abgeschlossen", 1, status=status)])["done"]
+        assert done["completed"] is True and done["state"] == "confirmed", status

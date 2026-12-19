@@ -34,7 +34,8 @@ REPLACE_KEYS = frozenset({
 REPLACED_BY_KEYS = frozenset({"superseded_by", "superseded_by_ordinal"})
 CONFIRM_KEYS = frozenset({"confirms", "confirms_entry", "confirms_entry_id"})
 NOT_FINISHED = frozenset({"unknown", "failed", "error", "blocked", "partial", "pending", "open"})
-COMPLETE = frozenset({"done", "completed", "accepted", "delivered", "verified"})
+# "accepted" and "delivered" alone are no completion evidence.
+COMPLETE = frozenset({"done", "completed", "verified"})
 MAX_LINKS = 5
 
 
