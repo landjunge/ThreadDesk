@@ -1,8 +1,29 @@
 <section class="desk-stand" aria-label="{{ t('whiteboard.stand') }}">
-  <div class="next-step">
-    <span class="muted">{{ t('whiteboard.next') }}</span>
-    <p data-stand-next>{{ stand.next_step or t('ui.next_empty') }}</p>
-  </div>
+  {% set head = stand.head %}
+  <ul class="head-state" data-head-state aria-label="{{ t('head.title') }}">
+    {% for key, label in [('applies', t('head.applies')), ('done', t('head.done')), ('next', t('head.next'))] %}
+    {% set line = head.lines[key] %}
+    <li class="head-line head-{{ line.state }}" data-head-line="{{ key }}" data-head-state-value="{{ line.state }}">
+      <span class="muted head-label">{{ label }}</span>
+      {% if line.source %}
+      <p {% if key == 'next' %}data-stand-next{% endif %}>{{ line.text }}</p>
+      <a class="head-source" data-head-source href="{{ line.source.href }}">#{{ line.source.ordinal }} · {{ line.source.created_at[:10] }} · {{ line.source.actor }}</a>
+      {% else %}
+      <p class="muted" {% if key == 'next' %}data-stand-next{% endif %}>{{ t('head.missing') }}</p>
+      {% endif %}
+      {% if line.state == 'stale' %}<span class="head-flag" data-head-flag="stale">{{ t('head.stale', days=head.stale_days) }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="head-confirmed" data-head-confirmed>
+    <span class="muted">{{ t('head.confirmed') }}</span>
+    {% if head.last_confirmed %}
+    <a href="{{ head.last_confirmed.source.href }}">{{ head.last_confirmed.date }} · #{{ head.last_confirmed.source.ordinal }} · {{ head.last_confirmed.source.actor }}</a>
+    {% if head.last_confirmed.state == 'stale' %}<span class="head-flag" data-head-flag="stale">{{ t('head.stale', days=head.stale_days) }}</span>{% endif %}
+    {% else %}
+    <span class="head-flag" data-head-flag="missing">{{ t('head.unconfirmed') }}</span>
+    {% endif %}
+  </p>
   <details class="np-disclosure stand-disclosure" data-disclosure="stand">
     <summary>{{ t('whiteboard.stand') }}</summary>
   <dl class="stand-grid">

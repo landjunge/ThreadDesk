@@ -22,6 +22,7 @@ from threaddesk.core.models import (
 )
 from threaddesk.services.actors import ActorRegistry, require_entry_actor
 from threaddesk.core.secrets import reject_secrets
+from threaddesk.services import thread_head
 from threaddesk.services.gnom_jobs import TERMINAL, GnomJobRegistry
 
 CLOSED_TASKS = {"accepted", "rejected", "done", "archived", "superseded"}
@@ -277,6 +278,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         "next_step": next_step,
         "entry_count": len(entries),
         "updated_at": thread.updated_at,
+        "head": thread_head.build(thread, entries),
     }
 
 
