@@ -1,47 +1,84 @@
-"""Thread head: every line is bound to an original entry or says it is not."""
+"""Thread head: every line is bound to original entries or says it is not."""
 
 from __future__ import annotations
-
-from datetime import datetime, timedelta, timezone
 
 from threaddesk.core.models import WhiteboardEntry, new_thread
 from threaddesk.services import thread_head
 
-NOW = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc)
 
-
-def _entry(n: int, kind: str, days_ago: int, content: str = "x", **meta) -> WhiteboardEntry:
+def _e(n: int, kind: str, content: str = "x", day: int = 1, task: str | None = None, **meta) -> WhiteboardEntry:
     return WhiteboardEntry(
         id=f"e{n}", thread_id="t1", actor="Claude", actor_type="claude",
-        created_at=(NOW - timedelta(days=days_ago)).isoformat(), entry_type=kind,
-        content=content, ordinal=n, metadata=meta,
+        created_at=f"2026-{(day - 1) // 28 + 1:02d}-{(day - 1) % 28 + 1:02d}T10:00:00+00:00",
+        entry_type=kind, content=content, ordinal=n, task_id=task, metadata=meta,
     )
 
 
-def test_three_lines_link_to_their_own_entries() -> None:
-    thread = new_thread("Hardware")
-    entries = [
-        _entry(1, "decision", 3, "alt"), _entry(2, "decision", 2, "CoreMIDI gilt"),
-        _entry(3, "result", 1, "Port läuft"), _entry(4, "note", 0, "Plan", next_step="Test am Gerät"),
-    ]
-    head = thread_head.build(thread, entries, NOW)
-    lines = head["lines"]
-    assert (lines["applies"]["text"], lines["applies"]["source"]["entry_id"]) == ("CoreMIDI gilt", "e2")
-    assert lines["done"]["source"]["entry_id"] == "e3"
-    assert (lines["next"]["text"], lines["next"]["source"]["entry_id"]) == ("Test am Gerät", "e4")
-    assert lines["next"]["source"]["href"].endswith("#wb-e4")
-    assert all(line["state"] == "confirmed" for line in lines.values())
-    assert head["last_confirmed"]["source"]["entry_id"] == "e4"
-    assert head["last_confirmed"]["date"] == "2026-12-19"
+def _head(entries, anchor=None):
+    return thread_head.build(new_thread("T"), entries, anchor_task=anchor)["lines"]
 
 
-def test_old_or_absent_evidence_is_never_shown_as_fresh() -> None:
-    thread = new_thread("Alt")
-    head = thread_head.build(thread, [_entry(1, "decision", 40, "alte Regel")], NOW)
-    assert head["lines"]["applies"]["state"] == "stale"
-    assert head["lines"]["done"] == {"state": "missing", "text": None, "source": None}
-    assert head["lines"]["next"]["state"] == "missing"
-    assert head["last_confirmed"]["state"] == "stale"
-    empty = thread_head.build(thread, [], NOW)
-    assert empty["last_confirmed"] is None
-    assert {l["state"] for l in empty["lines"].values()} == {"missing"}
+def test_each_line_links_to_its_own_entry_and_real_date() -> None:
+    lines = _head([_e(1, "decision", "CoreMIDI gilt", 3), _e(2, "result", "Port läuft", 4),
+                   _e(3, "note", "Plan", 5, next_step="Test am Gerät")])
+    assert (lines["applies"]["state"], lines["applies"]["source"]["entry_id"]) == ("confirmed", "e1")
+    assert lines["done"]["source"]["entry_id"] == "e2"
+    assert lines["next"]["text"] == "Test am Gerät" and lines["next"]["source"]["href"].endswith("#wb-e3")
+    assert lines["applies"]["source"]["date"] == "2026-01-03"
+
+
+def test_no_age_limit_old_evidence_without_newer_entries_stays_confirmed_with_its_date() -> None:
+    head = thread_head.build(new_thread("T"), [_e(1, "decision", "alt", 1)])
+    assert head["lines"]["applies"]["state"] == "confirmed"
+    assert head["last_confirmed"]["date"] == "2026-01-01"
+
+
+def test_younger_unrelated_decision_does_not_replace_older_valid_one() -> None:
+    entries = [_e(1, "decision", "Gilt für A", 1, task="A"), _e(2, "decision", "Gilt für B", 9, task="B"),
+               _e(3, "note", "Schritt A", 10, task="A", next_step="A prüfen")]
+    applies = _head(entries, anchor="A")["applies"]
+    assert applies["state"] == "confirmed" and applies["source"]["entry_id"] == "e1"
+
+
+def test_explicitly_replaced_decision_is_not_shown_as_applying() -> None:
+    for meta in ({"supersedes_entry_id": "e1"}, {"supersedes": ["e1"]}, {"corrects": "e1"}, {"supersedes_ordinals": [1]}):
+        lines = _head([_e(1, "decision", "alt", 1), _e(2, "decision", "neu", 2, **meta)])
+        assert lines["applies"]["text"] == "neu" and lines["applies"]["source"]["entry_id"] == "e2", meta
+    lines = _head([_e(1, "decision", "alt", 1, superseded_by_ordinal=2), _e(2, "decision", "neu", 2)])
+    assert lines["applies"]["source"]["entry_id"] == "e2"
+
+
+def test_only_replaced_decisions_show_replaced_with_links_to_the_replacements() -> None:
+    lines = _head([_e(1, "decision", "alt", 1), _e(2, "problem", "ungültig", 2, supersedes_entry_id="e1")])
+    applies = lines["applies"]
+    assert applies["state"] == "replaced" and applies["text"] is None
+    assert [s["entry_id"] for s in applies["sources"]] == ["e2"]
+
+
+def test_several_unreplaced_decisions_are_ambiguous_and_never_pick_the_newest() -> None:
+    applies = _head([_e(1, "decision", "eins", 1), _e(2, "decision", "zwei", 2)])["applies"]
+    assert applies["state"] == "ambiguous" and applies["text"] is None and applies["count"] == 2
+    assert {s["entry_id"] for s in applies["sources"]} == {"e1", "e2"}
+
+
+def test_last_result_is_not_done_when_a_problem_followed_or_status_is_open() -> None:
+    after = _head([_e(1, "result", "fertig", 1), _e(2, "problem", "kaputt", 2)])["done"]
+    assert after["state"] == "contradicted" and after["reason"] == "problem"
+    assert [s["entry_id"] for s in after["sources"]] == ["e1", "e2"]
+    status = _head([_e(1, "result", "teilweise", 1, status="unknown")])["done"]
+    assert status["state"] == "contradicted" and status["reason"] == "status"
+
+
+def test_next_step_with_later_state_change_is_unconfirmed_until_confirmed() -> None:
+    base = [_e(1, "note", "Plan", 1, next_step="Gerät anschließen"), _e(2, "result", "Gerät angeschlossen", 2)]
+    nxt = _head(base)["next"]
+    assert nxt["state"] == "unconfirmed" and nxt["newer"]["count"] == 1 and nxt["newer"]["latest"]["entry_id"] == "e2"
+    confirmed = _head(base + [_e(3, "note", "bleibt offen", 3, confirms_entry="e1")])["next"]
+    assert confirmed["state"] == "confirmed" and confirmed["confirmed_by"]["entry_id"] == "e3"
+
+
+def test_missing_evidence_is_stated_and_no_last_entry_is_used_as_substitute() -> None:
+    head = thread_head.build(new_thread("T"), [_e(1, "note", "irgendwas", 1), _e(2, "progress", "weiter", 2)])
+    assert {line["state"] for line in head["lines"].values()} == {"missing"}
+    assert head["last_confirmed"] is None
+    assert thread_head.build(new_thread("T"), [])["last_confirmed"] is None

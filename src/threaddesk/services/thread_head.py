@@ -1,33 +1,84 @@
 """Evidence-bound working state for the thread head.
 
-Three lines answer: what applies, what is verifiably done, what is next. Each
-line points at one original whiteboard entry. Nothing is inferred: a line
-without a matching entry is ``missing``; one whose evidence is older than
-``STALE_DAYS`` is ``stale``. "Last confirmed" is the newest evidence date.
+Three lines answer: what applies, what is verifiably done, what is next. Every
+line names the original whiteboard entries it rests on, with their real date.
+Nothing is guessed and no age limit is invented:
+
+* A decision is replaced only by an explicit reference (``REPLACE_KEYS``) that
+  resolves to another entry of the same thread. A newer decision on another
+  subject does not replace it.
+* Related means: the entry carries no task, or the task of the shown working
+  state. Several related, unreplaced decisions are shown as ambiguous with all
+  their links; the newest is never chosen in their place.
+* A result is only shown as done while no later related problem or
+  non-finished status stands against it.
+* Evidence is unconfirmed when later related entries that can change that line
+  exist and no later entry confirms it explicitly (``CONFIRM_KEYS``).
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from threaddesk.core.models import Thread, WhiteboardEntry
 from threaddesk.services.whiteboard_lifecycle import effective_entries
 
-STALE_DAYS = 14
-_LINES = (
-    ("applies", "decision"),
-    ("done", "result"),
-    ("next", None),
-)
+REPLACE_KEYS = frozenset({
+    "supersedes", "supersedes_entry", "supersedes_entry_id", "supersedes_ordinals",
+    "supersedes_conclusion_of", "supersedes_external_key", "corrects", "corrects_entry",
+    "replaces",
+})
+REPLACED_BY_KEYS = frozenset({"superseded_by", "superseded_by_ordinal"})
+CONFIRM_KEYS = frozenset({"confirms", "confirms_entry", "confirms_entry_id"})
+NOT_FINISHED = frozenset({"unknown", "failed", "error", "blocked", "partial", "pending", "open"})
+# Later entries of these types can change a line; others never count against it.
+CHANGES = {
+    "applies": frozenset({"decision"}),
+    "done": frozenset({"result", "problem"}),
+    "next": frozenset({"decision", "result", "problem", "task"}),
+}
+MAX_LINKS = 5
 
 
-def _parse(value: str) -> datetime | None:
-    try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+def _values(value: Any) -> list[Any]:
+    items = value if isinstance(value, (list, tuple)) else [value]
+    return [v for v in items if isinstance(v, (str, int)) and not isinstance(v, bool) and str(v).strip()]
+
+
+def _resolve(entries: list[WhiteboardEntry], value: Any) -> list[WhiteboardEntry]:
+    key = str(value).strip()
+    ordinal = int(key) if key.isdigit() and len(key) < 9 else None
+    return [
+        e for e in entries
+        if e.id == key or (e.external_key and e.external_key == key)
+        or (ordinal is not None and e.ordinal == ordinal)
+    ]
+
+
+def _links(entries: list[WhiteboardEntry], keys: frozenset[str]) -> dict[str, set[str]]:
+    """Map target entry id -> ids of entries that point at it with ``keys``."""
+    found: dict[str, set[str]] = {}
+    for entry in entries:
+        for key, raw in entry.metadata.items():
+            if key not in keys:
+                continue
+            for value in _values(raw):
+                for target in _resolve(entries, value):
+                    if target.id != entry.id:
+                        found.setdefault(target.id, set()).add(entry.id)
+    return found
+
+
+def _replaced_map(entries: list[WhiteboardEntry]) -> dict[str, set[str]]:
+    replaced = _links(entries, REPLACE_KEYS)
+    for entry in entries:  # "X was superseded by Y": the pointer sits on X
+        for key, raw in entry.metadata.items():
+            if key in REPLACED_BY_KEYS:
+                for value in _values(raw):
+                    for by in _resolve(entries, value):
+                        if by.id != entry.id:
+                            replaced.setdefault(entry.id, set()).add(by.id)
+    return replaced
 
 
 def _source(thread: Thread, entry: WhiteboardEntry) -> dict[str, Any]:
@@ -35,44 +86,80 @@ def _source(thread: Thread, entry: WhiteboardEntry) -> dict[str, Any]:
         "entry_id": entry.id,
         "ordinal": entry.ordinal,
         "created_at": entry.created_at,
+        "date": entry.created_at[:10],
         "actor": entry.actor,
         "entry_type": entry.entry_type,
         "href": f"/?thread={thread.id}#wb-{entry.id}",
     }
 
 
-def _pick(entries: list[WhiteboardEntry], key: str, kind: str | None):
-    for entry in reversed(entries):
-        if key == "next":
-            step = entry.metadata.get("next_step")
-            if isinstance(step, str) and step.strip():
-                return entry, step.strip()
-        elif entry.entry_type == kind and entry.content.strip():
-            return entry, entry.content.strip()
-    return None, None
-
-
-def build(thread: Thread, raw_entries: list[WhiteboardEntry], now: datetime | None = None) -> dict[str, Any]:
-    now = now or datetime.now(timezone.utc)
+def build(thread: Thread, raw_entries: list[WhiteboardEntry], anchor_task: str | None = None) -> dict[str, Any]:
     entries = sorted(effective_entries(raw_entries), key=lambda e: (e.ordinal, e.created_at, e.id))
-    limit = now - timedelta(days=STALE_DAYS)
-    lines: dict[str, dict[str, Any]] = {}
-    newest: tuple[datetime, WhiteboardEntry] | None = None
-    for key, kind in _LINES:
-        entry, text = _pick(entries, key, kind)
-        if entry is None:
-            lines[key] = {"state": "missing", "text": None, "source": None}
-            continue
-        stamp = _parse(entry.created_at)
-        state = "stale" if stamp is None or stamp < limit else "confirmed"
-        lines[key] = {"state": state, "text": text[:400], "source": _source(thread, entry)}
-        if stamp is not None and (newest is None or stamp > newest[0]):
-            newest = (stamp, entry)
-    last = None
-    if newest is not None:
-        last = {
-            "date": newest[0].date().isoformat(),
-            "state": "stale" if newest[0] < limit else "confirmed",
-            "source": _source(thread, newest[1]),
-        }
-    return {"lines": lines, "last_confirmed": last, "stale_days": STALE_DAYS}
+    by_id = {e.id: e for e in entries}
+    replaced = _replaced_map(entries)
+    confirmations = _links(entries, CONFIRM_KEYS)
+
+    def related(e: WhiteboardEntry) -> bool:
+        return anchor_task is None or e.task_id in (None, anchor_task)
+
+    def valid(e: WhiteboardEntry) -> bool:
+        return e.id not in replaced
+
+    def src(items: list[WhiteboardEntry]) -> list[dict[str, Any]]:
+        return [_source(thread, e) for e in items[:MAX_LINKS]]
+
+    def line(state: str, evidence: list[WhiteboardEntry], text: str | None = None, **extra: Any) -> dict[str, Any]:
+        return {"state": state, "text": text, "sources": src(evidence),
+                "source": src(evidence)[0] if evidence else None, **extra}
+
+    def confirmed_on(evidence: WhiteboardEntry) -> WhiteboardEntry:
+        later = [by_id[i] for i in confirmations.get(evidence.id, ()) if i in by_id and by_id[i].ordinal >= evidence.ordinal]
+        return max(later, key=lambda e: (e.ordinal, e.created_at), default=evidence)
+
+    def checked(kind: str, evidence: WhiteboardEntry, text: str, **extra: Any) -> dict[str, Any]:
+        """Valid evidence: confirmed, or unconfirmed with the newer entries named."""
+        last = confirmed_on(evidence)
+        newer = [e for e in entries if e.ordinal > last.ordinal and related(e) and valid(e)
+                 and e.entry_type in CHANGES[kind] and e.id not in confirmations.get(evidence.id, ())]
+        out = line("unconfirmed" if newer else "confirmed", [evidence], text, **extra)
+        out["confirmed_by"] = _source(thread, last)
+        out["newer"] = {"count": len(newer), "latest": _source(thread, newer[-1])} if newer else None
+        return out
+
+    scoped = [e for e in entries if related(e)]
+
+    # What applies: decisions only, never a guess among several.
+    decisions = [e for e in scoped if e.entry_type == "decision" and e.content.strip()]
+    standing = [e for e in decisions if valid(e)]
+    if len(standing) == 1:
+        applies = checked("applies", standing[0], standing[0].content.strip()[:400])
+    elif standing:
+        applies = line("ambiguous", standing[::-1], count=len(standing))
+    elif decisions:
+        by = [by_id[i] for e in decisions for i in sorted(replaced.get(e.id, ())) if i in by_id]
+        applies = line("replaced", (by or decisions)[::-1])
+    else:
+        applies = line("missing", [])
+
+    # Verifiably done: the newest valid, related result, unless something stands against it.
+    results = [e for e in scoped if e.entry_type == "result" and e.content.strip() and valid(e)]
+    if results:
+        top = results[-1]
+        status = str(top.metadata.get("status", "")).strip().lower()
+        against = [e for e in scoped if e.ordinal > top.ordinal and e.entry_type == "problem" and valid(e)]
+        if status in NOT_FINISHED or against:
+            done = line("contradicted", [top] + against[:MAX_LINKS - 1], top.content.strip()[:400],
+                        reason="status" if status in NOT_FINISHED else "problem")
+        else:
+            done = checked("done", top, top.content.strip()[:400])
+    else:
+        done = line("missing", [])
+
+    # Next step: the newest valid, related next_step; later state changes make it unconfirmed.
+    steps = [e for e in scoped if valid(e) and isinstance(e.metadata.get("next_step"), str) and e.metadata["next_step"].strip()]
+    nxt = checked("next", steps[-1], steps[-1].metadata["next_step"].strip()[:400]) if steps else line("missing", [])
+
+    lines = {"applies": applies, "done": done, "next": nxt}
+    proven = [line_["confirmed_by"] for line_ in lines.values() if line_["state"] in ("confirmed", "unconfirmed")]
+    last = max(proven, key=lambda s: (s["created_at"], s["ordinal"]), default=None)
+    return {"lines": lines, "last_confirmed": last}

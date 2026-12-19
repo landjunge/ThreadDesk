@@ -5,21 +5,29 @@
     {% set line = head.lines[key] %}
     <li class="head-line head-{{ line.state }}" data-head-line="{{ key }}" data-head-state-value="{{ line.state }}">
       <span class="muted head-label">{{ label }}</span>
-      {% if line.source %}
+      {% if line.text %}
       <p {% if key == 'next' %}data-stand-next{% endif %}>{{ line.text }}</p>
-      <a class="head-source" data-head-source href="{{ line.source.href }}">#{{ line.source.ordinal }} · {{ line.source.created_at[:10] }} · {{ line.source.actor }}</a>
-      {% else %}
-      <p class="muted" {% if key == 'next' %}data-stand-next{% endif %}>{{ t('head.missing') }}</p>
+      {% elif line.state == 'missing' %}
+      <p class="muted" {% if key == 'next' %}data-stand-next{% endif %}>{{ t('head.state.missing') }}</p>
       {% endif %}
-      {% if line.state == 'stale' %}<span class="head-flag" data-head-flag="stale">{{ t('head.stale', days=head.stale_days) }}</span>{% endif %}
+      {% if line.state == 'ambiguous' %}<span class="head-flag" data-head-flag="ambiguous">{{ t('head.state.ambiguous', count=line.count) }}</span>
+      {% elif line.state == 'replaced' %}<span class="head-flag" data-head-flag="replaced">{{ t('head.state.replaced') }}</span>
+      {% elif line.state == 'contradicted' %}<span class="head-flag" data-head-flag="contradicted">{% if line.reason == 'status' %}{{ t('head.state.contradicted_status') }}{% else %}{{ t('head.state.contradicted_problem') }}{% endif %}</span>
+      {% elif line.state == 'unconfirmed' %}<span class="head-flag" data-head-flag="unconfirmed">{{ t('head.state.unconfirmed', count=line.newer.count) }}</span>
+      {% endif %}
+      {% for source in line.sources %}
+      <a class="head-source" data-head-source href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
+      {% endfor %}
+      {% if line.state == 'unconfirmed' %}
+      <a class="head-source" data-head-newer href="{{ line.newer.latest.href }}">{{ t('head.newest') }} #{{ line.newer.latest.ordinal }} · {{ line.newer.latest.date }}</a>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
   <p class="head-confirmed" data-head-confirmed>
     <span class="muted">{{ t('head.confirmed') }}</span>
     {% if head.last_confirmed %}
-    <a href="{{ head.last_confirmed.source.href }}">{{ head.last_confirmed.date }} · #{{ head.last_confirmed.source.ordinal }} · {{ head.last_confirmed.source.actor }}</a>
-    {% if head.last_confirmed.state == 'stale' %}<span class="head-flag" data-head-flag="stale">{{ t('head.stale', days=head.stale_days) }}</span>{% endif %}
+    <a href="{{ head.last_confirmed.href }}">{{ head.last_confirmed.date }} · #{{ head.last_confirmed.ordinal }} · {{ head.last_confirmed.actor }}</a>
     {% else %}
     <span class="head-flag" data-head-flag="missing">{{ t('head.unconfirmed') }}</span>
     {% endif %}
