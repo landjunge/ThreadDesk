@@ -22,6 +22,7 @@ from threaddesk.core.models import (
 )
 from threaddesk.services.actors import ActorRegistry, require_entry_actor
 from threaddesk.core.secrets import reject_secrets
+from threaddesk.services import thread_head
 from threaddesk.services.gnom_jobs import TERMINAL, GnomJobRegistry
 
 CLOSED_TASKS = {"accepted", "rejected", "done", "archived", "superseded"}
@@ -194,25 +195,30 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
     task_node = linked[0] if linked else None
     open_task = None
     task_id = None
+    anchor_task = None
     if task_node is not None:
         open_task = task_node.title
         task_id = task_node.id
+        anchor_task = task_node.id
     elif isinstance(extra.get("task"), str) and extra["task"].strip():
         open_task = extra["task"].strip()
         if isinstance(extra.get("task_id"), str):
             task_id = extra["task_id"]
+            anchor_task = task_id
     else:
         for entry in reversed(entries):
             label = entry.metadata.get("task")
             if isinstance(label, str) and label.strip():
                 open_task = label.strip()
                 task_id = entry.task_id
+                anchor_task = entry.task_id
                 break
         if open_task is None:
             for entry in reversed(entries):
                 if entry.entry_type == "task" and entry.content.strip():
                     open_task = entry.content.splitlines()[0][:160]
                     task_id = entry.task_id
+                    anchor_task = entry.task_id
                     break
         if open_task is None:
             for entry in reversed(entries):
@@ -277,6 +283,7 @@ def stand(store: Any, thread: Thread) -> dict[str, Any]:
         "next_step": next_step,
         "entry_count": len(entries),
         "updated_at": thread.updated_at,
+        "head": thread_head.build(thread, entries, anchor_task=anchor_task),
     }
 
 
