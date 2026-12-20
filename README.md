@@ -66,6 +66,8 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 
 ## Downloads
 
+**Private test builds:** An installed development build may be newer than the public downloads. Private packages are not public releases.
+
 | Status | Availability |
 | --- | --- |
 | **Released** | The published installer is for Intel Macs. [Releases and checksums](https://github.com/landjunge/ThreadDesk/releases) |
@@ -105,6 +107,8 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
 
 ### Downloads
+
+**Private Testpakete:** Installierte Entwicklungsstände können aktueller sein als die öffentlichen Downloads. Private Pakete sind keine öffentlichen Releases.
 
 | Stand | Verfügbarkeit |
 | --- | --- |
