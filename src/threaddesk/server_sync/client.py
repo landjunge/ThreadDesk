@@ -6,6 +6,7 @@ are reported and never silently copied. A local checkpoint is not a remote recei
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import base64
 import hashlib
 import json
@@ -145,10 +146,14 @@ class SyncClient:
             raise ClientError("Saved file checkpoint is missing")
         if dbpath.is_symlink():
             raise ClientError("Unsafe checkpoint file")
+        self.checkpoint = directory
         self.db = sqlite3.connect(dbpath)
         os.chmod(dbpath, 0o600)
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript("""CREATE TABLE IF NOT EXISTS identity (value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS installing (
+            id INTEGER PRIMARY KEY CHECK(id=1), logical TEXT, root TEXT, relative TEXT,
+            directory_id TEXT, backup TEXT, expected TEXT, revision TEXT);
         CREATE TABLE IF NOT EXISTS base (path TEXT PRIMARY KEY,revision TEXT NOT NULL,sha256 TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS uploads (path TEXT PRIMARY KEY,sha256 TEXT NOT NULL,base TEXT,transfer TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS device (id TEXT NOT NULL);
@@ -188,6 +193,12 @@ class SyncClient:
                 self.db.executemany("INSERT INTO base VALUES (?,?,?)", ((v['path'], v['revision'], v['sha256']) for v in seeds))
             self.db.execute("INSERT INTO initialization VALUES (1)")
         self.db.commit()
+        try:
+            with self._install_lock():
+                self._resume_install()
+        except BaseException:
+            self.db.close()
+            raise
         self.http = transport or httpx.Client(base_url=self.base_url, headers={"Authorization": "Bearer " + token},
                                              timeout=30, follow_redirects=False)
         self.token = token
@@ -439,24 +450,120 @@ class SyncClient:
                    "sha256": sha256, "revision": revision, "copy": basename}
         data = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
         name = basename + ".json"
+        # Never leave a truncated final mapping on process interruption.
+        temp = ".mapping-" + uuid.uuid4().hex
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
         try:
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
-        except FileExistsError:
-            if _read_at(parent, name) != data:
-                raise ClientError("Recovery metadata changed; retained without overwrite")
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(temp, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+            except FileExistsError:
+                if _read_at(parent, name) != data:
+                    raise ClientError("Recovery metadata changed; retained without overwrite")
+            os.fsync(parent)
+        finally:
+            os.unlink(temp, dir_fd=parent)
+
+    @contextmanager
+    def _install_lock(self):
+        # A second reader of this checkpoint must not undo an in-flight publish.
+        from threaddesk.storage.json_store import _lock_exclusive, _unlock
+        fd = os.open(self.checkpoint / "install.lock",
+                     os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        with os.fdopen(fd, "r+b") as lock:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mode & 0o077:
+                raise ClientError("Unsafe install lock")
+            _lock_exclusive(lock)
+            try:
+                yield
+            finally:
+                _unlock(lock)
+
+    @staticmethod
+    def _directory_id(parent):
+        info = os.fstat(parent)
+        return f"{info.st_dev}:{info.st_ino}"
+
+    @staticmethod
+    def _restore_missing(saved, backup, parent, name):
+        # A hard link back to the predecessor would let future edits change it.
+        try:
+            os.stat(name, dir_fd=parent, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        else:
+            _read_at(parent, name)
             return
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.fsync(parent)
+        data = _read_at(saved, backup)
+        mode = os.stat(backup, dir_fd=saved, follow_symlinks=False).st_mode & 0o777
+        temporary = ".td-sync-" + uuid.uuid4().hex
+        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fchmod(fd, mode)
+                os.fsync(fd)
+            try:
+                os.link(temporary, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+            except FileExistsError:
+                _read_at(parent, name)
+            os.fsync(parent)
+        finally:
+            os.unlink(temporary, dir_fd=parent)
+
+    def _resume_install(self):
+        row = self.db.execute("SELECT logical,root,relative,directory_id,backup,expected,revision "
+                              "FROM installing WHERE id=1").fetchone()
+        if not row:
+            return
+        logical, root, relative, directory_id, backup, expected, revision = row
+        source = self._source(logical, allow_new=True)
+        if (str(source.root) != root or source.relative != relative or not safe_path(relative)
+                or not self._trusted_target(source.path) or not re.fullmatch(r"[a-f0-9]{32}[.]copy", backup)):
+            raise ClientError("Pending recovery needs its original approved destination")
+        parent, name = _parent_fd(source.root, relative)
+        try:
+            if self._directory_id(parent) != directory_id:
+                raise ClientError("Pending recovery directory changed")
+            location = Path(relative).parent / STATE_DIR / "previous" / backup
+            saved, _ = _parent_fd(source.root, location.as_posix(), managed=True)
+            try:
+                try:
+                    actual = digest(_read_at(saved, backup))
+                except FileNotFoundError:
+                    # Stopped before rename. Never discard an unexplained gap.
+                    if digest(_read_at(parent, name)) != expected:
+                        raise ClientError("Pending predecessor unavailable")
+                else:
+                    self._recovery_metadata(saved, backup, path=logical, kind="previous",
+                                            sha256=actual, revision=revision if actual == expected else None)
+                    self._restore_missing(saved, backup, parent, name)
+            finally:
+                os.close(saved)
+        finally:
+            os.close(parent)
+        with self.db:
+            self.db.execute("DELETE FROM installing")
 
     def _install(self, relative, data, expected_sha):
+        with self._install_lock():
+            self._resume_install()
+            self._publish(relative, data, expected_sha)
+            with self.db:
+                self.db.execute("DELETE FROM installing")
+
+    def _publish(self, relative, data, expected_sha):
         """Retain displaced inode, publish exclusively through bound directory fds."""
         source = self._source(relative, allow_new=True)
         parent, name = _parent_fd(source.root, source.relative, create=True)
         backup_parent = None
         backup = None
+        published = False
         replacement_fd = None
         temporary = ".td-sync-" + uuid.uuid4().hex
         try:
@@ -477,10 +584,16 @@ class SyncClient:
                 recovery_prefix = '' if recovery_parent == '.' else recovery_parent + '/'
                 backup_parent, backup = _parent_fd(source.root, recovery_prefix + STATE_DIR + "/previous/" + uuid.uuid4().hex + ".copy",
                                                   create=True, managed=True)
+                previous = self._base(relative)
+                revision = previous["revision"] if previous and previous["sha256"] == expected_sha else None
+                with self.db:
+                    self.db.execute("INSERT INTO installing VALUES (1,?,?,?,?,?,?,?)",
+                                    (relative, str(source.root), source.relative, self._directory_id(parent),
+                                     backup, expected_sha, revision))
                 os.rename(name, backup, src_dir_fd=parent, dst_dir_fd=backup_parent)
                 os.fsync(backup_parent)
+                os.fsync(parent)
                 actual_sha = digest(_read_at(backup_parent, backup))
-                previous = self._base(relative)
                 self._recovery_metadata(backup_parent, backup, path=relative, kind="previous",
                                         sha256=actual_sha, revision=previous["revision"] if previous and previous["sha256"] == actual_sha else None)
                 if actual_sha != expected_sha:
@@ -497,6 +610,7 @@ class SyncClient:
                 os.fsync(replacement_fd)
             try:
                 os.link(temporary, name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)
+                published = True
             except FileExistsError:
                 raise ClientError("Concurrent file retained; download deferred: " + relative)
             os.fsync(parent)
@@ -507,16 +621,17 @@ class SyncClient:
                 os.unlink(temporary, dir_fd=parent)
             except FileNotFoundError:
                 pass
-            # If publication failed, restore the original pathname exclusively.
-            if backup_parent is not None:
-                try:
-                    os.link(backup, name, src_dir_fd=backup_parent, dst_dir_fd=parent, follow_symlinks=False)
-                except FileExistsError:
-                    pass
-                except FileNotFoundError:
-                    pass
-                os.close(backup_parent)
-            os.close(parent)
+            try:
+                if backup_parent is not None:
+                    try:
+                        if not published:
+                            self._restore_missing(backup_parent, backup, parent, name)
+                    except FileNotFoundError:
+                        pass
+                    finally:
+                        os.close(backup_parent)
+            finally:
+                os.close(parent)
 
     def _conflict_copy(self, relative, head):
         data = self._download(head)

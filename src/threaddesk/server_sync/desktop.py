@@ -1,6 +1,7 @@
 """Explicit local project bindings; remote metadata never grants host file access."""
 from contextlib import contextmanager, ExitStack
 import hashlib
+import logging
 import json
 import os
 import secrets
@@ -14,6 +15,7 @@ from threaddesk.server_sync.store import SyncError, _id
 from threaddesk.server_sync.identity import (recover_binding_device_id, recover_binding_bases,
     recover_binding_transfers, validate_retired_transfers)
 
+_LOG = logging.getLogger(__name__)
 _BOOK_LOCK = threading.RLock()
 _BOOK_MUTATIONS = threading.local()
 _RUN_LOCKS = {}
@@ -160,7 +162,13 @@ class BindingBook:
         lifecycle = self.core.store.get_object_lifecycle('thread', thread_id)
         common = {'thread_revision':thread.revision, 'trashed':trashed,
                   'lifecycle':lifecycle, 'local_metadata_conflicts':conflict_view(self.core, thread_id)}
-        config = self.load(thread_id)
+        try:
+            config = self.load(thread_id)
+            if config is not None and not isinstance(config, dict):
+                raise ValueError("Invalid binding")
+        except (OSError, ValueError, ManagementError):
+            return {**common, 'configured': False, 'owner_references': [], 'owner_references_text': '',
+                    'status': {'state': 'blocked', 'error': 'sync_binding_unreadable'}}
         if not config:
             references = list(thread.context.files)
             return {**common, 'configured': False, 'status': {'state': 'blocked' if trashed else 'unconfigured'},
@@ -308,6 +316,8 @@ class DesktopSyncManager:
         self.stop_event.set()
         if self.worker:
             self.worker.join(timeout=2)
+            if self.worker.is_alive():
+                _LOG.warning("sync_shutdown_pending")
 
     def _loop(self):
         while not self.stop_event.is_set():
@@ -318,15 +328,19 @@ class DesktopSyncManager:
                 for tid in book.configured_threads():
                     if self.stop_event.is_set():
                         break
-                    config = book.load(tid)
-                    if config and config.get('automatic'):
-                        try:
+                    try:
+                        config = book.load(tid)
+                        if config and config.get('automatic'):
                             if core.store.object_in_trash('thread', tid):
                                 self.reconcile_lifecycle(core, tid)
                             else:
                                 self.run_once(core, tid)
-                        except (ManagementError, NotFound):
-                            continue
+                    except Exception as exc:
+                        # Keep a broken binding out of the other projects' paths.
+                        # Do not log configuration values or exception text.
+                        tag = hashlib.sha256(tid.encode()).hexdigest()[:12]
+                        _LOG.warning("sync_binding_failed %s %s", tag, type(exc).__name__)
+                        continue
             except Exception:
                 # Each bound run records its bounded error; workspace selection
                 # errors retry on the next loop without starting any other task.
