@@ -6,7 +6,7 @@ GRAPH_STRINGS = {
     "map3d.title": {"de": "Graph · 3D", "en": "3D graph"},
     "map3d.back": {"de": "2D-Ansicht", "en": "2D view"},
     "map3d.fit": {"de": "Einpassen", "en": "Fit"},
-    "map3d.hint": {"de": "Ziehen · Mausrad · Doppelklick", "en": "Drag · mouse wheel · double-click"},
+    "map3d.hint": {"de": "Ziehen zum Drehen · Alt + Ziehen zum Verschieben", "en": "Drag to rotate · Alt + drag to pan"},
     "map3d.filters": {"de": "Filter", "en": "Filters"},
     "map3d.search": {"de": "Suche", "en": "Search"},
     "map3d.placeholder": {"de": "Titel …", "en": "Title …"},

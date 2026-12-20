@@ -6,7 +6,7 @@ FILE_STRINGS = {
     "graph_files.expand": {"de": "Vorschau vergrößern", "en": "Expand preview"},
     "graph_files.table": {"de": "Tabelle", "en": "Table"},
     "graph_files.limit": {"de": "Ausschnitt · bis zu 200 Zeilen und 32 Spalten", "en": "Sample · up to 200 rows and 32 columns"},
-    "graph_files.source": {"de": "Text", "en": "Text"},
+    "graph_files.source": {"de": "Quelltext", "en": "Source text"},
     "graph_files.import": {"de": "Dateien hinzufügen", "en": "Add files"},
     "graph_files.information": {"de": "Dateiinformationen und Herkunft", "en": "File information and provenance"},
     "graph_files.heading": {"de": "Dateien im Graphen", "en": "Files in the graph"},

@@ -55,7 +55,7 @@
   border:1px solid var(--border); overscroll-behavior:contain;
 }
 .graph-files dialog.expanded [data-file-body] { max-height:72dvh; }
-.graph-files [data-file-body] pre { margin:0; max-height:none; overflow:visible; font:14px/1.6 ui-monospace,monospace; }
+.graph-files [data-file-body] pre { margin:0; max-height:none; overflow:visible; font-family:ui-monospace,monospace; font-size:var(--text-base); line-height:1.6; }
 .graph-files [data-file-body] mark { background:#f6e5a0; color:#211d0e; }
 .graph-files [data-file-body] mark.current { background:#ffad59; outline:2px solid currentColor; }
 .graph-files dialog [data-file-body] :is(img,video,audio) { display:block; margin:auto; max-width:100%; max-height:49dvh; }
