@@ -498,3 +498,12 @@ def test_invalid_pending_reference_preserved_without_network(pair, tmp_path, bad
         replica.sync_once(wire.http, pid, 'token')
     assert wire.calls == [] and wire.get_codes == []
     assert replica.db.execute('SELECT pending FROM checkpoint').fetchone()[0] == raw
+
+
+def test_long_notes_preserve_other_thread_limits():
+    document = _empty()
+    document['thread']['notes'] = 'ü' * 1_000_000
+    assert validate_document(document)['thread']['notes'] == 'ü' * 1_000_000
+    for field, length in [('title', 100_001), ('description', 100_001), ('notes', 1_000_001)]:
+        with pytest.raises(SyncError, match='Invalid thread text'):
+            validate_document({**document, 'thread': {field: 'x' * length}})

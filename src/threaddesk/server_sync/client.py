@@ -555,7 +555,9 @@ class SyncClient:
         status['local_metadata_conflict_count'] = local_count
         status['remote_metadata_conflict_count'] = status.get('metadata_conflict_count', 0)
         status['metadata_conflict_count'] = status.get('metadata_conflict_count', 0) + local_count
-        if status['metadata_conflict_count']:
+        if local_metadata.get('metadata_state') == 'blocked':
+            status.update(state='blocked', metadata_state='blocked', error='metadata_sync_blocked')
+        elif status['metadata_conflict_count']:
             status['state'] = 'conflict'
         return dict(status, local_issues=sorted(set(issues)), selected_root=str(self.root),
                     inventory_file_count=len(self.inventory.files),
@@ -578,6 +580,7 @@ class SyncClient:
                 if local_metadata.get('metadata_conflict_count'):
                     issues.append('Unresolved local metadata conflicts require an explicit choice')
             except (SyncError, ThreadDeskError, DiscoveryError) as exc:
+                local_metadata = {'metadata_state': 'blocked'}
                 issues.append('Metadata synchronization blocked: ' + type(exc).__name__)
         # Server metadata is inspected only after merge and cannot expand grants.
         thread = self._json("GET", self.api + "/thread")

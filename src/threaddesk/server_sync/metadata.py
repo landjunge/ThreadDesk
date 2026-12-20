@@ -99,7 +99,8 @@ def validate_document(document):
     if not isinstance(thread, dict) or thread.keys() - {'title','description','status','notes','prompts','files','project_origin'}:
         raise SyncError('Invalid thread metadata')
     for field in ('title','description','notes'):
-        if field in thread and (not isinstance(thread[field],str) or len(thread[field]) > 100000 or (field=='title' and not thread[field].strip())):
+        limit = 1_000_000 if field == 'notes' else 100_000
+        if field in thread and (not isinstance(thread[field],str) or len(thread[field]) > limit or (field=='title' and not thread[field].strip())):
             raise SyncError('Invalid thread text')
     if 'status' in thread and thread['status'] not in STATUSES:
         raise SyncError('Invalid thread status')
