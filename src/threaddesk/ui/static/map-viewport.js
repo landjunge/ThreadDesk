@@ -4,10 +4,10 @@
   // space without squeezing compact family canvases below readable density.
   const fit = (points, width, height, padding = 56) => {
     if (!points.length) return null;
-    const left = Math.min(...points.map(p => p.x - p.r));
-    const right = Math.max(...points.map(p => p.x + p.r));
-    const top = Math.min(...points.map(p => p.y - p.r));
-    const bottom = Math.max(...points.map(p => p.y + p.r));
+    const left = Math.min(...points.map(p => p.x - (p.halfWidth ?? p.r)));
+    const right = Math.max(...points.map(p => p.x + (p.halfWidth ?? p.r)));
+    const top = Math.min(...points.map(p => p.y - (p.halfHeight ?? p.r)));
+    const bottom = Math.max(...points.map(p => p.y + (p.halfHeight ?? p.r)));
     const scale = Math.max(0.04, Math.min(2,
       Math.max(1, width - padding * 2) / Math.max(1, right - left),
       Math.max(1, height - padding * 2) / Math.max(1, bottom - top)));

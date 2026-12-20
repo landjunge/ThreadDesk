@@ -179,7 +179,13 @@
   const overviewCamera = () => {
     const points = [...world.querySelectorAll(".map-node")]
       .filter(node => node.style.display !== "none")
-      .map(node => ({...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId)}));
+      .map(node => {
+        // Edges use a circumscribed radius. Centre the camera on actual
+        // outlines so wide cards do not shift the zoom anchor vertically.
+        const {width, height} = node.querySelector(".map-node-shape").getBBox();
+        return {...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId),
+          halfWidth: width / 2, halfHeight: height / 2};
+      });
     return viewport.fit(points, VIEW_W, VIEW_H);
   };
   const atOverview = () => {
