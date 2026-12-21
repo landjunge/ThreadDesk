@@ -100,6 +100,6 @@ def test_server_owner_abort_discards_entry_revision_and_notification(
         )
     assert response.status_code == 500
     assert aborts == [True]
-    assert http.get(uri, headers=headers).json() == {"entries": []}
+    assert http.get(uri, headers=headers).json() == {"entries": [], "effective_entries": []}
     assert core.get(thread_id).to_dict() == original
     assert events == []
