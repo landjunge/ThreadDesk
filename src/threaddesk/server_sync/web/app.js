@@ -175,7 +175,7 @@ async function upload(path,bytes,base,pid=selected.id) {
 }
 async function showEntries() {
   const pid=selected.id,epoch=selectionEpoch;
-  const {entries}=await api('/api/projects/'+pid+'/whiteboard');if(selected?.id!==pid||selectionEpoch!==epoch)return;$('entries').replaceChildren();
+  const board=await api('/api/projects/'+pid+'/whiteboard');const entries=board.effective_entries??board.entries;if(selected?.id!==pid||selectionEpoch!==epoch)return;$('entries').replaceChildren();
   for(const entry of entries.slice().reverse()) {const row=el('div');row.className='entry';row.append(el('strong',`${entry.entry_type} · ${entry.actor}`),el('p',entry.content));$('entries').append(row);}
 }
 $('login-form').onsubmit=e=>{e.preventDefault();run(async()=>{const value=await api('/auth/login','POST',{token:$('token').value});csrf=value.csrf;$('token').value='';await enter();});};

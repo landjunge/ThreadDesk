@@ -84,6 +84,8 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 ## Documentation
 
+Project sync keeps temporary board notes local. Corrections follow the original entry and its predecessor. Unlinking a shared relative path keeps the file on disk.
+
 - [0.2.0 release notes](docs/RELEASE-NOTES-0.2.0.md#english)
 - [Library and backup](docs/contracts/library-backup-v1.md) · [Local search](docs/LOCAL-SEARCH.md)
 - [MCP interface](docs/MCP.md) · [Server and sync](docs/SERVER-SYNC.md)
@@ -125,6 +127,8 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Vor dem Ersetzen einer bestehenden App sichere deinen Arbeitsbereich aus `~/.threaddesk` oder dem von dir gesetzten `THREADDESK_HOME`.
 
 ### Dokumentation
+
+Befristete Boardnotizen bleiben lokal. Korrekturen folgen dem Original und ihrem Vorgänger. Beim Lösen einer geteilten relativen Referenz bleibt die Datei auf dem Datenträger.
 
 - [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
 - [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)

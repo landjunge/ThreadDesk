@@ -400,7 +400,10 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
     def whiteboard(pid: str, request: Request):
         _, core, lock = project(request, pid)
         with lock:
-            return {"entries": [e.to_dict() for e in core.whiteboard(pid)]}
+            from threaddesk.services.whiteboard_lifecycle import effective_entries
+            history = core.whiteboard(pid)
+            return {"entries": [e.to_dict() for e in history],
+                    "effective_entries": [e.to_dict() for e in effective_entries(history)]}
 
     @app.post("/api/projects/{pid}/whiteboard")
     async def append_whiteboard(pid: str, request: Request):
