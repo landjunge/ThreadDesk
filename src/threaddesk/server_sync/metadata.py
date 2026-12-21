@@ -234,9 +234,26 @@ def export_document(core, thread_id):
     doc['thread']['project_origin']=origins.get(project_id) if project_id in selected and selected[project_id].kind=='project' else None
     for origin,relation in relations.items():
         doc['relations'][origin] = {'source':origins[relation.source_id],'target':origins[relation.target_id],'kind':relation.kind}
-    for entry in core.store.list_whiteboard(thread.id, include_trashed=True):
-        origin = entry.metadata.get('sync_origin') or ns+':'+entry.id
+    entries = core.store.list_whiteboard(thread.id, include_trashed=True)
+    by_id = {e.id: e.metadata.get('sync_origin') or ns+':'+e.id for e in entries}
+    temporary = {e.id for e in entries if getattr(e, 'expires_at', None)}
+    for entry in entries:
+        origin = by_id[entry.id]
         metadata = {k:deepcopy(v) for k,v in entry.metadata.items() if k!='sync_origin'}
+        if entry.id in temporary:
+            continue
+        marker = metadata.get('whiteboard_edit')
+        if isinstance(marker, dict):
+            original = marker.get('entry_id')
+            previous = marker.get('previous_entry_id')
+            if not isinstance(original, str) or not isinstance(previous, str):
+                raise SyncError("Invalid correction references")
+            if original in temporary or previous in temporary:
+                continue
+            if original not in by_id or previous not in by_id:
+                raise SyncError("Unresolved correction requires local reconciliation")
+            metadata['whiteboard_edit'] = {**marker, 'entry_id': by_id[original],
+                                            'previous_entry_id': by_id[previous]}
         # Preserve addressing as inert origin metadata, never a dispatch request.
         for key in ('task_id','handoff_id','run_id','actor_id','instance_id','room_id','external_key'):
             if not entry.metadata.get('sync_origin') and getattr(entry,key,None):
@@ -289,7 +306,13 @@ def merge_documents(base, incoming, current):
     for path in sorted(set(b)|set(l)|set(r)):
         old,left,right = b.get(path,MISSING),l.get(path,MISSING),r.get(path,MISSING)
         if path == 'thread/files':
-            merged[path]=sorted(set((left if isinstance(left,list) else [])+(right if isinstance(right,list) else [])))
+            # Absence of the field carries no intent. An explicit list removes
+            # only relationships observed in the common base.
+            base_files = set(old) if isinstance(old, list) else set()
+            local_files = set(left) if isinstance(left, list) else base_files
+            remote_files = set(right) if isinstance(right, list) else base_files
+            merged[path] = sorted((local_files & remote_files) |
+                                  ((local_files | remote_files) - base_files))
             continue
         immutable = path.startswith('whiteboard/')
         if left == right or left == old:
@@ -303,6 +326,24 @@ def merge_documents(base, incoming, current):
         else:
             conflicts.append({'path':path,'base':old,'incoming':left,'current':right,
                               'reason':'immutable_entry_changed' if immutable else 'concurrent_change'})
+    # Competing edits of one predecessor must not be silently linearized.
+    successors = {}
+    for key, value in merged.items():
+        if not key.startswith('whiteboard/'):
+            continue
+        marker = value['metadata'].get('whiteboard_edit')
+        if not isinstance(marker, dict):
+            continue
+        pair = (marker.get('entry_id'), marker.get('previous_entry_id'))
+        if not all(isinstance(part, str) for part in pair):
+            raise SyncError('Invalid correction references')
+        successors.setdefault(pair, []).append(key)
+    for keys in successors.values():
+        if len(keys) > 1:
+            for key in keys:
+                if key not in r:
+                    conflicts.append({'path':key,'base':b.get(key,MISSING),'incoming':merged.pop(key),
+                                      'current':MISSING,'reason':'concurrent_correction'})
     return validate_document(_unflatten(merged)),conflicts
 
 
@@ -353,6 +394,28 @@ def _restored_history_payloads(core, thread_id, current, incoming, conflicts):
     return result
 
 
+def _entry_order(entries):
+    from graphlib import TopologicalSorter, CycleError
+    graph = TopologicalSorter()
+    for origin, item in entries.items():
+        marker = item['metadata'].get('whiteboard_edit')
+        if not isinstance(marker, dict):
+            graph.add(origin)
+            continue
+        first, prior = marker.get('entry_id'), marker.get('previous_entry_id')
+        if not all(isinstance(key, str) and key in entries for key in (first, prior)):
+            raise SyncError('Missing correction origin or predecessor')
+        parent = entries[prior]['metadata'].get('whiteboard_edit')
+        if ('whiteboard_edit' in entries[first]['metadata'] or
+                (prior != first and (not isinstance(parent, dict) or parent.get('entry_id') != first))):
+            raise SyncError('Inconsistent correction chain')
+        graph.add(origin, first, prior)
+    try:
+        return list(graph.static_order())
+    except CycleError as exc:
+        raise SyncError('Cyclic correction chain') from exc
+
+
 def _apply(core, thread_id, document, *, lifecycle_resolution=False):
     """Caller owns the core transaction. Never invoke task/agent command services."""
     current = export_document(core,thread_id)
@@ -380,7 +443,8 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
             setattr(thread.context,key,deepcopy(fields[key]))
     # File grants do not cross replicas. Keep local originals; new references are inert relative names.
     if 'files' in fields:
-        thread.context.files = list(dict.fromkeys(thread.context.files+fields['files']))
+        private = [name for name in thread.context.files if _portable(name) is None]
+        thread.context.files = list(dict.fromkeys(private + fields['files']))
     node_ids = {origin:existing[origin].id if origin in existing else _local_id(thread_id,origin,'node')
                 for origin in document['nodes']}
     for origin,item in document['nodes'].items():
@@ -435,14 +499,24 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
             relation.revision+=1
         core.store.save_relation(relation)
     board = {_e.metadata.get('sync_origin') or _namespace(core)+':'+_e.id:_e for _e in core.store.list_whiteboard(thread_id)}
-    for origin,item in document['whiteboard'].items():
+    # Sort by dependencies, not wire-key order or wall clocks.
+    portable = document['whiteboard']
+    ids = {origin: entry.id for origin, entry in board.items()}
+    for origin in _entry_order(portable):
         if origin in board:
             continue
+        item = portable[origin]
+        metadata = deepcopy(item['metadata'])
+        marker = metadata.get('whiteboard_edit')
+        if isinstance(marker, dict):
+            marker['entry_id'] = ids[marker['entry_id']]
+            marker['previous_entry_id'] = ids[marker['previous_entry_id']]
+        ids[origin] = _local_id(thread_id, origin, 'entry')
         # Direct append stores a historical contribution without task/wake callbacks.
-        entry=WhiteboardEntry(id=_local_id(thread_id,origin,'entry'),thread_id=thread_id,
+        entry=WhiteboardEntry(id=ids[origin],thread_id=thread_id,
              actor=item['actor'],actor_type=item['actor_type'],created_at=item['created_at'],
              entry_type=item['entry_type'],content=item['content'],external_key='metadata:'+_hash(origin),
-             metadata={**deepcopy(item['metadata']),'sync_origin':origin})
+             metadata={**metadata,'sync_origin':origin})
         core.store.append_whiteboard_entry(entry)
     thread.updated_at=now_iso()
     core.store.save_thread(thread)

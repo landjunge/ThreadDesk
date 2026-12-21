@@ -404,3 +404,62 @@ def test_relocated_imported_graph_ids_cannot_overwrite_foreign_scope(pair):
     assert error.value.status==409 and error.value.code=='metadata_scope'
     assert next(r for r in remote.list_relations() if r.id==relation.id).to_dict()==before_relation
     assert remote.get_node(unrelated.id).metadata['thread_id']==foreign_thread.id
+
+
+def test_portable_edit_chain_and_diverging_successors(pair):
+    from threaddesk.services.whiteboard_lifecycle import WhiteboardService, effective_entries
+    local, tid, remote, pid = pair
+    local.append_whiteboard(tid, actor='Owner', actor_type='human', entry_type='note', content='one')
+    original = local.whiteboard(tid)[0].id
+    for text in ('two', 'three'):
+        WhiteboardService(local).edit(tid, entry_id=original, content=text)
+    doc = export_document(local, tid)
+    doc['whiteboard'] = dict(reversed(list(doc['whiteboard'].items())))
+    synchronize(remote, pid, 'chain', _empty(), doc)
+    history = remote.whiteboard(pid)
+    assert len(history) == 3
+    view = effective_entries(history)
+    assert [row.content for row in view] == ['three']
+    assert view[0].id != original
+    assert export_document(remote, pid)['whiteboard'] == doc['whiteboard']
+    WhiteboardService(local).edit(tid, entry_id=original, content='local')
+    WhiteboardService(remote).edit(pid, entry_id=view[0].id, content='remote')
+    result = synchronize(remote, pid, 'fork', doc, export_document(local, tid))
+    assert [c['reason'] for c in result['conflicts']] == ['concurrent_correction']
+    assert [row.content for row in effective_entries(remote.whiteboard(pid))] == ['remote']
+
+
+def test_expiring_entries_stay_local_and_unlink_preserves_files(pair, tmp_path):
+    local, tid, remote, pid = pair
+    keep = tmp_path / 'keep.txt'
+    keep.write_text('unchanged')
+    change(local, tid, files=['keep.txt','stay.txt',str(keep)])
+    local.append_whiteboard(tid, actor='Owner', actor_type='human', entry_type='note', content='permanent')
+    local.append_whiteboard(tid, actor='Owner', actor_type='human', entry_type='note',
+                            content='temporary', expires_at='2099-12-01T00:00:00+00:00')
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity='https://sync.example/'+pid)
+    replica.sync_once(wire.http, pid, 'token')
+    assert [e.content for e in remote.whiteboard(pid)] == ['permanent']
+    change(local, tid, files=['stay.txt', str(keep)])
+    change(remote, pid, files=['keep.txt','stay.txt','extra.txt'])
+    from datetime import datetime, timezone
+    from threaddesk.services.whiteboard import drop_expired
+    drop_expired(local.store, tid, datetime(2100, 1, 1, tzinfo=timezone.utc))
+    for _ in range(2):
+        replica.sync_once(wire.http, pid, 'token')
+    assert set(local.get(tid).context.files) == {'stay.txt','extra.txt',str(keep)}
+    assert set(remote.get(pid).context.files) == {'stay.txt','extra.txt'}
+    assert keep.read_text() == 'unchanged'
+    for core, key in [(local, tid), (remote, pid)]:
+        assert [e.content for e in core.whiteboard(key)] == ['permanent']
+    replica.close()
+
+
+def test_unresolved_edit_not_exported(pair):
+    local, tid, _, _ = pair
+    local.append_whiteboard(tid, actor='Owner', actor_type='human', entry_type='note',
+                            content='unresolved', metadata={'whiteboard_edit': {
+                                'entry_id': 'missing', 'previous_entry_id': 'missing'}})
+    with pytest.raises(SyncError, match="Unresolved correction"):
+        export_document(local, tid)
