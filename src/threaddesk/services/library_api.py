@@ -10,7 +10,7 @@ from threaddesk.services.library_import import LibraryImporter
 from threaddesk.services.library_index import LibraryIndex, LibrarySearchError
 
 READ_ACTIONS = frozenset({"status", "search", "list", "info", "preview", "formats", "operation", "import_status", "sources"})
-WRITE_ACTIONS = frozenset({"import", "resume", "reindex", "rename", "copy", "move", "assign", "trash", "restore", "open", "refresh_sources"})
+WRITE_ACTIONS = frozenset({"import", "resume", "reindex", "rename", "copy", "move", "assign", "trash", "restore", "open", "reveal", "refresh_sources"})
 _FIELDS = {"action", "id", "query", "limit", "offset", "thread_id", "node_id", "folder", "sort",
            "entity_type", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed",
            "operation_id", "expected_revision", "data"}
@@ -60,6 +60,7 @@ class LibraryApplication:
             "operation": {"operation_id"}, "import_status": {"operation_id", "offset", "limit"},
             "import": {"operation_id", "data"}, "resume": {"operation_id"},
             "reindex": {"operation_id"}, "open": {"id", "operation_id", "expected_revision"},
+            "reveal": {"id", "operation_id", "expected_revision"},
             "list": {"thread_id", "node_id", "folder", "sort", "include_trashed", "limit", "offset"},
             "search": {"query", "entity_type", "limit", "offset", "thread_id", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed"},
         }.get(action, {"id", "operation_id", "expected_revision", "data"})
@@ -236,10 +237,11 @@ class LibraryApplication:
                         return {**prior["result"], "duplicate": True}
                     self.store.save_management_operation(identity, {"result": result, "recorded_at": now_iso(), "request_hash": self._index_operation(args["operation_id"])})
             return result
-        if action == "open":
+        if action in {"open", "reveal"}:
             if set(args) != {"id", "operation_id", "expected_revision"}:
                 _invalid()
-            return files.open(args["id"], operation_id=args["operation_id"], expected_revision=args["expected_revision"])
+            return getattr(files, action)(args["id"], operation_id=args["operation_id"],
+                                          expected_revision=args["expected_revision"])
         if set(args) - {"id", "operation_id", "expected_revision", "data"}:
             _invalid()
         result = files.manage({"action": action, **args})
