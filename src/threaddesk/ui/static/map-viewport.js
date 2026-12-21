@@ -51,6 +51,14 @@
               {x: x + distance, y: below.y}, {x: x - distance, y: below.y});
           }
         }
+        if (item.priority >= 3) {
+          // A shallow viewport can leave space only near its top or bottom edge.
+          for (const y of [8, height - item.height - 8]) {
+            choices.push({x, y});
+            for (let dx = 0; dx <= width - item.width - 16; dx += 12)
+              choices.push({x: 8 + dx, y});
+          }
+        }
         const onStage = item.x >= 0 && item.x <= width && item.y >= 0 && item.y <= height;
         const box = onStage && choices.map(choice => ({...choice, width: item.width, height: item.height}))
           .find(choice => choice.x >= 8 && choice.y >= 8 && choice.x + choice.width <= width - 8 &&
