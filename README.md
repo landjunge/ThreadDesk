@@ -84,13 +84,13 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 ## Documentation
 
-Project sync keeps temporary board notes local. Corrections follow the original entry and its predecessor. Unlinking a shared relative path keeps the file on disk.
-
 - [0.2.0 release notes](docs/RELEASE-NOTES-0.2.0.md#english)
 - [Library and backup](docs/contracts/library-backup-v1.md) · [Local search](docs/LOCAL-SEARCH.md)
 - [MCP interface](docs/MCP.md) · [Server and sync](docs/SERVER-SYNC.md)
 - [Interface and implementation scope](docs/UI-SCHEMA.md)
 - [Technical details, CLI and project history](docs/README-REFERENCE-20261130.md#für-entwickler) · [Earlier README](docs/README-REFERENCE-20261130.md)
+
+Project sync keeps temporary board notes local. Corrections follow the original entry and its predecessor. Unlinking a shared relative path keeps the file on disk.
 
 ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the products through separately configured voice and computer-control workflows.
 
@@ -128,13 +128,13 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ### Dokumentation
 
-Befristete Boardnotizen bleiben lokal. Korrekturen folgen dem Original und ihrem Vorgänger. Beim Lösen einer geteilten relativen Referenz bleibt die Datei auf dem Datenträger.
-
 - [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
 - [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
 - [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
 - [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
 - [Technische Details, CLI und Projektverlauf](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
+
+Befristete Boardnotizen bleiben lokal. Korrekturen folgen dem Original und ihrem Vorgänger. Beim Lösen einer geteilten relativen Referenz bleibt die Datei auf dem Datenträger.
 
 ThreadDesk gehört zur Netzwerkpunkt-Werkzeugfamilie. KiraBridge verbindet die Werkzeuge über gesondert eingerichtete Sprach- und Steuerungsabläufe.
 
