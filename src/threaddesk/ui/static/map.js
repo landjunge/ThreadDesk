@@ -597,7 +597,10 @@
       x: offsetX + scale * placed.get(id).x, y: offsetY + scale * placed.get(id).y,
     } : null,
     labelMetrics: () => gpu ? gpu.labelMetrics() : null,
-    snapshot: () => ({camera: gpu ? gpu.camera() : {x: (VIEW_W / 2 - offsetX) / scale, y: (VIEW_H / 2 - offsetY) / scale, scale}, filters: {...activeFilter, center: activeFilter.center || (activeFilter.hops ? selectedFocusId || "" : ""), ...(Array.isArray(activeFilter.node_ids) ? {node_ids: [...activeFilter.node_ids]} : {})},
+    // Suppress sub-pixel drift after the inverse of the SVG transform.
+    snapshot: () => ({camera: gpu ? gpu.camera() : {
+      x: Number(((VIEW_W / 2 - offsetX) / scale).toFixed(9)),
+      y: Number(((VIEW_H / 2 - offsetY) / scale).toFixed(9)), scale}, filters: {...activeFilter, center: activeFilter.center || (activeFilter.hops ? selectedFocusId || "" : ""), ...(Array.isArray(activeFilter.node_ids) ? {node_ids: [...activeFilter.node_ids]} : {})},
       positions: gpu ? gpu.snapshotPositions() : Object.fromEntries([...placed].map(([id, point]) => [id, {x: point.x, y: point.y, fixed: fixedIds.has(id)}])),
       selection: orderedSelection()}),
     restore: async state => {
@@ -705,7 +708,7 @@
     offsetX = next.x; offsetY = next.y;
     VIEW_W = width; VIEW_H = height;
     canvas.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    if (refit) { fit(); return; }
+    if (refit) { fit(); scheduleStartupCorrection(); return; }
     applyTransform();
     scheduleStartupCorrection();
   };
