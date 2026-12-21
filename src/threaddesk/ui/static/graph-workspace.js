@@ -75,6 +75,16 @@
   query.addEventListener("input", () => { clearTimeout(inputTimer); inputTimer = setTimeout(filter, 120); });
   kind.addEventListener("change", filter); project.addEventListener("change", filter);
   [mode, age, status, hops].forEach(input => input.addEventListener("change", filter));
+  hops.addEventListener("change", () => {
+    // When the next action is picking a center, uncover the graph.
+    if (!center && Number(hops.value) > 0 && root.graphController?.snapshot().selection?.length === 0) {
+      const menu = hops.closest("details");
+      if (menu) {
+        menu.open = false;
+        menu.querySelector("summary")?.focus({preventScroll: true});
+      }
+    }
+  });
   controls.addEventListener("submit", event => {
     event.preventDefault(); clearTimeout(inputTimer); filter();
     root.dispatchEvent(new CustomEvent("threaddesk:graph-search-submit"));

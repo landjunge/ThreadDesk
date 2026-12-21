@@ -35,6 +35,13 @@
         const below = {x, y: item.y + item.radius + 12};
         const above = {x, y: item.y - item.radius - item.height - 12};
         const choices = [below, above];
+        // Keep ordinary labels near their nodes while trying both sides.
+        for (const sign of [-1, 1]) {
+          choices.push({x: item.x + sign * (item.halfWidth + 10) - (sign < 0 ? item.width : 0),
+            y: item.y - item.height / 2});
+          for (const dy of [below.y, above.y])
+            choices.push({x: x + sign * item.width / 3, y: dy});
+        }
         if (item.priority >= 3) {
           choices.push({x: item.x + item.halfWidth + 12, y: item.y - item.height / 2},
             {x: item.x - item.halfWidth - item.width - 12, y: item.y - item.height / 2});
