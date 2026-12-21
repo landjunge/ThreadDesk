@@ -11,8 +11,8 @@
   const errorEl = root.querySelector("[data-map3d-error]");
   // Labels come from the page (data attributes), so no i18n catalog change is
   // required to ship the 3D view.
-  const labelSummary = root.dataset.summaryFmt || "{nodes} Knoten · {relations} Verbindungen";
-  const labelError = root.dataset.errorText || "Graph konnte nicht geladen werden.";
+  const labelSummary = root.dataset.summaryFmt;
+  const labelError = root.dataset.errorText;
   const summaryText = (values) => {
     let text = labelSummary;
     if (values) Object.entries(values).forEach(([n, v]) => { text = text.split(`{${n}}`).join(v); });
@@ -207,11 +207,11 @@
       if (detailTitle) detailTitle.textContent = node.title;
       if (detailKind) detailKind.textContent = node.kind;
       if (detailStatus) detailStatus.textContent = node.status || "—";
-      if (detailSource) detailSource.textContent = (node.metadata && node.metadata.source) || "local";
+      if (detailSource) detailSource.textContent = (node.metadata && node.metadata.source) || root.dataset.local;
       inspector.hidden = false;
     } else if (inspector) {
       inspector.hidden = true;
-      if (detailTitle) detailTitle.textContent = "Keine Auswahl";
+      if (detailTitle) detailTitle.textContent = root.dataset.empty;
     }
     // re-color instances: selected = bright, all others dimmed
     for (let i = 0; i < instancedIds.length; i += 1) {

@@ -58,6 +58,8 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 
 ## Features
 
+The graph overview adjusts to the space available when the inspector opens. The 3D view uses the selected interface language.
+
 - **Organize project work.** Keep notes, decisions and whiteboard entries in threads. Follow relationships in the activity graph and restore accidentally removed threads from the trash.
 - **Find files and knowledge.** Import complete files from folders, selections or ZIP archives. The local index records file names, origin and excerpts from supported text formats.
 - **Search project context.** Unified MCP search combines thread fields and whiteboard entries in one bounded response and reports coverage limitations.
@@ -99,6 +101,8 @@ ThreadDesk is part of the Netzwerkpunkt tool family. KiraBridge connects the pro
 **ThreadDesk ist das lokale Projektgedächtnis für deine KI-Arbeit.** Halte fest, was entschieden ist, welche Dateien dazugehören und wo es weitergeht. Beim Wiedereinstieg findest du den Arbeitsstand im Thread, auch wenn das ursprüngliche Gespräch längst beendet ist.
 
 ### Funktionen
+
+Die Graphübersicht passt sich beim Öffnen des Inspektors an den verfügbaren Platz an. Die 3D-Ansicht verwendet die gewählte Sprache.
 
 - **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.

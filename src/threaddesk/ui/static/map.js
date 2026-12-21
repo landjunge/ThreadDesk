@@ -180,7 +180,16 @@
     const points = [...world.querySelectorAll(".map-node")]
       .filter(node => node.style.display !== "none")
       .map(node => ({...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId)}));
-    return viewport.fit(points, VIEW_W, VIEW_H);
+    // Keep room for zooming into sparse, widely separated clusters.
+    const inset = points.length <= 8 ? Math.max(56, Math.min(VIEW_W, VIEW_H) * 0.18) : 56;
+    const frame = viewport.fit(points, VIEW_W, VIEW_H, inset);
+    if (!frame || points.length > 8) return frame;
+    const scaleFactor = Math.min(1, 0.64 * Math.max(1, VIEW_W - 32) /
+      Math.max(1, frame.scale * (Math.max(...points.map(p => p.x + p.r)) -
+        Math.min(...points.map(p => p.x - p.r)))));
+    return {scale: frame.scale * scaleFactor,
+      x: VIEW_W / 2 + (frame.x - VIEW_W / 2) * scaleFactor,
+      y: VIEW_H / 2 + (frame.y - VIEW_H / 2) * scaleFactor};
   };
   // Einpassen heißt einpassen: der ganze Graph muss sichtbar werden.
   const fit = () => {
@@ -588,7 +597,10 @@
       x: offsetX + scale * placed.get(id).x, y: offsetY + scale * placed.get(id).y,
     } : null,
     labelMetrics: () => gpu ? gpu.labelMetrics() : null,
-    snapshot: () => ({camera: gpu ? gpu.camera() : {x: (VIEW_W / 2 - offsetX) / scale, y: (VIEW_H / 2 - offsetY) / scale, scale}, filters: {...activeFilter, center: activeFilter.center || (activeFilter.hops ? selectedFocusId || "" : ""), ...(Array.isArray(activeFilter.node_ids) ? {node_ids: [...activeFilter.node_ids]} : {})},
+    // Suppress sub-pixel drift after the inverse of the SVG transform.
+    snapshot: () => ({camera: gpu ? gpu.camera() : {
+      x: Number(((VIEW_W / 2 - offsetX) / scale).toFixed(9)),
+      y: Number(((VIEW_H / 2 - offsetY) / scale).toFixed(9)), scale}, filters: {...activeFilter, center: activeFilter.center || (activeFilter.hops ? selectedFocusId || "" : ""), ...(Array.isArray(activeFilter.node_ids) ? {node_ids: [...activeFilter.node_ids]} : {})},
       positions: gpu ? gpu.snapshotPositions() : Object.fromEntries([...placed].map(([id, point]) => [id, {x: point.x, y: point.y, fixed: fixedIds.has(id)}])),
       selection: orderedSelection()}),
     restore: async state => {
@@ -688,11 +700,15 @@
     const height = Math.max(1, stage.clientHeight);
     if (width === VIEW_W && height === VIEW_H) return;
     cancelFocus();
+    const overview = initialDrawn && overviewCamera();
+    const refit = overview && Math.abs(overview.scale - scale) < 1e-6 &&
+      Math.abs(overview.x - offsetX) < 1e-6 && Math.abs(overview.y - offsetY) < 1e-6;
     const next = viewport.resize({x: offsetX, y: offsetY},
       {width: VIEW_W, height: VIEW_H}, {width, height});
     offsetX = next.x; offsetY = next.y;
     VIEW_W = width; VIEW_H = height;
     canvas.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    if (refit) { fit(); scheduleStartupCorrection(); return; }
     applyTransform();
     scheduleStartupCorrection();
   };

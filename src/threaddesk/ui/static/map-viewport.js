@@ -35,6 +35,13 @@
         const below = {x, y: item.y + item.radius + 12};
         const above = {x, y: item.y - item.radius - item.height - 12};
         const choices = [below, above];
+        // Keep ordinary labels near their nodes while trying both sides.
+        for (const sign of [-1, 1]) {
+          choices.push({x: item.x + sign * (item.halfWidth + 10) - (sign < 0 ? item.width : 0),
+            y: item.y - item.height / 2});
+          for (const dy of [below.y, above.y])
+            choices.push({x: x + sign * item.width / 3, y: dy});
+        }
         if (item.priority >= 3) {
           choices.push({x: item.x + item.halfWidth + 12, y: item.y - item.height / 2},
             {x: item.x - item.halfWidth - item.width - 12, y: item.y - item.height / 2});
@@ -42,6 +49,14 @@
           for (let distance = 24; distance <= Math.max(width, height); distance += 24) {
             choices.push({x, y: below.y + distance}, {x, y: above.y - distance},
               {x: x + distance, y: below.y}, {x: x - distance, y: below.y});
+          }
+        }
+        if (item.priority >= 3) {
+          // A shallow viewport can leave space only near its top or bottom edge.
+          for (const y of [8, height - item.height - 8]) {
+            choices.push({x, y});
+            for (let dx = 0; dx <= width - item.width - 16; dx += 12)
+              choices.push({x: 8 + dx, y});
           }
         }
         const onStage = item.x >= 0 && item.x <= width && item.y >= 0 && item.y <= height;
