@@ -56,6 +56,7 @@ def routes(tmp_path,backend):
 
     @app.middleware('http')
     async def observe_loop(request,call_next):
+        request.state.loop_thread = threading.current_thread()
         loop_threads.add(threading.get_ident())
         return await call_next(request)
 
@@ -78,7 +79,8 @@ def routes(tmp_path,backend):
         return ThreadService(store)
 
     def render(request:Request,extra):
-        assert threading.get_ident() not in loop_threads
+        # A new worker can reuse a previous TestClient loop's numeric thread ID.
+        assert threading.current_thread() is not request.state.loop_thread
         return JSONResponse({'binding':extra['sync_binding'],'render_thread':threading.get_ident()})
 
     install_routes(app,factory,render)
