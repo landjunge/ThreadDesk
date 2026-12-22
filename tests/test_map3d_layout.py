@@ -60,3 +60,19 @@ def test_layout_has_distinct_3d_positions():
     # The loose document is separated from the clusters (non-zero position).
     loose = positions["doc-loose"]
     assert any(v != 0 for v in loose)
+
+
+def test_map_viewport_in_occluded_window():
+    script = r"""
+global.window = {};
+global.requestAnimationFrame = () => 1;
+global.cancelAnimationFrame = () => {};
+require(process.argv[1] + '/map-viewport.js');
+const stable = window.ThreadDeskMapViewport.stable;
+(async () => {
+  const size = await stable({clientWidth:820, clientHeight:480}, 30, 600);
+  if(size.width !== 820 || size.height !== 480) throw Error('size');
+  await require('node:assert').rejects(stable({clientWidth:0,clientHeight:0}, 30, 120), /map_stage_not_ready/);
+})();
+"""
+    subprocess.run(["node", "-e", script, str(STATIC)], check=True, timeout=5)
