@@ -32,6 +32,13 @@
       return item;
     }));
   }
+  function compare(value) {
+    const row = document.getElementById('desktop-sync-comparison');
+    if (!row) return;
+    const label = JSON.parse(row.dataset.labels)[value] || '';
+    row.hidden = !label;
+    update(row, label);
+  }
   function times(status) {
     const count = document.getElementById('remote-count');
     if (count) update(count, String(status.remote_metadata_conflict_count ?? '—'));
@@ -58,6 +65,7 @@
       const token = document.querySelector('input[name="token"]');
       if (token) token.required = !value.token_configured;
       reviewState(value);
+      compare(value.metadata_comparison);
       times(observed);
       detail.dataset.error = observed.error || '';
       update(detail, observed.state === 'metadata_blocked' && workerErrors[observed.error]
@@ -75,6 +83,7 @@
       detail.dataset.error = '';
       update(detail, failure);
       reviewState(null);
+      compare(null);
       times({});
       issues.replaceChildren();
     } finally { pending = false; }

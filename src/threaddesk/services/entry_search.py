@@ -23,6 +23,15 @@ _KEYS = {
 
 
 def search_entries(root, **arguments):
+    return _search_entries(root, arguments, visible=False)
+
+
+def search_visible_entries(root, **arguments):
+    """Match the board projection used by the desktop and its link targets."""
+    return _search_entries(root, arguments, visible=True)
+
+
+def _search_entries(root, arguments, *, visible):
     _reject_unknown(arguments)
     index = EntryIndex(root)
     try:
@@ -40,7 +49,7 @@ def search_entries(root, **arguments):
             until=arguments.get("until"),
             include_archived=arguments.get("include_archived", False),
             sort=arguments.get("sort", "newest"),
-            version_scope=arguments.get("version_scope"),
+            version_scope="visible" if visible else arguments.get("version_scope"),
         )
         # While the index is behind, answer from the canonical files instead of from an
         # empty derived table. An incomplete index may not read as "nothing matches".
@@ -49,6 +58,7 @@ def search_entries(root, **arguments):
                 arguments["query"],
                 limit=arguments.get("limit", 10),
                 deadline=monotonic() + DIRECT_BUDGET_SECONDS,
+                visible=visible,
                 thread_id=arguments.get("thread_id"),
                 actor=arguments.get("actor"),
                 entry_type=arguments.get("entry_type"),

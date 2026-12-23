@@ -77,3 +77,40 @@ def test_mismatched_title_does_not_promote_a_link(tmp_path, monkeypatch):
            "Verweis CoreMIDI [Wrong #14](/?thread=threadbravo01#notes)", ordinal=190)
     page = _client(monkeypatch, tmp_path).get("/search?q=CoreMIDI")
     assert "Verlinktes Ziel" not in page.text
+
+
+def test_changed_text_links_to_the_visible_original_in_index_and_direct_scan(tmp_path, monkeypatch):
+    from threaddesk.storage.entry_index import EntryIndex
+
+    tid, original = "threadalpha01", "entryalpha001"
+    _thread(tmp_path, tid, title="Project")
+    _entry(tmp_path, tid, original, "Olderword", ordinal=1)
+    _entry(tmp_path, tid, "entryalpha002", "Freshword separate", ordinal=2)
+    previous = original
+    for ordinal, content in ((3, "Middleword"), (4, "Freshword edit")):
+        identity = f"entryalpha00{ordinal}"
+        _entry(tmp_path, tid, identity, content, ordinal=ordinal)
+        path = tmp_path / "whiteboard" / tid / f"{identity}.json"
+        data = json.loads(path.read_text())
+        data["metadata"] = {"whiteboard_edit": {"entry_id": original, "previous_entry_id": previous}}
+        path.write_text(json.dumps(data))
+        previous = identity
+
+    client = _client(monkeypatch, tmp_path)
+
+    def verify():
+        page = client.get("/search?q=Freshword")
+        link = f"/?thread={tid}&entry={original}#wb-{original}"
+        assert link.replace("&", "&amp;") in page.text
+        assert "#wb-entryalpha002" in page.text and "#wb-entryalpha004" not in page.text
+        assert "Freshword edit" in page.text and "Project #1" in page.text
+        opened = client.get(link)
+        assert opened.status_code == 200 and 'id="wb-entryalpha001"' in opened.text
+        assert "Freshword edit" in opened.text
+        for query in ("Olderword", "Middleword"):
+            assert "#wb-entryalpha" not in client.get("/search", params={"q": query}).text
+
+    with monkeypatch.context() as cold:
+        cold.setattr(EntryIndex, "scan", lambda *a, **k: {"rebuilding": True, "complete": False})
+        verify()
+    verify()

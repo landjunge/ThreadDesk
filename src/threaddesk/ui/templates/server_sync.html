@@ -9,6 +9,8 @@
 <section class="block" aria-live="polite"><h3>{{ t('sync.status') }}</h3>
 {% set state_labels = {} %}{% for state in ['unconfigured','pending','syncing','metadata_only','blocked','metadata_blocked','ready','conflict','disconnected','once_running','once_success','once_stopped','once_excluded'] %}{% set _ = state_labels.update({state:t('sync.state.' ~ state)}) %}{% endfor %}
 <p id="desktop-sync-status"{% if sync_binding.worker_missing and sync_binding.status.state in ['ready','metadata_only','pending'] %} hidden{% endif %} data-status-url="/api/threads/{{ current.id }}/server-sync" data-state-labels="{{ state_labels|tojson|forceescape }}">{{ t('sync.state.' ~ ('once_' ~ sync_binding.once_state if sync_binding.once_state else sync_binding.status.state)) }}</p>
+{% set comparisons = {'same':t('sync.compare.same'), 'changed':t('sync.compare.changed'), 'unknown':t('sync.compare.unknown')} %}
+<p id="desktop-sync-comparison" data-labels="{{ comparisons|tojson|forceescape }}"{% if not sync_binding.metadata_comparison %} hidden{% endif %}>{{ comparisons.get(sync_binding.metadata_comparison, '') }}</p>
 {% set status = sync_binding.status %}
 <p id="desktop-sync-worker"{% if not sync_binding.worker_missing %} hidden{% endif %}>{{ t('sync.worker_missing') }}</p>
 {% set worker_errors = {

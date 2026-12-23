@@ -285,7 +285,7 @@ def _thread_service(root: Path, store=None):
 
 
 def _entry_hits(root: Path, query: str, sort: str, thread: str | None, cursor: str | None):
-    from threaddesk.services.entry_search import search_entries
+    from threaddesk.services.entry_search import search_visible_entries
     primary = {
         "query": query, "sort": "newest" if sort == "priority" else sort,
         "limit": 50 if sort == "priority" else _SEARCH_PAGE,
@@ -295,7 +295,7 @@ def _entry_hits(root: Path, query: str, sort: str, thread: str | None, cursor: s
     if cursor:
         primary["cursor"] = cursor
     try:
-        found = search_entries(root, **primary)
+        found = search_visible_entries(root, **primary)
     except ManagementError:
         # Never widen a thread filter or restart at page one after a cursor error.
         return [], "", None, False

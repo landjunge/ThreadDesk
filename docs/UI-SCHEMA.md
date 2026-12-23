@@ -220,6 +220,10 @@ Prüfnachweise / Verification
 
 ### Konflikte und Einmalabgleich / Conflicts and one-time sync
 
+Die Statusanzeige vergleicht die aktuelle Threadrevision mit der beim Metadatenabgleich belegten lokalen Revision. Eine Abweichung setzt die Anzeige auf ausstehend. Ältere Belege ohne Revision bleiben ungeprüft. Ein späterer lokaler Änderungszeitpunkt kann hier nur warnen. Auch dieselbe Threadrevision belegt keinen aktuellen Gleichstand mit dem Server. Der Vergleich öffnet keine Replikadatenbank und liest keine Whiteboard-Historie.
+
+The status view compares the current local thread revision to the one recorded during metadata sync. Changes are pending. Older receipts without a revision remain unverified. A later local edit time can only warn of changes. Matching revisions do not establish current server parity. The comparison opens no replica database and scans no board history.
+
 Die Projektseite zeigt getrennt, ob die Automatik läuft, wann das letzte Gerätemanifest eintraf und wann dieser Mac den Metadatenabgleich bestätigt hat. Der Einmalmodus bindet eine unabhängige Freigabe an genau eine Projektkonfiguration und sperrt manuelle Änderungen an der Sync-Konfiguration. Andere Projekte bleiben ausgeschlossen. Nach dem Durchlauf meldet die Ansicht Erfolg nur bei lokal bestätigten Metadaten ohne offene Konflikte oder fehlende Dateien.
 
 Vor einer Konfliktentscheidung liest die App den Serverwert erneut. Eine veraltete Auswahl führt zu HTTP 409. Überschreiten die Notizen 1.000.000 Zeichen oder das Metadatendokument 8 MiB UTF-8, hält die Automatik mit HTTP 413 an. Bei unbestätigter Speicherung erfolgt auch nach einem Neustart keine automatische Wiederholung. Eine TLS-Störung vor dem Versand und ein fehlender Speicherbeleg nach dem Versand haben getrennte Meldungen.

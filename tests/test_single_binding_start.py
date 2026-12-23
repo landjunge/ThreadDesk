@@ -79,7 +79,7 @@ def test_single_binding_start(tmp_path, monkeypatch):
 
         def sync_once(self, http, project, token):
             http.post('/api/projects/' + project + '/metadata/sync').raise_for_status()
-            return {'state': 'synced'}
+            return {'state': 'synced', 'local_revision': self.core.get(self.thread_id).revision}
 
     class NoDatabaseClient(client.SyncClient):
         def __init__(self, url, token, project, root, **kw):
@@ -213,6 +213,15 @@ def test_single_binding_start(tmp_path, monkeypatch):
 
     html = render(manager)
     assert '>Einmalabgleich erfolgreich' in html and '<form' not in html.split('<article class="panel detail sync-detail">', 1)[1]
+    with monkeypatch.context() as later:
+        from dataclasses import replace
+        read = core.store.get_thread
+        def newer(*args, **kw):
+            thread = read(*args, **kw)
+            return replace(thread, revision=thread.revision + 1)
+        later.setattr(core.store, 'get_thread', newer)
+        changed = render(manager)
+    assert '>Einmalabgleich erfolgreich' not in changed and '>Lokale Änderungen seit' in changed
     assert first.is_file()
     assert sidecar.main() == 78
     assert len(requests) == 5

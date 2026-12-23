@@ -60,13 +60,14 @@ const assert = require('node:assert/strict');
 const state = {dataset:{stateLabels:'{"ready":"OK","disconnected":"Offline"}'}};
 const alert = {dataset:{denied:'sync 401',statusDenied:'status 401',missing:'missing'}};
 const worker = {}, time = {}, row = {dataset:{syncTime:'last_sync_at'},querySelector:()=>time};
-const elements = {'desktop-sync-status':state,'desktop-sync-error':alert,
+const comparison = {dataset:{labels:'{"changed":"Changed","same":"Last receipt"}'}};
+const elements = {'desktop-sync-comparison':comparison,'desktop-sync-status':state,'desktop-sync-error':alert,
   'desktop-sync-worker':worker,'desktop-sync-issues':{replaceChildren(){}}};
 let tick;
 global.window = {setInterval:fn=>{tick=fn}};
 global.document = {getElementById:id=>elements[id],querySelector:()=>null,querySelectorAll:()=>[row]};
-async function poll(status, worker_missing=false, ok=true) {
-  global.fetch = async()=>({ok,status:ok?200:401,json:async()=>({status,worker_missing})});
+async function poll(status, worker_missing=false, ok=true, metadata_comparison) {
+  global.fetch = async()=>({ok,status:ok?200:401,json:async()=>({status,worker_missing,metadata_comparison})});
   await tick();
 }
 require(process.argv[1]);
@@ -76,7 +77,11 @@ require(process.argv[1]);
   await poll({state:'disconnected',http_status:401});
   assert.equal(alert.textContent,'sync 401');
   assert(row.hidden && !state.hidden && worker.hidden);
+  await poll({state:'pending'},false,true,'changed');
+  assert.equal(comparison.textContent,'Changed');
+  assert(!comparison.hidden);
   await poll({},false,false);
+  assert(comparison.hidden && !comparison.textContent);
   assert.equal(alert.textContent,'status 401');
   await poll({state:'ready',last_sync_at:'new'});
   assert.equal(alert.textContent,'');

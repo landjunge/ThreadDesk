@@ -10,6 +10,8 @@ import re
 import sqlite3
 import uuid
 
+from threaddesk.core.correction_refs import legacy_target, local_reference, replica_ids
+
 from threaddesk.core.errors import InvalidState, NotFound
 from threaddesk.core.models import (ACTOR_TYPES, ENTRY_TYPES, NODE_STATUSES, STATUSES,
                                    KnowledgeNode, Relation, Snapshot, WhiteboardEntry,
@@ -153,7 +155,24 @@ def validate_document(document):
             raise SyncError('Portable project origin must reference a project in this document')
     if "lifecycle" in document:
         validate_lifecycle(document["lifecycle"], document)
-    return deepcopy(document)
+    result = deepcopy(document)
+    board = result['whiteboard']
+    changed = False
+    for origin, item in board.items():
+        marker = item['metadata'].get('whiteboard_edit')
+        if not isinstance(marker, dict):
+            continue
+        for field in ('entry_id', 'previous_entry_id'):
+            reference = marker.get(field)
+            target = legacy_target(origin, reference)
+            if target is not None:
+                if target not in board or reference in board:
+                    raise SyncError('Unresolved or ambiguous correction reference')
+                marker[field] = target
+                changed = True
+    if changed and len(_canonical(result).encode()) > MAX_DOCUMENT_BYTES:
+        raise SyncError('Expanded metadata exceeds document limit', 'metadata_too_large', 413)
+    return result
 
 
 def _namespace(core):
@@ -266,6 +285,9 @@ def export_document(core, thread_id):
         doc['relations'][origin] = {'source':origins[relation.source_id],'target':origins[relation.target_id],'kind':relation.kind}
     entries = core.store.list_whiteboard(thread.id, include_trashed=True)
     by_id = {e.id: e.metadata.get('sync_origin') or ns+':'+e.id for e in entries}
+    replicas = replica_ids(entries)
+    if len(set(by_id.values())) != len(entries):
+        raise SyncError('Ambiguous whiteboard origin', 'metadata_scope', 409)
     temporary = {e.id for e in entries if getattr(e, 'expires_at', None)}
     for entry in entries:
         origin = by_id[entry.id]
@@ -278,6 +300,8 @@ def export_document(core, thread_id):
             previous = marker.get('previous_entry_id')
             if not isinstance(original, str) or not isinstance(previous, str):
                 raise SyncError("Invalid correction references")
+            original = local_reference(entry, original, by_id, replicas)
+            previous = local_reference(entry, previous, by_id, replicas)
             if original in temporary or previous in temporary:
                 continue
             if original not in by_id or previous not in by_id:
@@ -588,16 +612,17 @@ def _replay(core,key,request):
     return deepcopy(record['result'])
 
 
-def synchronize(core,thread_id,operation_id,base,document):
-    request={'base':validate_document(base),'document':validate_document(document)}
+def synchronize(core,thread_id,operation_id,base,document, *, local_receipt=False):
+    request = {'base': base, 'document': document}
+    base, document = validate_document(base), validate_document(document)
     key=_journal_id(thread_id,operation_id)
     with core.store.transaction():
         replay=_replay(core,key,request)
         if replay is not None:
             return replay
         current=export_document(core,thread_id)
-        merged,conflicts=merge_documents(request['base'],request['document'],current)
-        payloads = _restored_history_payloads(core, thread_id, current, request['document'], conflicts)
+        merged,conflicts=merge_documents(base,document,current)
+        payloads = _restored_history_payloads(core, thread_id, current, document, conflicts)
         for index,conflict in enumerate(conflicts):
             conflict.update(id=key+':'+str(index),thread_id=thread_id)
         _apply(core,thread_id,merged)
@@ -605,6 +630,11 @@ def synchronize(core,thread_id,operation_id,base,document):
         # so newly staged contributions are not discoverable until commit.
         # The validated merge is the exact projection just applied atomically.
         result={'document':merged,'conflicts':conflicts,'state':'conflict' if conflicts else 'synced'}
+        if local_receipt and not conflicts:
+            # Pin the local revision inside this transaction, never after network
+            # or file work. A concurrent local edit may be absent from the reply.
+            result['local_revision'] = (core.store.get_thread(thread_id, include_trashed=True).revision
+                                        if merged == document else None)
         if payloads:
             result['restored_history_payloads'] = payloads
         return _record(core,key,thread_id,request,result)
@@ -732,6 +762,7 @@ class MetadataReplica:
         else:
             with self.core.store.transaction():
                 local=export_document(self.core,self.thread_id)
+                revision=self.core.store.get_thread(self.thread_id, include_trashed=True).revision
             base=_checkpoint_base(row[0])
             if self.background or local == base:
                 # Polling an unchanged replica must not create another full-size
@@ -744,7 +775,7 @@ class MetadataReplica:
                     probe.raise_for_status()
                     current = validate_document(probe.json()['document'])
                 if local == base == current:
-                    return {'state':'synced','document':local,'conflicts':[],'unchanged':True}
+                    return {'state':'synced','document':local,'conflicts':[],'unchanged':True,'local_revision':revision}
                 if self.background and current != base:
                     # Even two individually valid versions can exceed the limit together.
                     merge_documents(base, local, current)
@@ -763,8 +794,9 @@ class MetadataReplica:
         document=validate_document(remote['document'])
         # A separate local idempotent core receipt closes the crash gap between
         # applying metadata and advancing this SQLite checkpoint.
-        local_result=synchronize(self.core,self.thread_id,'local_'+pending['operation_id'],pending['document'],document)
+        local_result=synchronize(self.core,self.thread_id,'local_'+pending['operation_id'],pending['document'],document, local_receipt=True)
         with self.db:
             self.db.execute('UPDATE checkpoint SET base=?,pending=NULL WHERE id=1',(_canonical(document),))
         return {'state':'conflict' if remote.get('conflicts') or local_result['conflicts'] else 'synced',
+                'local_revision':local_result.get('local_revision'),
                 'document':local_result['document'],'conflicts':remote.get('conflicts',[])+local_result['conflicts']}

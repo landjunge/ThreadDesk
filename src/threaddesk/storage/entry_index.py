@@ -177,7 +177,7 @@ class EntryIndex:
         return {thread_id: self._manifest(thread_id) for thread_id in self._thread_ids()}
 
     def direct_hits(self, text, *, limit=20, deadline=None, thread_id=None, actor=None,
-                    entry_type=None, since=None, until=None, include_archived=False):
+                    entry_type=None, since=None, until=None, include_archived=False, visible=False):
         """Match boards the index has not seen yet, straight from the canonical files.
 
         The index is derived data, so while it is still being built a real entry can be
@@ -203,6 +203,12 @@ class EntryIndex:
                 folded = record["text"].casefold()
                 if not all(term in folded for term in terms):
                     continue
+                if visible and record.get("version"):
+                    identity, ordinal, author, kind, created, status = record["version"]
+                    if status != "current":
+                        continue
+                    record = dict(record, entry_id=identity, ordinal=ordinal, actor=author,
+                                  entry_type=kind, created_at=created)
                 if actor is not None and record["actor"] != actor:
                     continue
                 if entry_type is not None and record["entry_type"] != entry_type:
@@ -235,7 +241,7 @@ class EntryIndex:
               entry_type=None, since=None, until=None, include_archived=False, sort="rank",
               version_scope=None):
         self._arguments(text, limit, thread_id, actor, entry_type, since, until, include_archived, sort)
-        if version_scope is not None and version_scope not in VERSION_SCOPES:
+        if version_scope not in (None, "visible", *VERSION_SCOPES):
             raise SearchError("invalid_search_query")
         if not self._fts:
             return EntryPage(hits=[], mode="fts_unavailable", complete=False,
@@ -246,10 +252,11 @@ class EntryIndex:
                              generation=self._generation())
         match = " AND ".join('"' + term.casefold().replace('"', '""') + '"' for term in terms)
         generation = self._generation()
-        if version_scope == "current":
+        if version_scope in ("current", "visible"):
             actor_column, type_column, date_column = (
-                "entry_version.original_actor", "entry_version.original_type",
-                "entry_version.original_created_at",
+                "COALESCE(entry_version.original_actor,entry_doc.actor)",
+                "COALESCE(entry_version.original_type,entry_doc.entry_type)",
+                "COALESCE(entry_version.original_created_at,entry_doc.created_at)",
             )
         else:
             actor_column, type_column, date_column = (
@@ -266,7 +273,14 @@ class EntryIndex:
             "WHERE search_body MATCH ?"
         )
         params = [match]
-        if version_scope is not None:
+        if version_scope == "visible":
+            # Ordinary entries and thread fields have no version row. Exclude
+            # superseded text before pagination so hidden hits cannot fill a page.
+            sql += " AND (entry_version.row_key IS NULL OR entry_version.version_status='current')"
+            # During migration, older manifests can still point at raw correction IDs.
+            sql += (" AND EXISTS (SELECT 1 FROM thread_manifest AS tm"
+                    " WHERE tm.thread_id=entry_doc.thread_id AND tm.manifest_hash LIKE 'v3:%')")
+        elif version_scope is not None:
             sql += " AND entry_version.version_status=?"
             params.append(version_scope)
         if thread_id is not None:
@@ -307,7 +321,7 @@ class EntryIndex:
             snippet, start, end = self._snippet(row[1], row[9], row[4], terms)
             if row[1] not in titles:
                 titles[row[1]] = self._title(row[1])
-            entry_id, ordinal = (row[11], row[12]) if version_scope else (row[2], row[3])
+            entry_id, ordinal = (row[11], row[12]) if version_scope and row[11] else (row[2], row[3])
             hits.append(EntryHit(
                 row[1], entry_id, ordinal, row[4], row[5], row[6], row[7], titles[row[1]],
                 snippet, start, end, row[8], row[2], row[13] or "",
@@ -462,7 +476,7 @@ class EntryIndex:
                     parts.append(info)
         parts.sort()
         digest = hashlib.sha256()
-        digest.update(b"entry-manifest-v2\n")
+        digest.update(b"entry-manifest-v3\n")
         total = 0
         entries = 0
         for rel, size, mtime in parts:
@@ -470,7 +484,7 @@ class EntryIndex:
             total += size
             if rel.startswith("whiteboard/"):
                 entries += 1
-        return (entries, total, digest.hexdigest(), self._status_of(thread_path))
+        return (entries, total, "v3:" + digest.hexdigest(), self._status_of(thread_path))
 
     def _current(self, thread_id):
         row = self._db.execute(

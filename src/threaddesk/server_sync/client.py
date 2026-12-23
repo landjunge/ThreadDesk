@@ -669,8 +669,10 @@ class SyncClient:
         local_metadata = local_metadata or {}
         # A device manifest or a remote status alone cannot confirm a local merge.
         status.pop('metadata_confirmed_at', None)
+        status.pop('local_revision', None)
         if local_metadata.get('confirmed_at') and status.get('metadata_state') == 'synced':
             status['metadata_confirmed_at'] = local_metadata['confirmed_at']
+            status['local_revision'] = local_metadata.get('local_revision')
         local_count = local_metadata.get('metadata_conflict_count', 0)
         status['local_metadata_conflict_count'] = local_count
         status['remote_metadata_conflict_count'] = status.get('metadata_conflict_count', 0)
@@ -698,6 +700,7 @@ class SyncClient:
                 from threaddesk.server_sync.metadata import metadata_status
                 local_metadata = metadata_status(self.metadata_replica.core, self.metadata_replica.thread_id)
                 if result.get('state') == 'synced' and local_metadata['metadata_state'] == 'synced':
+                    local_metadata['local_revision'] = result.get('local_revision')
                     local_metadata['confirmed_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
                 if local_metadata.get('metadata_conflict_count'):
                     issues.append('Unresolved local metadata conflicts require an explicit choice')

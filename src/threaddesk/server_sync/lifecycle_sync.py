@@ -67,6 +67,7 @@ def _synchronize_lifecycle(core, thread_id, *, background=False):
         document = result['document']
         status = {'state': 'conflict' if result['state'] == 'conflict' else 'metadata_only',
                   'mode': 'lifecycle_metadata', 'metadata_state': result['state'],
+                  'local_revision': result.get('local_revision'),
                   'metadata_conflict_count': len(result.get('conflicts', [])),
                   'document_digest': _hash(document), 'lifecycle': document.get('lifecycle'),
                   'unchanged': bool(result.get('unchanged')), 'files_transferred': False}

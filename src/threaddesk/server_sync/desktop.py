@@ -191,6 +191,27 @@ class BindingBook:
             if (not status or status.get('config_id') != config['config_id']
                     or status.get('error') == 'sync_credentials_missing'):
                 status = {'state': 'pending'}
+            if not trashed and status.get('metadata_state') == 'synced':
+                revision = status.get('local_revision')
+                comparison = 'unknown'
+                if type(revision) is int and revision > 0:
+                    comparison = 'same' if thread.revision == revision else 'changed'
+                elif 'local_revision' not in status:
+                    # Legacy receipts have no revision. A later local edit is a
+                    # warning only. Never infer agreement from timestamps.
+                    from datetime import datetime
+                    try:
+                        edited = datetime.fromisoformat(thread.updated_at)
+                        saved = (self.root / (thread_id + '.status.json')).stat().st_mtime
+                        if edited.tzinfo and edited.timestamp() > saved:
+                            comparison = 'changed'
+                    except (OSError, ValueError, TypeError, OverflowError):
+                        pass
+                public['metadata_comparison'] = comparison
+                if comparison != 'same':
+                    status = {**status, 'metadata_state': 'pending' if comparison == 'changed' else 'unknown'}
+                    if status.get('state') in ('ready', 'metadata_only'):
+                        status['state'] = 'pending'
             public['status'] = status
         if trashed:
             public['status'] = {**public['status'], 'state':'blocked'}
