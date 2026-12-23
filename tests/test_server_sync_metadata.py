@@ -676,6 +676,8 @@ def test_saved_sync_does_not_confirm_a_new_local_entry(pair, tmp_path, monkeypat
     assert path.read_bytes() == before
     status.pop('local_revision')
     book.record(tid, cfg['config_id'], status)
+    # Exercise both timestamp orders independently of filesystem clock resolution.
+    os.utime(path, (4102444800, 4102444800))
     assert book.view(tid)['status']['metadata_state'] == 'unknown'
     os.utime(path, (1, 1))
     assert book.view(tid)['metadata_comparison'] == 'changed'
