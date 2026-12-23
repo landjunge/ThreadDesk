@@ -67,7 +67,7 @@ def import_closed_chat(
     source_path = _source_file(source)
     data = _read_text(source_path)
     digest = hashlib.sha256(data).hexdigest()
-    relative = _archive(Path(service.store.root), digest, data)
+    relative = _archive(Path(service.store.workspace_path), digest, data)
     if _after_archive is not None:
         _after_archive()
 
