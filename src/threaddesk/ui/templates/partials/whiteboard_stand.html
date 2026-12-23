@@ -1,8 +1,43 @@
 <section class="desk-stand" aria-label="{{ t('whiteboard.stand') }}">
-  <div class="next-step">
-    <span class="muted">{{ t('whiteboard.next') }}</span>
-    <p data-stand-next>{{ stand.next_step or t('ui.next_empty') }}</p>
-  </div>
+  {% set head = stand.head %}
+  <ul class="head-state" data-head-state aria-label="{{ t('head.title') }}">
+    {% for key, label in [('applies', t('head.applies')), ('done', t('head.done') if head.lines.done.completed else t('head.result')), ('next', t('head.next'))] %}
+    {% set line = head.lines[key] %}
+    <li class="head-line head-{{ line.state }}" data-head-line="{{ key }}" data-head-state-value="{{ line.state }}">
+      <span class="muted head-label">{{ label }}</span>
+      {% if line.text %}
+      <p {% if key == 'next' %}data-stand-next{% endif %}>{{ line.text }}</p>
+      {% elif line.state == 'missing' %}
+      <p class="muted" {% if key == 'next' %}data-stand-next{% endif %}>{{ t('head.state.missing') }}</p>
+      {% endif %}
+      {% if line.state == 'ambiguous' %}<span class="head-flag" data-head-flag="ambiguous">{{ t('head.state.ambiguous', count=line.count) }}</span>
+      {% elif line.state == 'replaced' %}<span class="head-flag" data-head-flag="replaced">{{ t('head.state.replaced') }}</span>
+      {% elif line.state == 'contradicted' %}<span class="head-flag" data-head-flag="contradicted">{% if line.reason == 'status' %}{{ t('head.state.contradicted_status') }}{% else %}{{ t('head.state.contradicted_problem') }}{% endif %}</span>
+      {% elif line.state == 'changed' %}<span class="head-flag" data-head-flag="changed">{{ t('head.state.changed', count=line.newer.count) }}</span>
+      {% endif %}
+      {% for source in line.sources %}
+      <a class="head-source" data-head-source href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
+      {% endfor %}
+      {% if line.unverified %}
+      <span class="head-flag" data-head-flag="unverified">{{ t('head.state.unverified', count=line.unverified|length) }}</span>
+      {% for source in line.unverified %}
+      <a class="head-source" data-head-unverified href="{{ source.href }}">#{{ source.ordinal }} · {{ source.date }} · {{ source.actor }}</a>
+      {% endfor %}
+      {% endif %}
+      {% if line.state == 'changed' %}
+      <a class="head-source" data-head-newer href="{{ line.newer.latest.href }}">{{ t('head.newest') }} #{{ line.newer.latest.ordinal }} · {{ line.newer.latest.date }}</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="head-confirmed" data-head-confirmed>
+    <span class="muted">{{ t('head.confirmed') }}</span>
+    {% if head.last_confirmed %}
+    <a href="{{ head.last_confirmed.href }}">{{ head.last_confirmed.date }} · #{{ head.last_confirmed.ordinal }} · {{ head.last_confirmed.actor }}</a>
+    {% else %}
+    <span class="head-flag" data-head-flag="missing">{{ t('head.unconfirmed') }}</span>
+    {% endif %}
+  </p>
   <details class="np-disclosure stand-disclosure" data-disclosure="stand">
     <summary>{{ t('whiteboard.stand') }}</summary>
   <dl class="stand-grid">
@@ -23,6 +58,20 @@
       <dd class="stand-last" data-stand-last>{{ stand.last_stand or t("whiteboard.none") }}</dd>
     </div>
 
+    {% if stand.metadata_conflict_count %}
+    <div>
+      <dt>{{ t("whiteboard.sync_conflicts") }}</dt>
+      <dd data-stand-conflicts>{{ stand.metadata_conflict_count }}</dd>
+    </div>
+    {% endif %}
+    {% if stand.work_ids %}
+    <div>
+      <dt>{{ t("whiteboard.work_refs") }}</dt>
+      {% for work_id in stand.work_ids %}
+      <dd data-stand-work-id><code>{{ work_id }}</code></dd>
+      {% endfor %}
+    </div>
+    {% endif %}
   </dl>
   </details>
 </section>

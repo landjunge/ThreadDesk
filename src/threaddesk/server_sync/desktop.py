@@ -21,6 +21,11 @@ _BOOK_MUTATIONS = threading.local()
 _RUN_LOCKS = {}
 
 
+def _has_token(config):
+    token = config.get('token')
+    return isinstance(token, str) and bool(token.strip())
+
+
 def _write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if any(p.is_symlink() for p in (path, path.parent)):
@@ -177,9 +182,16 @@ class BindingBook:
         public['owner_references_text'] = '\n'.join(config.get('owner_references',[]))
         public['approved_roots_text'] = '\n'.join(config.get('approved_roots',[]))
         public['configured'] = True
-        public['token_configured'] = bool(config.get('token'))
-        status = _read(self.root / (thread_id + '.status.json'))
-        public['status'] = status if status and status.get('config_id') == config['config_id'] else {'state':'pending'}
+        # Credentials can change without a new sync pass, especially in manual mode.
+        public['token_configured'] = _has_token(config)
+        if not public['token_configured']:
+            public['status'] = {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+        else:
+            status = _read(self.root / (thread_id + '.status.json'))
+            if (not status or status.get('config_id') != config['config_id']
+                    or status.get('error') == 'sync_credentials_missing'):
+                status = {'state': 'pending'}
+            public['status'] = status
         if trashed:
             public['status'] = {**public['status'], 'state':'blocked'}
         return {**public, **common}
@@ -299,18 +311,100 @@ def record_owner_reference(core, thread_id, path, *, allowed=True):
         book.update(thread_id,{'owner_references':references})
 
 
+def single_binding():
+    """Both launch inputs absent means normal mode. Neither alone is authority.
+
+    The owner provisions a private .once-<32 hex> JSON receipt independently:
+    scope = [absolute workspace, thread, project, HTTPS origin, config_id],
+    config_sha256 = SHA-256 of the approved canonical binding JSON.
+    """
+    raw = os.getenv('THREADDESK_SYNC_ONLY')
+    ticket = os.getenv('THREADDESK_SYNC_ONCE')
+    if raw is None and ticket is None:
+        return None
+    if not raw or not ticket or len(ticket) != 32 or ticket.strip('0123456789abcdef'):
+        raise InvalidState('Incomplete single binding launch')
+    try:
+        scope = json.loads(raw)
+    except ValueError:
+        raise InvalidState('Invalid single binding') from None
+    if not isinstance(scope, list) or len(scope) != 5 or not all(
+            isinstance(v, str) and v.strip() for v in scope):
+        raise InvalidState('Invalid single binding')
+    root, tid, project, origin, _ = scope
+    from threaddesk.storage.portable_backup import base_root, selected_profile
+    workspace, _ = selected_profile(base_root())
+    directory = workspace.resolve() / 'server-sync-private'
+    if (str(directory.parent) != root or directory.is_symlink() or
+            not origin.startswith('https://') or check_origin(origin) != origin):
+        raise InvalidState('Unexpected workspace or origin')
+    _id(project)
+    permit = directory / ('.once-' + ticket)
+    used = permit.with_suffix('.used')
+    approval = _read(permit)
+    if not isinstance(approval, dict) or approval.get('scope') != scope or used.exists():
+        raise InvalidState('Single binding not approved')
+    config = _read(directory / (_id(tid) + '.json'))
+    if not config or approval.get('config_sha256') != _binding_digest(config):
+        raise InvalidState('Single binding changed')
+    return scope, permit, used, approval
+
+
+def _binding_digest(config):
+    return hashlib.sha256(json.dumps(config, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def background_failure(exc, replica):
+    import httpx
+    if isinstance(exc, SyncError) and exc.code in ('metadata_too_large', 'metadata_notes_too_large', 'sync_too_large'):
+        return dict(state='metadata_blocked', error=exc.code, http_status=413)
+    if isinstance(exc, httpx.HTTPStatusError):
+        if exc.response.status_code == 413:
+            return dict(state='metadata_blocked', error='sync_too_large', http_status=413)
+        return None
+    if replica is not None and replica.has_pending():
+        return dict(state='metadata_blocked', error='metadata_unconfirmed')
+
+
 class DesktopSyncManager:
     def __init__(self, service_factory):
         self.service_factory = service_factory
+        self._only = single_binding()
+        self._confirmed = None
         self.stop_event = threading.Event()
         self.worker = None
 
+    def view(self, core, thread_id):
+        book = BindingBook(core)
+        view = book.view(thread_id)
+        worker = self.worker
+        if self._only is not None:
+            scope = self._only[0]
+            view['worker_missing'] = False
+            if thread_id != scope[1] or str(book.workspace) != scope[0]:
+                phase = 'excluded'
+            elif worker and worker.is_alive():
+                phase = 'running'
+            elif (self._confirmed and self._matches(book, thread_id, view, scope)
+                  and view['status'] == self._confirmed and not view['trashed']):
+                phase = 'success'
+            else:
+                phase = 'stopped'
+            view['once_state'] = phase
+            return view
+        view['worker_missing'] = bool(
+            view.get('automatic') and not view['trashed']
+            and (self.stop_event.is_set() or worker is None or not worker.is_alive())
+        )
+        return view
+
     def start(self):
-        if self.worker and self.worker.is_alive():
-            return
-        self.stop_event.clear()
-        self.worker = threading.Thread(target=self._loop, name='threaddesk-project-sync', daemon=True)
-        self.worker.start()
+        with _BOOK_LOCK:
+            if self.worker and (self._only is not None or self.worker.is_alive()):
+                return
+            self.stop_event.clear()
+            self.worker = threading.Thread(target=self._loop, name='threaddesk-project-sync', daemon=True)
+            self.worker.start()
 
     def stop(self):
         self.stop_event.set()
@@ -319,11 +413,41 @@ class DesktopSyncManager:
             if self.worker.is_alive():
                 _LOG.warning("sync_shutdown_pending")
 
+    @staticmethod
+    def _matches(book, tid, config, scope):
+        return bool(config and config.get('thread_id') == tid
+                    and [str(book.workspace), tid, config.get('project_id'),
+                         config.get('url'), config.get('config_id')] == scope
+                    and config.get('automatic') is True and config.get('offline_enabled') is False)
+
+    def _single_pass(self, core):
+        scope = self._only[0]
+        tid = scope[1]
+        book = BindingBook(core)
+        if str(book.workspace) != scope[0]:
+            raise InvalidState('Unexpected workspace')
+        if (self.stop_event.is_set() or getattr(os, 'O_NOFOLLOW', None) is None
+                or not self._matches(book, tid, book.load(_id(tid)), scope)
+                or core.store.object_in_trash('thread', tid)):
+            raise InvalidState('Single binding unavailable')
+        with book.sync_lease(tid, blocking=False):
+            if self.stop_event.is_set():
+                return
+            result = self._run_once(core, tid, scope=scope)
+            if (result.get('state') == 'metadata_only' and result.get('metadata_state') == 'synced'
+                    and result.get('metadata_conflict_count') == 0 and not result.get('local_issues')
+                    and not result.get('issues') and not result.get('missing_files')):
+                if result.get('metadata_confirmed_at'):
+                    self._confirmed = {**result, 'config_id': scope[4]}
+
     def _loop(self):
         while not self.stop_event.is_set():
             core = None
             try:
                 core = self.service_factory()
+                if self._only is not None:
+                    self._single_pass(core)
+                    return
                 book = BindingBook(core)
                 for tid in book.configured_threads():
                     if self.stop_event.is_set():
@@ -342,6 +466,9 @@ class DesktopSyncManager:
                         _LOG.warning("sync_binding_failed %s %s", tag, type(exc).__name__)
                         continue
             except Exception:
+                if self._only is not None:
+                    _LOG.warning('single_binding_stopped')
+                    return
                 # Each bound run records its bounded error; workspace selection
                 # errors retry on the next loop without starting any other task.
                 pass
@@ -351,10 +478,12 @@ class DesktopSyncManager:
             self.stop_event.wait(5)
 
     def run_once(self, core, thread_id):
+        if self._only is not None:
+            raise InvalidState('Single binding worker owns this pass')
         with BindingBook(core).sync_lease(thread_id):
             return self._run_once(core, thread_id)
 
-    def _run_once(self, core, thread_id):
+    def _run_once(self, core, thread_id, *, scope=None):
         core.store.get_thread(thread_id)
         import httpx
         from threaddesk.server_sync.client import SyncClient
@@ -367,6 +496,7 @@ class DesktopSyncManager:
             lock = _RUN_LOCKS.setdefault((str(book.workspace),thread_id), threading.Lock())
         if not lock.acquire(blocking=False):
             return {'state':'syncing'}
+        background = threading.current_thread() is self.worker
         replica = client = None
         try:
             # A directory/configuration may have changed after the optimistic
@@ -375,6 +505,24 @@ class DesktopSyncManager:
             if not current_config:
                 return {'state':'unconfigured'}
             config=current_config
+            if self._only is not None and (self.stop_event.is_set() or
+                    not self._matches(book, thread_id, config, scope)):
+                _LOG.warning('single_binding_stopped')
+                return {'state': 'blocked'}
+            if self._only is not None:
+                _, permit, used, approval = self._only
+                if (_read(permit) != approval or _binding_digest(config) != approval['config_sha256']
+                        or core.store.object_in_trash('thread', thread_id)):
+                    return {'state': 'blocked'}
+                # Exclusive across processes. Never re-arm after an uncertain result.
+                try:
+                    os.close(os.open(used, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+                except OSError:
+                    return {'state': 'blocked'}
+            if not _has_token(config):
+                status = {'state': 'disconnected', 'error': 'sync_credentials_missing'}
+                book.record(thread_id, config['config_id'], status)
+                return status
             if not config.get('device_id'):
                 config['device_id'] = recover_binding_device_id(book.root, thread_id, config)
                 book.update(thread_id, {'device_id':config['device_id']}, config_id=config['config_id'])
@@ -392,6 +540,10 @@ class DesktopSyncManager:
                               timeout=10, follow_redirects=False) as http:
                 pid = config['project_id']
                 if not pid:
+                    if background:
+                        from threaddesk.server_sync.metadata import export_document
+                        with core.store.transaction():
+                            export_document(core, thread_id)
                     binding_id = hashlib.sha256((str(book.workspace)+'\0'+thread_id).encode()).hexdigest()
                     response = http.post('/api/projects/bind', json={'binding_id':binding_id,'title':core.get(thread_id).title})
                     response.raise_for_status()
@@ -400,14 +552,10 @@ class DesktopSyncManager:
                     bootstrap = bound.get('bootstrap_document')
                     _id(pid)
                     book.update(thread_id, {'project_id':pid,'bootstrap_document':bootstrap}, config_id=config['config_id'])
-                if config['offline_pending']:
-                    response = http.put('/api/projects/'+pid+'/offline', json={'enabled':config['offline_enabled']})
-                    response.raise_for_status()
-                    book.update(thread_id, {'offline_pending':False}, config_id=config['config_id'])
                 identity, state = anchored_state or replica_state(book, thread_id, {**config, 'project_id':pid})
                 file_state = state / 'files' / hashlib.sha256(str(Path(config['root']).resolve()).encode()).hexdigest()
                 replica = MetadataReplica(core, thread_id, state/'metadata', remote_identity=identity,
-                                          existing_identity=anchored.get('metadata_id'))
+                                          existing_identity=anchored.get('metadata_id'), background=background)
                 if bootstrap is not None:
                     replica.seed_base(bootstrap)
                 client = SyncClient(config['url'],config['token'],pid,Path(config['root']),state_dir=file_state,
@@ -416,15 +564,29 @@ class DesktopSyncManager:
                                     required_references=requirements,device_id=config['device_id'],
                                     initial_bases=config.get('initial_bases',[]),
                                     existing_identity=anchored.get('files_id'))
-                if config.get('retired_transfers'):
-                    client.close_retired_transfers(config['retired_transfers'])
-                    book.update(thread_id,{'retired_transfers':[]},config_id=config['config_id'])
-                result = client.sync_once()
+                def prepare_files():
+                    if config['offline_pending']:
+                        response = http.put('/api/projects/'+pid+'/offline', json={'enabled':config['offline_enabled']})
+                        response.raise_for_status()
+                        book.update(thread_id, {'offline_pending':False}, config_id=config['config_id'])
+                    if config.get('retired_transfers'):
+                        client.close_retired_transfers(config['retired_transfers'])
+                        book.update(thread_id,{'retired_transfers':[]},config_id=config['config_id'])
+                if background:
+                    result = client.sync_once(after_metadata=prepare_files)
+                else:
+                    prepare_files()
+                    result = client.sync_once()
                 book.update(thread_id, {'bootstrap_document':None,'initial_bases':[]}, config_id=config['config_id'])
                 book.update(thread_id, {'offline_enabled':result['offline_enabled']}, config_id=config['config_id'])
                 book.record(thread_id,config['config_id'],result)
                 return result
         except Exception as exc:
+            if background:
+                status = background_failure(exc, replica)
+                if status:
+                    book.record(thread_id, config['config_id'], status)
+                    return status
             status = {'state':'disconnected','error':type(exc).__name__}
             if isinstance(exc, httpx.HTTPStatusError):
                 status['http_status'] = exc.response.status_code
@@ -448,8 +610,10 @@ class DesktopSyncManager:
             lock.release()
 
     def reconcile_lifecycle(self, core, thread_id):
+        if self._only is not None:
+            raise InvalidState('Lifecycle sync disabled for single binding')
         from threaddesk.server_sync.lifecycle_sync import synchronize_lifecycle
-        return synchronize_lifecycle(core, thread_id)
+        return synchronize_lifecycle(core, thread_id, background=threading.current_thread() is self.worker)
 
 
 def install_routes(app, service_factory, render):
@@ -477,20 +641,36 @@ def install_routes(app, service_factory, render):
     def sync_page(thread_id: str, request: Request):
         with worker_service() as core:
             core.store.get_thread(thread_id, include_trashed=True)
-            return render(request, {'sync_binding':BindingBook(core).view(thread_id),
+            return render(request, {'sync_binding':manager.view(core, thread_id),
                                     'lifecycle_operation_id':secrets.token_hex(16)})
 
     @app.get('/api/threads/{thread_id}/server-sync')
     def sync_status(thread_id: str):
         with worker_service() as core:
             core.store.get_thread(thread_id, include_trashed=True)
-            return BindingBook(core).view(thread_id)
+            return manager.view(core, thread_id)
 
     def perform_action(thread_id, request, form):
+        if manager._only is not None:
+            raise HTTPException(409, 'Manual actions disabled for single binding')
         with worker_service() as core:
             action = form.get('action')
             core.store.get_thread(thread_id, include_trashed=action in {'resolve_local', 'lifecycle_sync'})
             book = BindingBook(core)
+            if action in ('review_remote', 'resolve_remote'):
+                from .remote_conflicts import review
+                try:
+                    remote, code = review(book, thread_id, form)
+                except ManagementError as exc:
+                    if exc.code != 'sync_busy':
+                        raise
+                    remote, code = {'message': 'sync.remote.busy'}, 409
+                response = render(request, {'sync_binding': manager.view(core, thread_id),
+                                            'remote_review': remote,
+                                            'lifecycle_operation_id': secrets.token_hex(16)})
+                response.status_code = code
+                response.headers['Cache-Control'] = 'no-store'
+                return response
             if action == 'configure':
                 try:
                     book.save(thread_id,url=str(form.get('url','')),project_id=str(form.get('project_id','')).strip(),
@@ -530,7 +710,7 @@ def install_routes(app, service_factory, render):
                     'expected_revision':expected, 'operation_id':str(form.get('operation_id',''))})
             else:
                 raise HTTPException(400,'Unsupported sync action')
-            return render(request, {'sync_binding':book.view(thread_id), 'lifecycle_operation_id':secrets.token_hex(16)})
+            return render(request, {'sync_binding':manager.view(core, thread_id), 'lifecycle_operation_id':secrets.token_hex(16)})
 
     @app.post('/threads/{thread_id}/server-sync')
     async def sync_action(thread_id: str, request: Request):

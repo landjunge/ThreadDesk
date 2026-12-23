@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -161,6 +162,9 @@ class Snapshot:
         )
 
 
+FAMILY_SLOTS = ("K1", "K2", "K3")
+
+
 @dataclass
 class Thread:
     id: str
@@ -172,6 +176,7 @@ class Thread:
     context: ThreadContext = field(default_factory=ThreadContext)
     current_snapshot_id: str | None = None
     revision: int = 0
+    family_slots: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -184,10 +189,12 @@ class Thread:
             "context": self.context.to_dict(),
             "current_snapshot_id": self.current_snapshot_id,
             "revision": self.revision,
+            **({"family_slots": list(self.family_slots)} if self.family_slots else {}),
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Thread:
+        slots = data.get("family_slots")
         return cls(
             id=data["id"],
             title=data["title"],
@@ -198,6 +205,7 @@ class Thread:
             context=ThreadContext.from_dict(data.get("context")),
             current_snapshot_id=data.get("current_snapshot_id"),
             revision=int(data.get("revision") or 0),
+            family_slots=tuple(slot for slot in FAMILY_SLOTS if isinstance(slots, list) and slot in slots),
         )
 
 
@@ -359,6 +367,23 @@ class WhiteboardEntry:
         )
 
 
+def bridge_work_id(metadata: dict[str, Any]) -> str | None:
+    """Read only explicit references, including the original sync pilot spelling."""
+    values = [metadata[key] for key in ("work_id", "bridge_work_id") if key in metadata]
+    if not values:
+        return None
+    value = values[0]
+    if (isinstance(value, str) and re.fullmatch(r"tw-[0-9a-f]{32}", value)
+            and all(item == value for item in values)):
+        return value
+    return None
+
+
+def require_work_reference(metadata: dict[str, Any]) -> None:
+    if ("work_id" in metadata or "bridge_work_id" in metadata) and not bridge_work_id(metadata):
+        raise InvalidState("whiteboard_work_id")
+
+
 def plan_whiteboard_append(
     existing: list[WhiteboardEntry], entry: WhiteboardEntry
 ) -> tuple[WhiteboardEntry, bool, list[str]]:
@@ -373,6 +398,9 @@ def plan_whiteboard_append(
         for current in existing:
             if current.external_key != entry.external_key:
                 continue
+            # A retry or replacement must not silently rebind an external key.
+            if bridge_work_id(current.metadata) != bridge_work_id(entry.metadata):
+                raise InvalidState("whiteboard_conflict")
             if current.content == entry.content:
                 return current, True, []
             replace.append(current.id)

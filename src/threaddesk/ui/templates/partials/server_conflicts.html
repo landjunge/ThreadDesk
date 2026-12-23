@@ -1,0 +1,51 @@
+{% if sync_binding.configured and sync_binding.project_id and not sync_binding.trashed %}
+<section class="block server-conflicts" id="server-conflicts" data-binding="{{ sync_binding.config_id }}">
+  <h3>{{ t('sync.remote.title') }} · <code>{{ sync_binding.project_id }}</code></h3>
+  <div class="server-review">
+    <form method="post" action="/threads/{{ current.id }}/server-sync#server-conflicts">
+      <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+      <input type="hidden" name="config_id" value="{{ sync_binding.config_id }}">
+      <input type="hidden" name="action" value="review_remote">
+      <button class="btn btn-ghost">{{ t('sync.remote.review') }}</button>
+    </form>
+    <p class="muted">{{ t('sync.remote.cached') }} <span id="remote-count">{{ sync_binding.status.remote_metadata_conflict_count|default('—') }}</span></p>
+  </div>
+  {% if not remote_review %}
+    <ul id="remote-fields">
+      {% for conflict in sync_binding.status.metadata_conflicts|default([]) %}
+        <li><code>{{ conflict.path }}</code></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+  <p id="remote-invalid" role="alert" hidden>{{ t('sync.remote.reload') }}</p>
+  {% if remote_review %}
+    <p role="{{ 'status' if remote_review.checked else 'alert' }}">{{ t(remote_review.message) }}</p>
+    {% if remote_review.checked %}
+      <p>{{ t('sync.remote.as_of') }} <time>{{ remote_review.checked }}</time> · {{ t('sync.remote.open') }} {{ remote_review.rows|length }}</p>
+    {% endif %}
+    {% for row in remote_review.rows %}
+      <form class="remote-choice" method="post" action="/threads/{{ current.id }}/server-sync#server-conflicts">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <input type="hidden" name="action" value="resolve_remote">
+        <input type="hidden" name="config_id" value="{{ sync_binding.config_id }}">
+        <input type="hidden" name="stamp" value="{{ row.stamp }}">
+        <h4>{{ t('sync.remote.field') }} <code>{{ row.path }}</code></h4>
+        {% if row.expected != row.current %}
+          <div class="remote-actual">{{ t('sync.remote.actual') }}<pre>{{ row.expected|tojson(indent=2) }}</pre></div>
+        {% endif %}
+        {% for key in ['current','incoming'] %}
+          <div>
+            <strong>{{ t('sync.remote.current') if key == 'current' else t('sync.remote.incoming') }}</strong>
+            <pre>{{ row[key]|tojson(indent=2) }}</pre>
+            {% if key in row.choices %}
+              <button class="btn btn-ghost" name="choice" value="{{ key }}">{{ t('sync.remote.choose_current') if key == 'current' else t('sync.remote.choose_incoming') }}</button>
+            {% else %}
+              <p>{{ t('sync.remote.readonly') }}</p>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </form>
+    {% endfor %}
+  {% endif %}
+</section>
+{% endif %}

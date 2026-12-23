@@ -22,7 +22,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic
 
+from threaddesk.core.models import WhiteboardEntry
 from threaddesk.core.search import SearchError
+from threaddesk.core.whiteboard_versions import correction_chains, edit_reference
 from threaddesk.storage.search_source import identifier
 
 
@@ -49,6 +51,11 @@ _DOCS = """CREATE TABLE IF NOT EXISTS entry_doc(
  created_at TEXT NOT NULL, source_hash TEXT NOT NULL, source_rel TEXT NOT NULL,
  status TEXT NOT NULL, fts_rowid INTEGER NOT NULL)"""
 _DOC_THREAD = "CREATE INDEX IF NOT EXISTS entry_doc_thread ON entry_doc(thread_id)"
+_VERSIONS = """CREATE TABLE IF NOT EXISTS entry_version(
+ row_key TEXT PRIMARY KEY, original_id TEXT, original_ordinal INTEGER,
+ original_actor TEXT, original_type TEXT, original_created_at TEXT,
+ version_status TEXT NOT NULL)"""
+VERSION_SCOPES = ("current", "historical")
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,8 @@ class EntryHit:
     start: int
     end: int
     source_hash: str
+    source_entry_id: str = ""
+    version_status: str = ""
 
 
 @dataclass
@@ -92,7 +101,7 @@ class EntryIndex:
         self._db = sqlite3.connect(str(self.path), timeout=5, isolation_level=None)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA busy_timeout=5000")
-        for statement in (_META, _MANIFEST, _DOCS, _DOC_THREAD):
+        for statement in (_META, _MANIFEST, _DOCS, _DOC_THREAD, _VERSIONS):
             self._db.execute(statement)
         self._fts = self._prepare_fts()
 
@@ -223,8 +232,11 @@ class EntryIndex:
         return self.unseen_boards()
 
     def query(self, text, *, limit=20, cursor=None, thread_id=None, actor=None,
-              entry_type=None, since=None, until=None, include_archived=False, sort="rank"):
+              entry_type=None, since=None, until=None, include_archived=False, sort="rank",
+              version_scope=None):
         self._arguments(text, limit, thread_id, actor, entry_type, since, until, include_archived, sort)
+        if version_scope is not None and version_scope not in VERSION_SCOPES:
+            raise SearchError("invalid_search_query")
         if not self._fts:
             return EntryPage(hits=[], mode="fts_unavailable", complete=False,
                              reasons=["fts_unavailable"], generation=self._generation())
@@ -234,29 +246,43 @@ class EntryIndex:
                              generation=self._generation())
         match = " AND ".join('"' + term.casefold().replace('"', '""') + '"' for term in terms)
         generation = self._generation()
-        keyset = self._keyset(cursor, generation, sort)
+        if version_scope == "current":
+            actor_column, type_column, date_column = (
+                "entry_version.original_actor", "entry_version.original_type",
+                "entry_version.original_created_at",
+            )
+        else:
+            actor_column, type_column, date_column = (
+                "entry_doc.actor", "entry_doc.entry_type", "entry_doc.created_at",
+            )
+        keyset = self._keyset(cursor, generation, sort, version_scope, date_column)
         sql = (
             "SELECT entry_doc.row_key, entry_doc.thread_id, entry_doc.entry_id, entry_doc.ordinal,"
-            " entry_doc.field, entry_doc.actor, entry_doc.entry_type, entry_doc.created_at,"
-            " entry_doc.source_hash, entry_doc.source_rel, bm25(search_body) "
+            f" entry_doc.field, {actor_column}, {type_column}, {date_column},"
+            " entry_doc.source_hash, entry_doc.source_rel, bm25(search_body),"
+            " entry_version.original_id, entry_version.original_ordinal, entry_version.version_status "
             "FROM entry_doc JOIN search_body ON search_body.rowid = entry_doc.fts_rowid "
+            "LEFT JOIN entry_version ON entry_version.row_key = entry_doc.row_key "
             "WHERE search_body MATCH ?"
         )
         params = [match]
+        if version_scope is not None:
+            sql += " AND entry_version.version_status=?"
+            params.append(version_scope)
         if thread_id is not None:
             sql += " AND entry_doc.thread_id=?"
             params.append(thread_id)
         if actor is not None:
-            sql += " AND entry_doc.actor=?"
+            sql += f" AND {actor_column}=?"
             params.append(actor)
         if entry_type is not None:
-            sql += " AND entry_doc.entry_type=?"
+            sql += f" AND {type_column}=?"
             params.append(entry_type)
         if since is not None:
-            sql += " AND entry_doc.created_at>=?"
+            sql += f" AND {date_column}>=?"
             params.append(since)
         if until is not None:
-            sql += " AND entry_doc.created_at<=?"
+            sql += f" AND {date_column}<=?"
             params.append(until)
         if not include_archived:
             sql += " AND entry_doc.status!='archived'"
@@ -264,7 +290,7 @@ class EntryIndex:
             sql += " AND " + keyset[0]
             params.extend(keyset[1])
         if sort == "newest":
-            sql += " ORDER BY entry_doc.created_at DESC, entry_doc.row_key DESC"
+            sql += f" ORDER BY {date_column} DESC, entry_doc.row_key DESC"
         else:
             sql += " ORDER BY bm25(search_body), entry_doc.row_key"
         sql += " LIMIT ?"
@@ -281,16 +307,18 @@ class EntryIndex:
             snippet, start, end = self._snippet(row[1], row[9], row[4], terms)
             if row[1] not in titles:
                 titles[row[1]] = self._title(row[1])
+            entry_id, ordinal = (row[11], row[12]) if version_scope else (row[2], row[3])
             hits.append(EntryHit(
-                row[1], row[2], row[3], row[4], row[5], row[6], row[7], titles[row[1]],
-                snippet, start, end, row[8],
+                row[1], entry_id, ordinal, row[4], row[5], row[6], row[7], titles[row[1]],
+                snippet, start, end, row[8], row[2], row[13] or "",
             ))
         nxt = None
         if extra and chosen:
             last = chosen[-1]
             sort_value = last[7] if sort == "newest" else last[10]
             nxt = json.dumps(
-                [generation, sort, sort_value, last[0]], separators=(",", ":"), ensure_ascii=False
+                [generation, sort, sort_value, last[0], version_scope],
+                separators=(",", ":"), ensure_ascii=False,
             )
         # ``complete`` is the last finished scan. ``check`` reports later drift.
         complete = self._fts and self._meta_get("complete") == "1"
@@ -434,7 +462,7 @@ class EntryIndex:
                     parts.append(info)
         parts.sort()
         digest = hashlib.sha256()
-        digest.update(b"entry-manifest-v1\n")
+        digest.update(b"entry-manifest-v2\n")
         total = 0
         entries = 0
         for rel, size, mtime in parts:
@@ -465,6 +493,10 @@ class EntryIndex:
     def _delete_thread(self, thread_id):
         for (rowid,) in self._db.execute("SELECT fts_rowid FROM entry_doc WHERE thread_id=?", (thread_id,)):
             self._db.execute("DELETE FROM search_body WHERE rowid=?", (rowid,))
+        self._db.execute(
+            "DELETE FROM entry_version WHERE row_key IN (SELECT row_key FROM entry_doc WHERE thread_id=?)",
+            (thread_id,),
+        )
         self._db.execute("DELETE FROM entry_doc WHERE thread_id=?", (thread_id,))
         self._db.execute("DELETE FROM thread_manifest WHERE thread_id=?", (thread_id,))
 
@@ -488,6 +520,10 @@ class EntryIndex:
                     record["source_rel"], manifest[3], next_row,
                 ),
             )
+            if version := record.get("version"):
+                self._db.execute(
+                    "INSERT INTO entry_version VALUES(?,?,?,?,?,?,?)", (record["row_key"], *version),
+                )
         self._db.execute(
             "INSERT INTO thread_manifest("
             "thread_id, entry_count, byte_count, manifest_hash, status, problem_count) "
@@ -530,6 +566,7 @@ class EntryIndex:
             self._record(thread_id, "", None, "description", "", "", created, data.get("description") or "", rel),
             self._record(thread_id, "", None, "notes", "", "", created, notes, rel),
         ]
+        entries = {}
         board = self.root / "whiteboard" / thread_id
         if board.is_dir() and not board.is_symlink():
             for entry in sorted(os.scandir(board), key=lambda item: item.name):
@@ -546,11 +583,40 @@ class EntryIndex:
                 kind = payload.get("entry_type") if isinstance(payload.get("entry_type"), str) else ""
                 when = payload.get("created_at") if isinstance(payload.get("created_at"), str) else ""
                 content = payload.get("content") if isinstance(payload.get("content"), str) else ""
+                metadata = payload.get("metadata")
+                entries[entry_id] = WhiteboardEntry(
+                    id=entry_id, thread_id=thread_id, actor=actor, actor_type="",
+                    created_at=when, entry_type=kind, content=content,
+                    ordinal=ordinal or 0, metadata=metadata if isinstance(metadata, dict) else {},
+                )
                 rows.append(self._record(
                     thread_id, entry_id, ordinal, "content", actor, kind, when, content,
                     f"whiteboard/{thread_id}/{entry.name}",
                 ))
-        return [row for row in rows if row is not None]
+        versions = self._versions(entries)
+        return [
+            {**row, "version": versions.get(row["entry_id"])} for row in rows if row is not None
+        ]
+
+    @staticmethod
+    def _versions(entries):
+        chains = correction_chains(list(entries.values()))
+        hidden = {edit.id for chain in chains.values() for edit in chain}
+        versions = {}
+        for original_id, chain in chains.items():
+            if original_id in hidden:
+                continue
+            original = entries[original_id]
+            identity = (original.id, original.ordinal, original.actor,
+                        original.entry_type, original.created_at)
+            versions[original_id] = (*identity, "historical")
+            versions.update({edit.id: (*identity, "historical") for edit in chain[:-1]})
+            versions[chain[-1].id] = (*identity, "current")
+        for key, entry in entries.items():
+            reference = edit_reference(entry)
+            if reference and reference[0] not in entries:
+                versions.setdefault(key, (None, None, None, None, None, "unavailable_history"))
+        return versions
 
     def _record(self, thread_id, entry_id, ordinal, field, actor, entry_type, created_at, text, source_rel):
         if not isinstance(text, str) or not text.strip():
@@ -655,16 +721,16 @@ class EntryIndex:
             if not isinstance(value, str) or len(value) > 80 or any(ord(ch) < 32 for ch in value):
                 raise SearchError("invalid_search_query")
 
-    def _keyset(self, cursor, generation, sort):
+    def _keyset(self, cursor, generation, sort, version_scope, date_column):
         if cursor is None:
             return None
         if not isinstance(cursor, str) or len(cursor) > 2000:
             raise SearchError("cursor_expired")
         try:
-            stored_generation, stored_sort, sort_value, row_key = json.loads(cursor)
+            stored_generation, stored_sort, sort_value, row_key, stored_scope = json.loads(cursor)
         except (json.JSONDecodeError, ValueError, TypeError):
             raise SearchError("cursor_expired") from None
-        if stored_sort != sort or not isinstance(row_key, str):
+        if stored_sort != sort or stored_scope != version_scope or not isinstance(row_key, str):
             raise SearchError("cursor_expired")
         if stored_generation != generation:
             raise SearchError("generation_changed")
@@ -672,7 +738,7 @@ class EntryIndex:
             if not isinstance(sort_value, str):
                 raise SearchError("cursor_expired")
             return (
-                "(entry_doc.created_at<? OR (entry_doc.created_at=? AND entry_doc.row_key<?))",
+                f"({date_column}<? OR ({date_column}=? AND entry_doc.row_key<?))",
                 (sort_value, sort_value, row_key),
             )
         if isinstance(sort_value, bool) or not isinstance(sort_value, (int, float)):

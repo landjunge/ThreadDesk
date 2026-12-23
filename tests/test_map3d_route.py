@@ -45,3 +45,20 @@ def test_map3d_uses_same_bound_workspace_as_map(tmp_path, monkeypatch):
         assert client.get("/api/graph/v2").json()["workspace_id"] == id_3d
     finally:
         client.close()
+
+
+def test_map3d_translates_labels_without_changing_query_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("THREADDESK_HOME", str(tmp_path / "workspace"))
+    client = UIClient(create_app())
+    try:
+        for language, task, back, empty in (
+            ("de", "Aufgabe", "2D-Ansicht", "Kein Knoten gewählt"),
+            ("en", "Task", "2D view", "No node selected"),
+        ):
+            page = client.get(f"/map3d?lang={language}")
+            assert page.status_code == 200
+            assert f'<option value="task">{task}</option>' in page.text
+            assert f'href="/map">{back}</a>' in page.text
+            assert f'data-map3d-detail-title>{empty}</h2>' in page.text
+    finally:
+        client.close()

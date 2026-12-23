@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod family_owner;
 use std::{
     ffi::OsString,
     fs::{File, OpenOptions},
@@ -20,7 +22,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The backend prints its URL once it is listening. Keep the host's wait
 /// bounded so a wedged or exited backend cannot block the window forever.
-const READY_TIMEOUT: Duration = Duration::from_secs(30);
+const READY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Startup diagnostics are useful, but never unbounded: cap the private log.
 const STDERR_LOG_CAP: u64 = 256 * 1024;
 /// Reserve room inside the cap so the final "other lines" summary is always
@@ -32,6 +34,7 @@ const MAX_HANDSHAKE_BYTES: usize = 4096;
 struct Backend(Mutex<Child>);
 mod family_switch;
 mod magnet;
+mod workspace_paths;
 struct FamilyHost {
     origin: String,
     home: PathBuf,
@@ -96,7 +99,7 @@ async fn family_switch(
 fn workspace_dir() -> PathBuf {
     workspace_dir_for(
         std::env::var_os("THREADDESK_HOME"),
-        std::env::var_os("HOME"),
+        std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }),
     )
 }
 
@@ -108,7 +111,7 @@ fn workspace_dir_for(configured: Option<OsString>, home: Option<OsString>) -> Pa
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".threaddesk")
+    workspace_paths::default_root(&home, cfg!(target_os = "macos"))
 }
 
 #[derive(Debug)]
@@ -464,7 +467,22 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
         .setup(|app| {
-            let data = workspace_dir();
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            let owner = {
+                let folder = app.path().data_dir()?.join("KiraBridge Family/ThreadDesk");
+                let Some(owner) = family_owner::claim(&folder)? else {
+                    std::process::exit(0);
+                };
+                owner
+            };
+            let data = if std::env::var_os("HOME").is_some_and(|home| !home.is_empty()) {
+                workspace_dir()
+            } else {
+                workspace_dir_for(
+                    std::env::var_os("THREADDESK_HOME"),
+                    Some(app.path().home_dir()?.into_os_string()),
+                )
+            };
             let binary = app.path().resource_dir()?.join("bin/ThreadDeskServer");
             if !binary.is_file() {
                 return Err(format!("Backend missing: {}", binary.display()).into());
@@ -530,7 +548,7 @@ fn main() {
                 },
                 Err(ReadyError::Timeout) => {
                     let message = format!(
-                        "Das lokale Backend meldete sich nicht innerhalb von {} Sekunden. Log: {}",
+                        "Der lokale ThreadDesk-Server war nach {} Sekunden noch nicht bereit. Bitte starten Sie ThreadDesk erneut. Das Startprotokoll finden Sie unter {}",
                         READY_TIMEOUT.as_secs(),
                         log_path.display()
                     );
@@ -560,6 +578,8 @@ fn main() {
             let window_setup: Result<(), String> = (|| {
                 app.add_capability(tauri::ipc::CapabilityBuilder::new("local-family-switch")
                     .local(false).window("main").remote(format!("{}/*", origin))
+                    .permission("core:window:allow-start-dragging")
+                    .permission("core:window:allow-internal-toggle-maximize")
                     .permission("allow-family-switch").permission("allow-magnet-state").permission("allow-magnet-toggle"))
                     .map_err(|error| error.to_string())?;
                 app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
@@ -568,7 +588,7 @@ fn main() {
                     magnet::Store::standard(&app.path().home_dir().map_err(|error| error.to_string())?),
                     "ThreadDesk",
                 );
-                let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
@@ -579,9 +599,14 @@ fn main() {
                         })
                       });
                     "#)
-                    .title("ThreadDesk")
+                    .title("ThreadDesk");
+                // Overlay keeps macOS traffic lights and shares their row with Family controls.
+                #[cfg(target_os = "macos")]
+                let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
+                    .initialization_script("if(window===window.top) window.__THREADDESK_MAC_SHELL__=true;");
+                let main_window = builder
                     .inner_size(1360.0, 780.0)
-                    .min_inner_size(940.0, 640.0)
+                    .min_inner_size(if cfg!(target_os = "macos") { 820.0 } else { 940.0 }, 640.0)
                     .background_color(tauri::window::Color(13, 14, 19, 255))
                     .build()
                     .map_err(|error| error.to_string())?;
@@ -597,6 +622,17 @@ fn main() {
                 return Err(message.into());
             }
             app.manage(Backend(Mutex::new(owned.take())));
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            {
+                let handle = app.handle().clone();
+                owner.listen(move || {
+                    if let Some(window) = handle.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                })?;
+            }
 
             Ok(())
         })
@@ -697,7 +733,7 @@ mod tests {
     fn blank_workspace_preserves_the_default_store() {
         assert_eq!(
             workspace_dir_for(Some("".into()), Some("/owner".into())),
-            std::path::PathBuf::from("/owner/.threaddesk")
+            super::workspace_paths::default_root(std::path::Path::new("/owner"), cfg!(target_os = "macos"))
         );
     }
 

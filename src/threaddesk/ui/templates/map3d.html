@@ -1,68 +1,75 @@
 {% extends "base.html" %}
 {% block shell_class %} graph-shell{% endblock %}
 {% block page_styles %}
+<link rel="stylesheet" href="/static/graph-files.css" />
 <link rel="stylesheet" href="/static/graph-workspace.css" />
 <link rel="stylesheet" href="/static/graph3d.css" />
 {% endblock %}
 {% block body %}
-<main class="map3d-page" tabindex="0" aria-label="{{ t('map3d.title') }}"
-      data-graph3d-endpoint="/api/graph/v2?mode=work"
+<main class="map3d-page" tabindex="0" aria-label="{{ t('map3d.graph') }}"
+      data-actor-marks="{{ actor_marks_json }}" data-graph3d-endpoint="/api/graph/v2?mode=work"
       data-graph-workspace-id="{{ workspace_id }}"
-      data-local="{{ t('map3d.local') }}" data-empty="{{ t('map3d.none') }}"
       data-summary-fmt="{{ t('map3d.summary') }}"
+      data-local="{{ t('map3d.local') }}"
       data-error-text="{{ t('map3d.error') }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="map3d-toolbar">
     <div>
-      <p class="eyebrow">{{ t('map3d.overview') }}</p>
-      <h1>{{ t('map3d.name') }}</h1>
+      <p class="eyebrow">{{ t('map.eyebrow') }}</p>
+      <h1>{{ t('map3d.title') }}</h1>
       <p class="muted" data-map3d-summary></p>
       <p class="muted" data-map3d-error role="status" hidden></p>
     </div>
-    <div class="map3d-actions" aria-label="{{ t('map3d.controls') }}">
-      <a class="btn btn-ghost" href="/map">{{ t('map3d.flat') }}</a>
-      <button class="btn btn-ghost" type="button" data-map3d-fit>{{ t('map.fit') }}</button>
+    <div class="map3d-actions" aria-label="{{ t('map.controls') }}">
+      <a class="btn btn-ghost" href="/map">{{ t('map3d.back') }}</a>
+      <button class="btn btn-ghost" type="button" data-map3d-zoom-out aria-label="{{ t('map.zoom_out') }}">−</button>
+      <button class="btn btn-ghost" type="button" data-map3d-fit>{{ t('map3d.fit') }}</button>
+      <button class="btn btn-ghost" type="button" data-map3d-zoom-in aria-label="{{ t('map.zoom_in') }}">+</button>
       <p class="map3d-hint muted">{{ t('map3d.hint') }}</p>
       <p class="map3d-hint muted" data-map3d-fps role="status"></p>
     </div>
   </header>
   <div class="map3d-filters" aria-label="{{ t('map3d.filters') }}">
     <label>{{ t('map3d.search') }} <input type="search" data-map3d-query placeholder="{{ t('map3d.placeholder') }}" /></label>
-    <label>{{ t('map.field_kind') }}
+    <label>{{ t('map3d.type') }}
       <select data-map3d-kind>
         <option value="">{{ t('map3d.all') }}</option>
         <option value="agent">{{ t('kind.agent') }}</option><option value="workflow">{{ t('kind.workflow') }}</option><option value="project">{{ t('kind.project') }}</option>
         <option value="tool">{{ t('kind.tool') }}</option><option value="task">{{ t('kind.task') }}</option><option value="decision">{{ t('kind.decision') }}</option><option value="document">{{ t('kind.document') }}</option>
-        <option value="result">{{ t('kind.result') }}</option><option value="resource">{{ t('kind.resource') }}</option><option value="capability">{{ t('kind.capability') }}</option><option value="budget">{{ t('kind.budget') }}</option><option value="incident">{{ t('kind.incident') }}</option>
+        <option value="result">{{ t('kind.result') }}</option><option value="resource">{{ t('map3d.resource') }}</option><option value="capability">{{ t('map3d.capability') }}</option><option value="budget">{{ t('map3d.budget') }}</option><option value="incident">{{ t('map3d.incident') }}</option>
       </select>
     </label>
-    <label>{{ t('map.field_status') }}
+    <label>{{ t('map.filter_status') }}
       <select data-map3d-status>
         <option value="">{{ t('map3d.all') }}</option>
         <option value="active">{{ t('status.active') }}</option><option value="idea">{{ t('status.idea') }}</option><option value="blocked">{{ t('status.blocked') }}</option><option value="paused">{{ t('status.paused') }}</option>
         <option value="done">{{ t('status.done') }}</option><option value="in_progress">{{ t('status.in_progress') }}</option><option value="archived">{{ t('status.archived') }}</option>
       </select>
     </label>
-    <button class="btn btn-ghost" type="button" data-map3d-clear>{{ t('map3d.clear') }}</button>
+    <button class="btn btn-ghost" type="button" data-map3d-clear>{{ t('map.clear_filters') }}</button>
   </div>
   <div class="map3d-body">
     <div class="map3d-stage" data-map3d-stage>
-      <canvas data-map3d-canvas aria-label="{{ t('map3d.title') }}"></canvas>
+      <canvas data-map3d-canvas aria-label="{{ t('map3d.graph') }}"></canvas>
     </div>
     <aside class="map3d-inspector" data-map3d-inspector aria-label="{{ t('map3d.details') }}" hidden>
       <header class="map3d-inspector-head">
-        <h2 data-map3d-detail-title>{{ t('map3d.none') }}</h2>
-        <button class="btn btn-ghost" type="button" data-map3d-inspector-close aria-label="{{ t('map3d.close') }}">×</button>
+        <h2 data-map3d-detail-title>{{ t('map.no_selection') }}</h2>
+        <button class="btn btn-ghost" type="button" data-map3d-inspector-close aria-label="{{ t('map.inspector_close') }}">×</button>
       </header>
       <dl data-map3d-detail-meta>
-        <div><dt>{{ t('map.field_kind') }}</dt><dd data-map3d-detail-kind></dd></div>
-        <div><dt>{{ t('map.field_status') }}</dt><dd data-map3d-detail-status></dd></div>
+        <div><dt>{{ t('map3d.type') }}</dt><dd data-map3d-detail-kind></dd></div>
+        <div><dt>{{ t('map.filter_status') }}</dt><dd data-map3d-detail-status></dd></div>
         <div><dt>{{ t('map3d.source') }}</dt><dd data-map3d-detail-source></dd></div>
       </dl>
       <p class="muted" data-map3d-detail-note>{{ t('map3d.note') }}</p>
+      {% include "partials/graph_files.html" %}
     </aside>
   </div>
 </main>
 <script src="/static/three-0.160.0.min.js" defer></script>
 <script src="/static/map3d-layout.js" defer></script>
+<script src="/static/file-viewer.js" defer></script>
+<script src="/static/graph-files.js" defer></script>
 <script src="/static/map3d.js" defer></script>
 {% endblock %}

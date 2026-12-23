@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -27,6 +28,7 @@ from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from threaddesk.api.service import ThreadService
+from threaddesk.ui.search_ranking import classify_hits
 from threaddesk.build_info import BUILD_DESCRIPTION, BUILD_ID, VisibleBuildLabel
 from threaddesk.core import i18n
 from threaddesk.core.errors import (
@@ -46,12 +48,8 @@ from threaddesk.core.models import (
 from threaddesk.server_sync.desktop import install_routes as install_sync_routes
 from threaddesk.server_sync.store import SyncError
 from threaddesk.services.actors import ActorRegistry
-from threaddesk.services.hausmeister import (
-    SURFACE_KINDS,
-    Hausmeister,
-    live_snapshot,
-    note_activity,
-)
+from threaddesk.services.commands.model import workspace_identity
+from threaddesk.services.commands.schemas import ID
 from threaddesk.services.library_bridge import contract as library_bridge_contract
 from threaddesk.services.library_commands import execute as execute_library_command
 from threaddesk.services.library_import import LibraryImporter, LibraryImportError
@@ -63,8 +61,8 @@ from threaddesk.services.migration import (
     MigrationPreviewService,
     MigrationReviewService,
 )
-from threaddesk.services.ollama_local import OllamaError
 from threaddesk.services.room_sync import RoomBook
+from threaddesk.services.whiteboard_lifecycle import WhiteboardService, effective_entries
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.portable_backup import (
     activate_profile,
@@ -257,6 +255,8 @@ def _thread_filter(value: str):
 
 
 def _sort_name(value: str) -> str:
+    if value == "priority":
+        return value
     if value in {"rank", "relevance"}:
         return "relevance"
     return "newest"
@@ -286,46 +286,54 @@ def _thread_service(root: Path, store=None):
 
 def _entry_hits(root: Path, query: str, sort: str, thread: str | None, cursor: str | None):
     from threaddesk.services.entry_search import search_entries
-    primary = {"query": query, "sort": sort, "limit": _SEARCH_PAGE}
+    primary = {
+        "query": query, "sort": "newest" if sort == "priority" else sort,
+        "limit": 50 if sort == "priority" else _SEARCH_PAGE,
+    }
     if thread:
         primary["thread_id"] = thread
     if cursor:
         primary["cursor"] = cursor
-    attempts = [primary]
-    if cursor or thread:
-        attempts.append({"query": query, "sort": sort, "limit": _SEARCH_PAGE})
-    for arguments in attempts:
-        try:
-            found = search_entries(root, **arguments)
-        except ManagementError:
+    try:
+        found = search_entries(root, **primary)
+    except ManagementError:
+        # Never widen a thread filter or restart at page one after a cursor error.
+        return [], "", None, False
+    complete = bool(
+        found.get("complete") and not found.get("reasons")
+        and not found.get("coverage", {}).get("may_be_incomplete", True)
+    )
+    return found.get("hits") or [], found.get("mode") or "", found.get("next_cursor"), complete
+
+
+def _numbered_entries(title: str, ordinal: int, thread: str | None):
+    """Match only active exact titles and visible ordinals, never list positions."""
+    service = _svc()
+    rows = []
+    for board in service.list():
+        if thread and board.id != thread:
             continue
-        return found.get("hits") or [], found.get("mode") or "", found.get("next_cursor")
-    return [], "", None
+        if " ".join(board.title.split()).casefold() != title.casefold():
+            continue
+        for entry in effective_entries(service.whiteboard(board.id)):
+            if entry.ordinal == ordinal:
+                rows.append(dict(thread_id=board.id, title=board.title, entry_id=entry.id,
+                                 ordinal=ordinal, snippet=entry.content[:240]))
+    return rows
 
 
 def _thread_hits(root: Path, query: str, thread: str | None, cursor: str | None, store=None):
     from threaddesk.core.search import SearchError
     service = _thread_service(root, store)
-    tokens = [cursor, None] if cursor else [None]
-    for token in tokens:
-        try:
-            page = service.search(
-                query, limit=_SEARCH_PAGE, cursor=token, include_archived=False,
-            )
-        except SearchError:
-            continue
-        hits = [hit for hit in page.hits if thread is None or hit.thread_id == thread]
-        rows = [
-            {
-                "thread_id": hit.thread_id,
-                "title": hit.title,
-                "field": hit.field,
-                "snippet": hit.snippet,
-            }
-            for hit in hits
-        ]
-        return rows, page.next_cursor
-    return [], None
+    try:
+        page = service.search(query, limit=_SEARCH_PAGE, cursor=cursor, include_archived=False)
+    except SearchError:
+        return [], None, False
+    rows = [
+        dict(thread_id=hit.thread_id, title=hit.title, field=hit.field, snippet=hit.snippet)
+        for hit in page.hits if thread is None or hit.thread_id == thread
+    ]
+    return rows, page.next_cursor, page.complete and not page.reasons
 
 
 def _more_link(query: str, sort: str, thread: str, entry_cursor, thread_cursor) -> str:
@@ -339,22 +347,6 @@ def _more_link(query: str, sort: str, thread: str, entry_cursor, thread_cursor) 
     if thread_cursor:
         params["thread_cursor"] = thread_cursor
     return "/search?" + urlencode(params)
-
-
-def _hausmeister_status(store, model_status: dict | None = None) -> dict:
-    try:
-        return Hausmeister(store).status(model_status=model_status)
-    except (ThreadDeskError, OSError, ValueError):
-        return {
-            "enabled": False,
-            "model": "",
-            "models": [],
-            "ollama_ok": None,
-            "actor_id": "",
-            "agent_type": "",
-            "kind": "",
-            "phase": "off",
-        }
 
 
 def _linked_nodes(svc: ThreadService, thread: Thread | None) -> list:
@@ -503,31 +495,62 @@ def _opening_choice(store) -> tuple[str | None, str | None]:
     return fallback, current_id
 
 
-def _ctx(request: Request, extra: dict | None = None) -> dict:
+def _exact_original(svc: ThreadService, request: Request) -> Thread:
+    query = request.query_params
+    if any(len(query.getlist(field)) != 1 for field in ("workspace_id", "thread", "view")):
+        raise HTTPException(400, i18n.translate("original.binding", _language(request)))
+    workspace, identity, view = query["workspace_id"], query["thread"], query["view"]
+    if (
+        not re.fullmatch(r"ws-[a-f0-9]{32}", workspace)
+        or not re.fullmatch(ID["pattern"], identity)
+        or view not in {"thread", "notes"}
+    ):
+        raise HTTPException(400, i18n.translate("original.invalid", _language(request)))
+    if workspace != workspace_identity(svc.store):
+        raise HTTPException(409, i18n.translate("original.changed", _language(request)))
+    try:
+        thread = svc.store.get_thread(identity)
+    except NotFound as exc:
+        raise HTTPException(404, i18n.translate("original.missing", _language(request))) from exc
+    if thread.id != identity or thread.status == "archived":
+        raise HTTPException(404, i18n.translate("original.missing", _language(request)))
+    if view == "notes" and not WhiteboardService(svc).exists(thread):
+        raise HTTPException(404, i18n.translate("original.missing", _language(request)))
+    return thread
+
+
+def _ctx(request: Request, extra: dict | None = None, *, exact_original: bool = False) -> dict:
     svc = _svc()
-    current = svc.current()
-    selected = request.query_params.get("thread")
     substituted: str | None = None
-    if request.method == "POST" and not request.url.path.endswith("/archive"):
-        selected = request.path_params.get("thread_id") or selected
-    if selected:
-        try:
-            current = svc.get(selected)
-        except ThreadDeskError:
-            pass
+    if exact_original:
+        current = _exact_original(svc, request)
     else:
-        fallback, remembered = _opening_choice(svc.store)
-        if fallback:
+        current = svc.current()
+        selected = request.query_params.get("thread")
+        if request.method == "POST" and not request.url.path.endswith("/archive"):
+            selected = request.path_params.get("thread_id") or selected
+        if selected:
             try:
-                current = svc.get(fallback)
-                substituted = remembered
+                current = svc.get(selected)
             except ThreadDeskError:
-                substituted = None
+                pass
+        else:
+            fallback, remembered = _opening_choice(svc.store)
+            if fallback:
+                try:
+                    current = svc.get(fallback)
+                    substituted = remembered
+                except ThreadDeskError:
+                    substituted = None
     snapshots = svc.snapshots(current.id) if current else []
     entries = svc.whiteboard(current.id) if current else []
-    from threaddesk.services.whiteboard_lifecycle import WhiteboardService, effective_entries
     board = WhiteboardService(svc).get(current.id) if current else None
     displayed_entries = effective_entries(entries)
+    target = request.query_params.get("entry")
+    if target and request.url.path == "/":
+        if (not current or current.id != request.query_params.get("thread")
+                or not any(row.id == target for row in displayed_entries)):
+            raise HTTPException(status_code=404, detail="entry_not_found")
     extra = extra or {}
     lang = _language(request)
     data = {
@@ -558,9 +581,6 @@ def _ctx(request: Request, extra: dict | None = None) -> dict:
         "actor_marks": ActorRegistry(svc.store).marks(),
         "linked_nodes": _linked_nodes(svc, current),
         "focus_node": "",
-        "hausmeister": _hausmeister_status(svc.store, request.app.state.hausmeister_probes.get(
-            str(svc.store.artifact_path("hausmeister.json"))
-        )),
         "room": RoomBook(svc.store).view(),
         "library_files": LibraryImporter(svc.store).for_thread(current.id) if current else [],
     }
@@ -569,6 +589,9 @@ def _ctx(request: Request, extra: dict | None = None) -> dict:
         if any(node.id == chosen for node in data["linked_nodes"]):
             data["focus_node"] = chosen
     data.update(extra)
+    if exact_original:
+        data["original_workspace_id"] = request.query_params["workspace_id"]
+        data["original_view"] = request.query_params["view"]
     if substituted and not data.get("notice"):
         data["notice"] = i18n.translate("ui.opened_instead", lang)
     elif not substituted:
@@ -582,6 +605,8 @@ def create_app() -> FastAPI:
     async def lifespan(app: FastAPI):
         # Startup is separate from HTTP GET. Restored/selected profiles are
         # refreshed by their protected POST actions, never by rendering a view.
+        from threaddesk.storage.paths import prepare_workspace
+        app.state.working_directory = prepare_workspace(base_root())
         bootstrap_profile()
         app.state.server_sync_manager.start()
         app.state.library_runtime.start()
@@ -593,7 +618,6 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="ThreadDesk", docs_url=None, redoc_url=None,
                   dependencies=[Depends(require_ui_csrf)], lifespan=lifespan)
-    app.state.hausmeister_probes = {}
     app.add_middleware(LocalHTTPAccess)
     from threaddesk.ui.library_router import library_router
     app.include_router(library_router(_svc))
@@ -627,14 +651,6 @@ def create_app() -> FastAPI:
             response.background = tasks
         return response
 
-    def remember_probe(store, status: dict) -> None:
-        key = str(store.artifact_path("hausmeister.json"))
-        app.state.hausmeister_probes[key] = {
-            "models": list(status.get("models", [])), "ollama_ok": status.get("ollama_ok"),
-            "observed_at": status.get("observed_at"),
-            "observed_monotonic": status.get("observed_monotonic"),
-        }
-
     def bootstrap_profile() -> None:
         store = _svc().store
         try:
@@ -643,11 +659,6 @@ def create_app() -> FastAPI:
             ActorRegistry(store).instance_id()
             from threaddesk.services.graph_view_control import GraphViewControlService
             GraphViewControlService(store).reset_runtime()
-            home = Hausmeister(store)
-            home.install()
-            # Transport timeout 0.4s, caller budget 0.5s; late results cannot
-            # alter this profile's cache or install/execute a model.
-            remember_probe(store, home.probe_models())
         finally:
             if isinstance(store, SQLiteStore):
                 store.connection.close()
@@ -659,6 +670,8 @@ def create_app() -> FastAPI:
                               context.get("register") or i18n.DEFAULT_REGISTER,
                               **values)
 
+    from threaddesk.services import family_github
+    templates.env.globals["github_products"] = family_github.PRODUCTS
     templates.env.globals["mutation_id"] = lambda: uuid4().hex
     templates.env.globals["t"] = _t
     templates.env.globals["languages"] = i18n.LANGUAGES
@@ -690,7 +703,6 @@ def create_app() -> FastAPI:
     install_sync_routes(app, lambda: _svc(), sync_page)
     install_thread_mutations(app, lambda: _svc(), workspace, _language)
     from threaddesk.ui.whiteboard_router import install as install_whiteboards
-    from threaddesk.services.whiteboard_lifecycle import WhiteboardService
     install_whiteboards(app, _svc, workspace, _language,
         lambda request: templates.TemplateResponse(request, "whiteboards.html",
             _ctx(request, {"boards": WhiteboardService(_svc()).list(include_archived=True)})))
@@ -715,7 +727,8 @@ def create_app() -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, thread: Optional[str] = None) -> HTMLResponse:
-        return templates.TemplateResponse(request, "index.html", _ctx(request))
+        exact = "workspace_id" in request.query_params or "view" in request.query_params
+        return templates.TemplateResponse(request, "index.html", _ctx(request, exact_original=exact))
 
     def data_page(request: Request, **extra) -> HTMLResponse:
         active, _ = selected_profile(base_root())
@@ -781,6 +794,9 @@ def create_app() -> FastAPI:
 
     def library_page(request: Request, **extra) -> HTMLResponse:
         catalog = LibraryImporter(_svc().store).catalog()
+        working = getattr(app.state, "working_directory", None)
+        if working and not catalog.get("source"):
+            catalog = {**catalog, "source": str(working)}
         return templates.TemplateResponse(
             request, "library_import.html", _ctx(request, {"library": catalog, **extra}),
         )
@@ -984,7 +1000,6 @@ def create_app() -> FastAPI:
 
     @app.get("/map", response_class=HTMLResponse)
     def map_view(request: Request) -> HTMLResponse:
-        from threaddesk.services.commands.model import workspace_identity
         lang = _language(request)
         register = _register(request)
         service = _svc()
@@ -1000,6 +1015,12 @@ def create_app() -> FastAPI:
             if hasattr(service.store, "connection"):
                 service.store.connection.close()
 
+    def identity_colors(store):
+        # The 3D view and knowledge list only need the explicit palette and CLI.
+        return json.dumps({key: {"color_token": mark["color_token"],
+                                 "agent_type": mark.get("agent_type")}
+                           for key, mark in ActorRegistry(store).marks().items()})
+
     @app.get("/map3d", response_class=HTMLResponse)
     def map3d_view(request: Request) -> HTMLResponse:
         from threaddesk.services.commands.model import workspace_identity
@@ -1010,6 +1031,8 @@ def create_app() -> FastAPI:
             return templates.TemplateResponse(request, "map3d.html", {
                 "request": request, "lang": lang, "register": register,
                 "workspace_id": workspace_identity(service.store),
+                "map_strings": json.dumps(i18n.catalog_for(lang, register), ensure_ascii=False),
+                "actor_marks_json": identity_colors(service.store),
                 "browser_strings": _browser_strings(lang, register),
             })
         finally:
@@ -1114,6 +1137,7 @@ def create_app() -> FastAPI:
                 "register": register,
                 "browser_strings": _browser_strings(lang, register),
                 "nodes": nodes,
+                "actor_marks_json": identity_colors(svc.store),
                 "relations": relations,
                 "transitions_by_node": {
                     node.id: svc.allowed_node_transitions(node.id) for node in nodes
@@ -1128,6 +1152,18 @@ def create_app() -> FastAPI:
 
     from threaddesk.ui.knowledge_mutations import install_knowledge_mutations
     install_knowledge_mutations(app, _svc)
+
+    @app.get("/partials/github/{thread_id}", response_class=HTMLResponse)
+    def github_status(request: Request, thread_id: str) -> HTMLResponse:
+        store = _svc().store
+        try:
+            thread = store.get_thread(thread_id)
+        finally:
+            if isinstance(store, SQLiteStore):
+                store.connection.close()
+        info = family_github.status(thread)
+        return templates.TemplateResponse(request, "partials/github.html",
+            {"info": info, "lang": _language(request)}, headers={"Cache-Control": "no-store"})
 
     @app.get("/partials/threads", response_class=HTMLResponse)
     def partial_threads(request: Request) -> HTMLResponse:
@@ -1177,74 +1213,6 @@ def create_app() -> FastAPI:
             request,
             {"notice": i18n.translate("ui.whiteboard_saved", _language(request))},
         )
-
-    def _hausmeister_notice(request: Request, code: str) -> HTMLResponse:
-        key = {
-            "module_disabled": "hausmeister.disabled",
-            "ollama_unavailable": "hausmeister.unreachable",
-            "ollama_model_missing": "hausmeister.no_model",
-            "hausmeister_rejected": "hausmeister.failed",
-        }.get(code, "hausmeister.failed")
-        # 200, damit HTMX die Meldung in den Schreibtisch tauscht. Bei 400
-        # bleibt die Seite stehen und der Auftrag sieht aus, als wäre nichts passiert.
-        return workspace(request, {"error": i18n.translate(key, _language(request))})
-
-    @app.post("/hausmeister/toggle", response_class=HTMLResponse)
-    def hausmeister_toggle(request: Request, enabled: str = Form("0")) -> HTMLResponse:
-        store = _svc().store
-        remember_probe(store, Hausmeister(store).set_enabled(enabled == "1"))
-        key = "hausmeister.turn_on" if enabled == "1" else "hausmeister.turn_off"
-        return workspace(request, {"notice": i18n.translate(key, _language(request))})
-
-    @app.post("/hausmeister/model", response_class=HTMLResponse)
-    def hausmeister_model(request: Request, model: str = Form("")) -> HTMLResponse:
-        try:
-            store = _svc().store
-            chosen = Hausmeister(store).set_model(model)
-            remember_probe(store, chosen)
-        except OllamaError as exc:
-            return _hausmeister_notice(request, str(exc))
-        key = "hausmeister.no_model" if not chosen["model"] else "hausmeister.use_model"
-        return workspace(request, {"notice": i18n.translate(key, _language(request))})
-
-    @app.post("/threads/{thread_id}/hausmeister", response_class=HTMLResponse)
-    def hausmeister_run(
-        thread_id: str,
-        request: Request,
-        # Leeres order kommt als "" an. Form(...) wertet das als fehlend und
-        # antwortet 422, bevor der Auftrag geprüft wird. HTMX zeigt 422 nicht.
-        order: str = Form(""),
-        mode: str = Form("now"),
-    ) -> HTMLResponse:
-        home = Hausmeister(_svc().store)
-        try:
-            if mode == "later":
-                result = home.enqueue(thread_id, order)
-                if not result["ok"]:
-                    return _hausmeister_notice(request, result["error"])
-                return workspace(request, {"notice": i18n.translate("hausmeister.queued", _language(request))})
-            result = home.run_now(thread_id, order)
-        except ThreadDeskError as exc:
-            return _hausmeister_notice(request, str(exc))
-        if not result["ok"]:
-            return _hausmeister_notice(request, result["error"])
-        return workspace(request, {"notice": i18n.translate("hausmeister.done", _language(request))})
-
-    @app.post("/hausmeister/activity")
-    async def hausmeister_activity(request: Request) -> JSONResponse:
-        """One throttled ping from the open desk. Not a poll."""
-        try:
-            raw = await request.json()
-        except Exception:
-            raw = None
-        kind = raw.get("kind") if isinstance(raw, dict) else None
-        if not isinstance(kind, str) or kind not in SURFACE_KINDS:
-            return JSONResponse({"ok": False}, status_code=400)
-        try:
-            recorded = note_activity(_svc().store, kind=kind)
-        except OSError:
-            return JSONResponse({"ok": False}, status_code=400)
-        return JSONResponse({"ok": True, "recorded": recorded})
 
     def _room_page(request: Request, key: str, **values: object) -> HTMLResponse:
         return workspace(request, {"notice": i18n.translate(key, _language(request), **values)})
@@ -1402,7 +1370,7 @@ def create_app() -> FastAPI:
 
     @app.get("/search", response_class=HTMLResponse)
     def search_view(request: Request) -> HTMLResponse:
-        sort = _sort_name(request.query_params.get("sort") or "")
+        sort = _sort_name(request.query_params.get("sort") or "priority")
         query = _clip_query(request.query_params.get("q") or "")
         thread = _thread_filter(request.query_params.get("thread") or "")
         entry_cursor = request.query_params.get("next_cursor") or ""
@@ -1416,19 +1384,33 @@ def create_app() -> FastAPI:
         mode = ""
         more = ""
         root, backend = _search_root()
-        if query and root is not None:
+        complete = False
+        choices = None
+        raw = " ".join((request.query_params.get("q") or "").split())
+        reference = re.fullmatch(r"(.+?)\s+#([1-9][0-9]{0,11})", query)
+        if reference and query == raw and root is not None:
+            choices = _numbered_entries(reference[1], int(reference[2]), thread)
+            if len(choices) == 1:
+                result = choices[0]
+                parameters = urlencode({"thread": result["thread_id"], "entry": result["entry_id"]})
+                return RedirectResponse(f"/?{parameters}#wb-{result['entry_id']}", status_code=303)
+        elif query and root is not None:
             store = None
             if (backend or os.environ.get("THREADDESK_STORAGE")) == "sqlite":
                 store = _svc().store
                 root = Path(store.workspace_path)
-            hits, mode, entry_next = _entry_hits(
-                root, query, "rank" if sort == "relevance" else "newest",
+            hits, mode, entry_next, entry_complete = _entry_hits(
+                root, query, "rank" if sort == "relevance" else sort,
                 thread, entry_cursor or None,
             )
-            threads, thread_next = _thread_hits(
+            classify_hits(hits)
+            if sort == "priority":
+                hits.sort(key=lambda hit: hit["priority"])
+            threads, thread_next, thread_complete = _thread_hits(
                 root, query, thread, thread_cursor or None, store,
             )
             more = _more_link(query, sort, thread or "", entry_next, thread_next)
+            complete = entry_complete and thread_complete and not more and raw == query
         lang = _language(request)
         register = _register(request)
         return templates.TemplateResponse(
@@ -1445,6 +1427,8 @@ def create_app() -> FastAPI:
                 "entries": hits,
                 "threads": threads,
                 "rebuilding": mode == "rebuilding",
+                "choices": choices,
+                "complete": complete,
                 "more": more,
             },
         )
@@ -1458,16 +1442,6 @@ def run(host: str = "127.0.0.1", port: int = 8765, *, open_browser: bool = False
 
     import uvicorn
 
-    def _idle() -> None:
-        while True:
-            time.sleep(60)
-            try:
-                store = ThreadService().store
-                Hausmeister(store).tick(live_snapshot(store))
-            except Exception:
-                continue
-
-    threading.Thread(target=_idle, name="hausmeister-idle", daemon=True).start()
     server = uvicorn.Server(uvicorn.Config(
         create_app(), host=host, port=port, log_level="info", proxy_headers=False,
     ))

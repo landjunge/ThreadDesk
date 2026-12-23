@@ -22,9 +22,10 @@ from threaddesk.core.models import (
 )
 from threaddesk.core.provenance import SourceRecord
 from threaddesk.storage.lifecycle import JsonLifecycleStore
+from threaddesk.storage.paths import default_root
 from threaddesk.storage.whiteboard_read import metadata_row, page_result
 
-DEFAULT_ROOT = Path.home() / ".threaddesk"
+DEFAULT_ROOT = default_root()
 _WORKSPACE_LOCKS: dict[str, threading.RLock] = {}
 _LOCK_REGISTRY = threading.Lock()
 
@@ -39,9 +40,11 @@ def _plain_entry_id(entry_id: str) -> bool:
     )
 
 
-def _lock_exclusive(lock: IO[bytes]) -> None:
+def _lock_exclusive(lock: IO[bytes], *, initialize=True) -> None:
     """Hold the next ordinal until this append has stored its file."""
     if lock.seek(0, os.SEEK_END) == 0:
+        if not initialize:
+            raise InvalidState("management_lock_path")
         lock.write(b" ")
         lock.flush()
     lock.seek(0)
@@ -104,7 +107,7 @@ class JsonStore(JsonLifecycleStore):
             self._recover()
 
     @contextmanager
-    def _locked(self):
+    def _locked(self, *, recover=True):
         with self._mutex:
             if self._lock_depth:
                 self._lock_depth += 1
@@ -125,14 +128,23 @@ class JsonStore(JsonLifecycleStore):
                                              _allow_unc_controls=True)
                 else:
                     tree = _SourceTree(self.root)
-                with tree as source, self._control_lock(source) as (lock, validate):
+                with tree as source, self._control_lock(source, create=recover) as (lock, validate):
                     validate()
-                    _lock_exclusive(lock)
+                    _lock_exclusive(lock, initialize=recover)
                     self._lock_depth = 1
                     self._control_source = source
                     try:
                         validate()
-                        self._recover()
+                        if recover:
+                            self._recover()
+                        else:
+                            try:
+                                self._journal.lstat()
+                            except FileNotFoundError:
+                                pass
+                            else:
+                                raise ManagementError("workplan_snapshot_unavailable",
+                                                      "A workspace commit needs recovery")
                         try:
                             yield
                         except BaseException as exc:
@@ -148,14 +160,16 @@ class JsonStore(JsonLifecycleStore):
                 raise InvalidState("management_control_path") from exc
 
     @contextmanager
-    def _control_lock(self, source):
+    def _control_lock(self, source, *, create):
         if os.name == "nt":
-            with source.control_lock() as result:
+            with source.control_lock(create=create) as result:
                 yield result
             return
         source._check_root()
-        fd = os.open(".management.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK,
-                     0o600, dir_fd=source.fd)
+        flags = os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+        if create:
+            flags |= os.O_CREAT
+        fd = os.open(".management.lock", flags, 0o600, dir_fd=source.fd)
         try:
             before = os.fstat(fd)
             if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
@@ -267,6 +281,15 @@ class JsonStore(JsonLifecycleStore):
     def list_management_operations(self):
         folder = self.root / "management-operations"
         return [self._read_json(path) for path in sorted(folder.glob("*.json"))]
+
+    def list_metadata_operations(self):
+        """Read only the metadata journal used by sync and resolution."""
+        return list(self.iter_metadata_operations())
+
+    def iter_metadata_operations(self):
+        folder = self.root / "management-operations"
+        for path in sorted(folder.glob("metadata_*.json")):
+            yield self._read_json(path)
 
     def get_management_operation(self, operation_id):
         path = self.root / "management-operations" / f"{operation_id}.json"
@@ -654,6 +677,54 @@ class JsonStore(JsonLifecycleStore):
         # No snapshot is promised across this scan/reread or separate pages.
         return page_result(items, len(rows), offset=offset, limit=limit)
 
+    @contextmanager
+    def whiteboard_read_snapshot(self):
+        with self._locked(recover=False):
+            if self.in_transaction:
+                raise ManagementError("workplan_snapshot_unavailable", "A workspace write is active")
+            yield "json"
+
+    def whiteboard_snapshot_thread(self, thread_id):
+        self.require_live_object("thread", thread_id)
+        path = self._thread_path(thread_id)
+        if not path.exists():
+            raise NotFound(f"Thread nicht gefunden: {thread_id}")
+        thread = Thread.from_dict(self._read_workplan_document(path))
+        anchor_path = self.root / "thread-revisions" / f"{thread_id}.json"
+        if anchor_path.exists() or anchor_path.is_symlink():
+            anchor = self._read_workplan_document(anchor_path)
+            if anchor != {"revision": thread.revision, "content_hash": self._thread_digest(thread)}:
+                # The normal get_thread path would reconcile and persist this legacy write.
+                raise ManagementError("workplan_snapshot_unavailable", "Whiteboard revision needs reconciliation")
+        return thread
+
+    def _read_workplan_document(self, path):
+        relative = path.relative_to(self.root).as_posix()
+        source = self._control_source
+        stamp = source.info(relative)
+        return json.loads(source.read(relative, stamp, limit=262144))
+
+    def workplan_status_rows(self, thread_id, *, limit):
+        folder = self._whiteboard_dir(thread_id)
+        if folder != self.whiteboard_dir.resolve() / thread_id:
+            raise InvalidState("workplan_whiteboard_entry")
+        if not folder.exists():
+            return
+        scanned = 0
+        for index, path in enumerate(folder.iterdir()):
+            if index >= limit + 128:
+                raise ManagementError("workplan_scan_limit", "Whiteboard scan exceeds the limit")
+            if path.suffix != ".json":
+                continue
+            scanned += 1
+            if scanned > limit:
+                raise ManagementError("workplan_scan_limit", "Whiteboard scan exceeds the limit")
+            row = self._read_workplan_document(path)
+            if not isinstance(row, dict) or row.get("id") != path.stem:
+                raise InvalidState("workplan_whiteboard_entry")
+            yield {key: row.get(key) for key in
+                   ("id", "thread_id", "created_at", "expires_at", "metadata")}
+
     def append_whiteboard_entry(self, entry: WhiteboardEntry) -> tuple[WhiteboardEntry, bool]:
         with self._locked():
             """Write a new file. An existing contribution is never rewritten."""
@@ -689,6 +760,35 @@ class JsonStore(JsonLifecycleStore):
                     return stored, False
                 finally:
                     _unlock(lock)
+
+    def append_replica_history(self, thread_id, entries):
+        """Stage new immutable replica contributions in the caller's transaction."""
+        if not self.in_transaction:
+            raise RuntimeError("Replica history requires a transaction")
+        self.get_thread(thread_id)
+        folder = self._whiteboard_dir(thread_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        with (folder / ".append.lock").open("a+b") as lock:
+            _lock_exclusive(lock)
+            try:
+                existing = self.list_whiteboard(thread_id)
+                keys = {row.external_key for row in existing if row.external_key}
+                ordinal = max((row.ordinal for row in existing), default=0)
+                for entry in entries:
+                    if (entry.thread_id != thread_id or not entry.id
+                            or entry.id in {".", ".."} or entry.id != Path(entry.id).name
+                            or "\\" in entry.id or not entry.external_key
+                            or not entry.external_key.startswith("metadata:")):
+                        raise InvalidState("whiteboard_id")
+                    path = folder / f"{entry.id}.json"
+                    if entry.external_key in keys or self._staged_exists(path) or path.is_symlink():
+                        raise InvalidState("whiteboard_conflict")
+                    keys.add(entry.external_key)
+                    ordinal += 1
+                    entry.ordinal = ordinal
+                    self._write_json(path, entry.to_dict())
+            finally:
+                _unlock(lock)
 
     def expired_entry_ids(self, thread_id: str, now) -> list[str]:
         """Entry ids past expiry, without the full-list helper."""

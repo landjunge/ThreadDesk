@@ -8,11 +8,11 @@ def test_project_switch_ignores_late_reads_and_save_replies():
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const nodes=new Map();
 function node(){return {value:'',textContent:'',hidden:false,disabled:false,elements:[],
-  replaceChildren(){},append(){},remove(){},scrollIntoView(){}};}
+  children:[],replaceChildren(){this.children=[];},append(...nodes){this.children.push(...nodes);},remove(){},scrollIntoView(){}};}
 function get(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}
 get('metadata-form').elements=[get('description'),get('notes'),node()];
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};};
-const reads=new Map(),writes=[],saved={a:{revision:0,description:'A description',context:{notes:'A notes'}},
+const boards=[],reads=new Map(),writes=[],saved={a:{revision:0,description:'A description',context:{notes:'A notes'}},
  b:{revision:0,description:'B description',context:{notes:'B notes'}}};
 let delayedWrite=null;
 const response=value=>({ok:true,headers:{get:()=> 'application/json'},json:async()=>value});
@@ -38,7 +38,9 @@ const context=vm.createContext({document:{getElementById:get,createElement:node}
   if(path.endsWith('/files'))return response({files:[]});
   if(path.endsWith('/uploads'))return response({uploads:[]});
   if(path.includes('/library?'))return response({records:[]});
-  if(path.endsWith('/whiteboard'))return response({entries:[]});
+  if(path.endsWith('/whiteboard') && boards.length)return response(await boards.shift().promise);
+  if(path.endsWith('/whiteboard'))return response(pid==='a'
+   ? {entries:[],work_ids:['tw-'+'a'.repeat(32)]} : {entries:[]});
   throw Error('Unexpected request '+path);
  }});
 vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),context);
@@ -52,6 +54,7 @@ const submit=()=>get('metadata-form').onsubmit({preventDefault(){}});
  submit();await tick();assert.equal(writes.length,0,'loading metadata must not be submitted');
  second.resolve(saved.b);await pendingB;
  first.resolve(saved.a);await oldA;
+ assert.equal(get('entries').children.length,0);
  assert.equal(get('description').value,'B description');assert.equal(get('notes').value,'B notes');
  submit();await tick();assert.equal(writes[0].pid,'b');assert.equal(writes[0].body.notes,'B notes');
  // A late save reply for B must not replace A's active revision or form state.
@@ -63,7 +66,19 @@ const submit=()=>get('metadata-form').onsubmit({preventDefault(){}});
  const oldest=deferred();reads.set('a',oldest);const oldAgain=select('a');
  await select('b');await select('a');
  oldest.resolve({revision:0,description:'obsolete A',context:{notes:'obsolete A'}});await oldAgain;
+ assert.equal(get('entries').children[0].children[1].textContent,'tw-'+'a'.repeat(32));
  assert.equal(get('description').value,'A description');assert.equal(get('notes').value,'A notes');
+ const slow=deferred(),fast=deferred();boards.push(slow,fast);
+ const stale=vm.runInContext('showEntries()',context),fresh=vm.runInContext('showEntries()',context);
+ fast.resolve({entries:[],metadata_conflict_count:1,work_ids:['tw-'+'b'.repeat(32)]});await fresh;
+ slow.resolve({entries:[],work_ids:['tw-'+'a'.repeat(32)]});await stale;
+ assert.equal(get('entries').children[0].textContent,'Offene Sync-Konflikte: 1');
+ assert.equal(get('entries').children[1].children[1].textContent,'tw-'+'b'.repeat(32));
+ const legacy=deferred();boards.push(legacy);
+ legacy.resolve({entries:[],work_ids:Array.from({length:101},(_,i)=>'tw-'+i.toString(16).padStart(32,'0'))});
+ await vm.runInContext('showEntries()',context);
+ assert.equal(get('entries').children.length,0,'no guessed subset of a historical list');
+ await select('b');assert.equal(get('entries').children.length,0);
  console.log('deferred reads, loading submission, late save and repeated selection protected');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 '''
@@ -128,3 +143,49 @@ const text=n=>n.textContent+' '+n.children.map(text).join(' ');
     result = subprocess.run(['node', '-e', script, str(source)], capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
     assert 'cannot displace a pending new search' in result.stdout
+
+
+def test_status_poll_replaces_one_alert_and_clears_stale_errors():
+    script = r"""
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+let refresh, observed, changes = 0;
+const missing = {state:'disconnected', error:'sync_credentials_missing'};
+const state = {dataset:{statusUrl:'/local', stateLabels:'{"ready":"Ready","disconnected":"Offline"}'}};
+let text = 'Missing token';
+const alert = {dataset:{missing:'Missing token'},
+  get textContent(){return text;}, set textContent(value){changes++; text = value;}};
+const rows = [];
+const nodes = {'desktop-sync-status':state, 'desktop-sync-error':alert,
+  'desktop-sync-worker':{},'desktop-sync-issues':{replaceChildren(){rows.length=0;}, append(line){rows.push(line.textContent);}}};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
+  document:{getElementById:id=>nodes[id], createElement:()=>({}), querySelector:()=>null, querySelectorAll:()=>[]}, window:{setInterval(fn){refresh=fn;}},
+  fetch:async url=>({ok:url==='/local' && !!observed, json:async()=>({status:observed})})
+});
+(async()=>{
+  observed = missing;
+  await refresh();
+  assert.equal(changes, 0);
+  assert.equal(alert.dataset.error, 'sync_credentials_missing');
+  observed = {state:'ready'};
+  await refresh();
+  assert.equal(text, '');
+  assert.equal(state.textContent, 'Ready');
+  observed = {state:'disconnected', error:'HTTPStatusError', http_status:403, detail:'Denied',
+    issues:['problem'], missing_files:['missing.txt']};
+  await refresh();
+  await refresh();
+  assert.equal(text, 'HTTPStatusError 403 Denied');
+  assert.deepEqual(rows, ['problem','missing.txt']);
+  observed = missing;
+  await refresh();
+  assert.deepEqual(rows, []);
+  assert.equal(text, 'Missing token');
+  assert.equal(alert.dataset.error, 'sync_credentials_missing');
+  observed = null;
+  await refresh();
+  assert.equal(text, '');
+  assert.equal(state.textContent, 'Offline');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    js = Path(__file__).parents[1] / 'src/threaddesk/ui/static/server-sync.js'
+    subprocess.run(['node', '-e', script, str(js)], check=True, timeout=15)

@@ -33,6 +33,34 @@ def change(core,tid,**fields):
         core.store.save_thread(thread)
 
 
+def test_replica_history_single_scan_and_conflict_atomicity(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'history'))
+    tid = core.create('Project').id
+    store = core.store
+    scans = []
+    original = store.list_whiteboard
+
+    def scan(thread_id, **kw):
+        scans.append(thread_id)
+        return original(thread_id, **kw)
+
+    monkeypatch.setattr(store, 'list_whiteboard', scan)
+
+    def entry(i):
+        return WhiteboardEntry(id=f'e{i}', thread_id=tid, actor='owner', actor_type='human',
+            entry_type='note', content=f'Note {i}', created_at='2026-12-01T12:00:00+00:00',
+            external_key=f'metadata:{i}', metadata={'sync_origin':f'source:{i}'})
+
+    with store.transaction():
+        store.append_replica_history(tid, [entry(i) for i in range(80)])
+    assert scans == [tid]
+    assert [e.ordinal for e in original(tid)] == list(range(1, 81))
+    with pytest.raises(InvalidState, match='whiteboard_conflict'):
+        with store.transaction():
+            store.append_replica_history(tid, [entry(81), entry(1)])
+    assert len(original(tid)) == 80
+
+
 class Wire:
     def __init__(self,core,tid):
         self.core,self.tid=core,tid
@@ -406,6 +434,81 @@ def test_relocated_imported_graph_ids_cannot_overwrite_foreign_scope(pair):
     assert remote.get_node(unrelated.id).metadata['thread_id']==foreign_thread.id
 
 
+def test_json_status_skips_unrelated_receipts(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'status'))
+    tid = core.create('Project').id
+    with core.store.transaction():
+        core.store.save_management_operation('command-other', {'kind': 'command'})
+    read = core.store._read_json
+    opened = []
+
+    def observe(path):
+        if path.parent.name == 'management-operations':
+            opened.append(path.name)
+        return read(path)
+
+    monkeypatch.setattr(core.store, '_read_json', observe)
+    assert list_conflicts(core, tid) == []
+    assert 'command-other.json' not in opened
+    assert {'kind': 'command'} in core.store.list_management_operations()
+
+
+def test_legacy_checkpoint_references_only_normalized_for_new_sync(pair, tmp_path):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={'note': 'keep'}, external_key='first')
+    replica.sync_once(wire.http, pid, 'token')
+    base = json.loads(replica.db.execute('SELECT base FROM checkpoint').fetchone()[0])
+    entry = next(iter(base['whiteboard'].values()))
+    entry['metadata'].update(work_id='old', bridge_work_id='tw-' + 'b' * 32)
+    with pytest.raises(SyncError, match='work reference'):
+        validate_document(base)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET base=?', (json.dumps(base),))
+    change(local, tid, notes='after')
+    result = replica.sync_once(wire.http, pid, 'token')
+    assert result['state'] == 'synced' and remote.get(pid).context.notes == 'after'
+    saved, pending = replica.db.execute('SELECT base,pending FROM checkpoint').fetchone()
+    assert pending is None and len(wire.calls) == 2
+    metadata = next(iter(json.loads(saved)['whiteboard'].values()))['metadata']
+    assert metadata['note'] == 'keep'
+    assert 'work_id' not in metadata and 'bridge_work_id' not in metadata
+
+
+@pytest.mark.parametrize('bad_side', ['base', 'document'])
+def test_invalid_pending_reference_preserved_without_network(pair, tmp_path, bad_side):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={}, external_key='first')
+    payload = dict(project_id=pid, operation_id='historic', base=export_document(local, tid),
+                   document=export_document(local, tid))
+    next(iter(payload[bad_side]['whiteboard'].values()))['metadata']['work_id'] = 'old'
+    raw = json.dumps(payload)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET pending=?', (raw,))
+    with pytest.raises(SyncError, match='work reference'):
+        replica.sync_once(wire.http, pid, 'token')
+    assert wire.calls == [] and wire.get_codes == []
+    assert replica.db.execute('SELECT pending FROM checkpoint').fetchone()[0] == raw
+
+
+def test_long_notes_preserve_other_thread_limits():
+    document = _empty()
+    document['thread']['notes'] = 'ü' * 1_000_000
+    assert validate_document(document)['thread']['notes'] == 'ü' * 1_000_000
+    for field, length in [('title', 100_001), ('description', 100_001), ('notes', 1_000_001)]:
+        with pytest.raises(SyncError, match='Invalid thread text'):
+            validate_document({**document, 'thread': {field: 'x' * length}})
+
+
 def test_portable_edit_chain_and_diverging_successors(pair):
     from threaddesk.services.whiteboard_lifecycle import WhiteboardService, effective_entries
     local, tid, remote, pid = pair
@@ -463,3 +566,70 @@ def test_unresolved_edit_not_exported(pair):
                                 'entry_id': 'missing', 'previous_entry_id': 'missing'}})
     with pytest.raises(SyncError, match="Unresolved correction"):
         export_document(local, tid)
+
+
+def test_background_lost_response_stops_before_replay(pair, tmp_path):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    change(local, tid, notes='sent once')
+    wire = Wire(remote, pid)
+    wire.lose = True
+    for attempt in range(2):
+        replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+        if not attempt:
+            replica.seed_base(export_document(remote, pid))
+        try:
+            with pytest.raises(SyncError if attempt else httpx.ReadError) as error:
+                replica.sync_once(wire.http, pid, 'token')
+            assert background_failure(error.value, replica) == {
+                'state': 'metadata_blocked', 'error': 'metadata_unconfirmed'}
+            assert len(wire.calls) == len(wire.get_codes) == 1
+            assert remote.get(pid).context.notes == 'sent once'
+            if attempt:
+                assert local.get(tid).context.notes == 'later'
+            change(local, tid, notes='later')
+        finally:
+            replica.close()
+
+
+@pytest.mark.parametrize('field,code', [('notes', 'metadata_notes_too_large'), ('prompts', 'metadata_too_large')])
+def test_background_rejects_oversize_before_write(pair, tmp_path, field, code):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    value = 'ü'*1_000_001 if field == 'notes' else [{'pad': 'ü'*4_194_304}]
+    change(local, tid, **{field: value})
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+    try:
+        with pytest.raises(SyncError) as error:
+            replica.sync_once(wire.http, pid, 'token')
+        assert background_failure(error.value, replica) == {
+            'state': 'metadata_blocked', 'http_status': 413, 'error': code}
+        assert not replica.has_pending() and not wire.calls and not wire.get_codes
+        assert getattr(local.get(tid).context, field) == value
+    finally:
+        replica.close()
+
+
+def test_background_post_413_survives_restart(pair, tmp_path):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    change(local, tid, notes='kept')
+    calls = []
+
+    def reject(request):
+        calls.append(request.method)
+        return httpx.Response(304 if request.method == 'GET' else 413)
+
+    with httpx.Client(base_url='https://sync.example', transport=httpx.MockTransport(reject)) as http:
+        for _ in range(2):
+            replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+            try:
+                with pytest.raises((httpx.HTTPStatusError, SyncError)) as error:
+                    replica.sync_once(http, pid, 'token')
+                assert background_failure(error.value, replica) == {
+                    'state': 'metadata_blocked', 'error': 'sync_too_large', 'http_status': 413}
+                assert calls == ['GET', 'POST']
+                assert local.get(tid).context.notes == 'kept'
+            finally:
+                replica.close()

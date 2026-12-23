@@ -1,0 +1,20 @@
+{% set prefix = 'github.' %}
+<strong>{{ info.repository }}</strong>
+{% if info.state != 'matched' %}
+  <span role="alert">{{ t(prefix ~ info.state) }}</span>
+{% else %}
+  <div>{{ t('github.local') }} <code>{{ info.branch }}</code></div>
+  <div>{{ t('github.commit') }} <code>{{ info.commit }}</code></div>
+  <div>{{ t('github.pr') }}
+    {% if info.pr.startswith('#') %}
+      <a href="https://github.com/{{ info.repository }}/pull/{{ info.pr[1:] }}" target="_blank"
+         rel="noopener noreferrer">{{ info.pr }}</a> · {{ t(prefix ~ info.pr_state) }}
+    {% else %}
+      {{ t(prefix ~ info.pr) }}
+    {% endif %}
+    · {{ t('github.checks') }} <b>{{ t(prefix ~ info.checks) }}</b>
+  </div>
+  <div>{{ t('github.pushed') }} {{ t(prefix ~ info.pushed) }}
+    · {{ t('github.merge') }} {{ t(prefix ~ info.merged) }}
+    · {{ t('github.installed') }} {{ t(prefix ~ info.installed) }}</div>
+{% endif %}

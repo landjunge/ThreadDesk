@@ -4,10 +4,10 @@
   // space without squeezing compact family canvases below readable density.
   const fit = (points, width, height, padding = 56) => {
     if (!points.length) return null;
-    const left = Math.min(...points.map(p => p.x - p.r));
-    const right = Math.max(...points.map(p => p.x + p.r));
-    const top = Math.min(...points.map(p => p.y - p.r));
-    const bottom = Math.max(...points.map(p => p.y + p.r));
+    const left = Math.min(...points.map(p => p.x - (p.halfWidth ?? p.r)));
+    const right = Math.max(...points.map(p => p.x + (p.halfWidth ?? p.r)));
+    const top = Math.min(...points.map(p => p.y - (p.halfHeight ?? p.r)));
+    const bottom = Math.max(...points.map(p => p.y + (p.halfHeight ?? p.r)));
     const scale = Math.max(0.04, Math.min(2,
       Math.max(1, width - padding * 2) / Math.max(1, right - left),
       Math.max(1, height - padding * 2) / Math.max(1, bottom - top)));
@@ -35,6 +35,11 @@
         const below = {x, y: item.y + item.radius + 12};
         const above = {x, y: item.y - item.radius - item.height - 12};
         const choices = [below, above];
+        // At overview scale a full 12 px gap may hide a two-line title.
+        // Try 8 px on either side, retaining all shape and label checks.
+        if (item.priority < 3) {
+          choices.push({x, y: below.y - 4}, {x, y: above.y + 4});
+        }
         // Keep ordinary labels near their nodes while trying both sides.
         for (const sign of [-1, 1]) {
           choices.push({x: item.x + sign * (item.halfWidth + 10) - (sign < 0 ? item.width : 0),

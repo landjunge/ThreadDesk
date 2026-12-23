@@ -25,15 +25,15 @@ def replica_state(book, thread_id, config):
     return identity, book.root / 'replicas' / thread_id / hashlib.sha256(identity.encode()).hexdigest()
 
 
-def synchronize_lifecycle(core, thread_id):
+def synchronize_lifecycle(core, thread_id, *, background=False):
     from threaddesk.server_sync.desktop import BindingBook
 
     with BindingBook(core).sync_lease(thread_id):
-        return _synchronize_lifecycle(core, thread_id)
+        return _synchronize_lifecycle(core, thread_id, background=background)
 
 
-def _synchronize_lifecycle(core, thread_id):
-    from threaddesk.server_sync.desktop import BindingBook, _BOOK_LOCK, _RUN_LOCKS, _http_client
+def _synchronize_lifecycle(core, thread_id, *, background=False):
+    from threaddesk.server_sync.desktop import BindingBook, _BOOK_LOCK, _RUN_LOCKS, _has_token, _http_client
     from threaddesk.server_sync.metadata import MetadataReplica
     import threading
 
@@ -49,15 +49,20 @@ def _synchronize_lifecycle(core, thread_id):
         config = book.load(thread_id)
         if not config or not config.get('project_id'):
             raise ManagementError('sync_binding_required', 'An existing bound remote project is required.')
+        if not _has_token(config):
+            raise ManagementError('sync_credentials_missing', 'Restore the project HTTPS access first.')
         pid = _id(config['project_id'])
         identity, directory = replica_state(book, thread_id, config)
         from threaddesk.server_sync.reauth import claim_sync
         claim_sync(book, thread_id, config)
         replica = MetadataReplica(core, thread_id, directory / 'metadata', remote_identity=identity,
-                                  existing_identity=config.get('_checkpoint', {}).get('metadata_id'))
+                                  existing_identity=config.get('_checkpoint', {}).get('metadata_id'), background=background)
         if config.get('bootstrap_document') is not None:
             replica.seed_base(config['bootstrap_document'])
-        with _http_client(base_url=config['url'], timeout=10, follow_redirects=False, trust_env=False) as http:
+        # Initial history import on a legacy server may durably write hundreds of entries.
+        import httpx
+        timeout = httpx.Timeout(10, read=180)
+        with _http_client(base_url=config['url'], timeout=timeout, follow_redirects=False, trust_env=False) as http:
             result = replica.sync_once(http, pid, config['token'])
         document = result['document']
         status = {'state': 'conflict' if result['state'] == 'conflict' else 'metadata_only',
@@ -76,6 +81,12 @@ def _synchronize_lifecycle(core, thread_id):
                 'mode':'lifecycle_metadata', 'error':exc.code, 'files_transferred':False})
         raise
     except Exception as exc:
+        if background and config is not None:
+            from threaddesk.server_sync.desktop import background_failure
+            status = background_failure(exc, replica)
+            if status:
+                book.record(thread_id, config['config_id'], status)
+                return status
         if config is not None:
             book.record(thread_id, config['config_id'], {'state':'disconnected',
                 'mode':'lifecycle_metadata', 'error':type(exc).__name__, 'files_transferred':False})

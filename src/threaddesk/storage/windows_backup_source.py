@@ -290,7 +290,7 @@ class WindowsSourceTree:
                 raise ValueError("Backup-Quellverzeichnis wurde ausgetauscht.")
 
     @contextmanager
-    def control_lock(self):
+    def control_lock(self, *, create=True):
         """Only JsonStore's fixed lock; no general pathname-writing API.
 
         UNC controls use the same native identity/no-reparse requirements;
@@ -303,7 +303,7 @@ class WindowsSourceTree:
         try:
             self._check_root()
             handle = self.api._child(self.root, ".management.lock", access=0xC0100000,
-                                     share=3, disposition=3)  # FILE_OPEN_IF
+                                     share=3, disposition=3 if create else 1)  # FILE_OPEN_IF / FILE_OPEN
             before = self.api.stamp(handle)
             if not stat.S_ISREG(before[2]):
                 raise ValueError("Ungültige JSON-Sperrdatei.")

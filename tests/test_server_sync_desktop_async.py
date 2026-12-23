@@ -21,7 +21,7 @@ from threaddesk.storage.sqlite_store import SQLiteStore
 class BoundConnection:
     def __init__(self,connection):
         self.connection=connection
-        self.owner=threading.get_ident()
+        self.owner=threading.current_thread()
         self.closed=False
         self.close_thread=None
 
@@ -29,17 +29,17 @@ class BoundConnection:
         value=getattr(self.connection,name)
         if not callable(value):return value
         def owned(*args,**kwargs):
-            assert threading.get_ident()==self.owner,'SQLite connection crossed worker threads'
+            assert threading.current_thread()==self.owner,'SQLite connection crossed worker threads'
             assert not self.closed
             return value(*args,**kwargs)
         return owned
 
     def close(self):
-        assert threading.get_ident()==self.owner,'SQLite connection closed from another thread'
+        assert threading.current_thread()==self.owner,'SQLite connection closed from another thread'
         assert not self.closed
         self.connection.close()
         self.closed=True
-        self.close_thread=threading.get_ident()
+        self.close_thread=threading.current_thread()
 
 
 def routes(tmp_path,backend):
@@ -52,12 +52,14 @@ def routes(tmp_path,backend):
     app=FastAPI()
     created=[]
     connections=[]
+    # Separate TestClient contexts may recycle a terminated loop thread’s numeric ID.
+    # Keep the actual objects alive for ownership comparisons across both contexts.
     loop_threads=set()
 
     @app.middleware('http')
     async def observe_loop(request,call_next):
         request.state.loop_thread = threading.current_thread()
-        loop_threads.add(threading.get_ident())
+        loop_threads.add(threading.current_thread())
         return await call_next(request)
 
     @app.get('/unrelated-status')
@@ -65,7 +67,7 @@ def routes(tmp_path,backend):
         return {'available':True}
 
     def factory():
-        owner=threading.get_ident()
+        owner=threading.current_thread()
         store=backend(workspace)
         created.append(owner)
         if hasattr(store,'connection'):
@@ -73,15 +75,15 @@ def routes(tmp_path,backend):
             connections.append(store.connection)
         original=store.get_thread
         def owned_get(thread_id, **options):
-            assert threading.get_ident()==owner,'Core crossed worker threads'
+            assert threading.current_thread()==owner,'Core crossed worker threads'
             return original(thread_id, **options)
         store.get_thread=owned_get
         return ThreadService(store)
 
     def render(request:Request,extra):
-        # A new worker can reuse a previous TestClient loop's numeric thread ID.
         assert threading.current_thread() is not request.state.loop_thread
-        return JSONResponse({'binding':extra['sync_binding'],'render_thread':threading.get_ident()})
+        assert threading.current_thread() not in loop_threads
+        return JSONResponse({'binding':extra['sync_binding'],'render_thread':id(threading.current_thread())})
 
     install_routes(app,factory,render)
     return app,tid,root,created,connections,loop_threads
@@ -94,8 +96,8 @@ def test_manual_action_keeps_unrelated_status_and_binding_status_responsive(tmp_
     entered=threading.Event();release=threading.Event();manual_threads=[]
 
     def blocked(core,thread_id):
-        manual_threads.append(threading.get_ident())
-        assert threading.get_ident() not in loop_threads
+        manual_threads.append(threading.current_thread())
+        assert threading.current_thread() not in loop_threads
         core.get(thread_id)
         entered.set()
         if not release.wait(5):raise AssertionError('Manual sync was not released')
@@ -124,7 +126,7 @@ def test_manual_action_keeps_unrelated_status_and_binding_status_responsive(tmp_
                 release.set()
             result=await manual
             assert result.status_code==200,result.text
-            assert result.json()['render_thread']==manual_threads[0]
+            assert result.json()['render_thread']==id(manual_threads[0])
 
     asyncio.run(scenario())
     assert len(created)==2 and all(owner not in loop_threads for owner in created)
@@ -137,7 +139,7 @@ def test_manual_failure_closes_its_worker_owned_service(tmp_path,backend):
     app,tid,root,created,connections,loop_threads=routes(tmp_path,backend)
 
     def fail(core,thread_id):
-        assert threading.get_ident() not in loop_threads
+        assert threading.current_thread() not in loop_threads
         core.get(thread_id)
         raise RuntimeError('Injected manual synchronization failure')
 

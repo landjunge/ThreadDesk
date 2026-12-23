@@ -42,8 +42,65 @@ export function mountFamilyRow({row, host, selfId = "threaddesk", locale = "de",
   return row;
 }
 
-/* Magnet mode (shared family window frame): a small toolbar toggle, shown only in the packaged app
- * that offers the native magnet API. Green = on. Work plan 7bb627e45ec3, design d08b73529010. */
+/* Title-bar switches for the two side columns (family design #811): each side collapses on its own and
+ * the choice is remembered per side. The columns keep one fixed width; hidden columns give it to the centre. */
+export function mountSideToggles({host, locale = "de", storage} = {}) {
+  if (!host) return null;
+  const de = locale !== "en", doc = host.ownerDocument, root = doc.documentElement;
+  const read = key => { try { return (storage ?? globalThis.localStorage).getItem(key) === "hidden"; } catch { return false; } };
+  const write = (key, hidden) => { try { (storage ?? globalThis.localStorage).setItem(key, hidden ? "hidden" : "shown"); } catch { /* storage blocked */ } };
+  const sides = [
+    ["left", de ? "Linke Seitenleiste ein-/ausblenden" : "Show or hide the left sidebar", "M2 3h13v11H2zM6 3v11"],
+    ["right", de ? "Rechte Seitenleiste ein-/ausblenden" : "Show or hide the right sidebar", "M2 3h13v11H2zM11 3v11"],
+  ];
+  const desktop = window.__THREADDESK_MAC_SHELL__;
+  const panels = [];
+  function fit() {
+    // Match MainSplitController.panelAvailability. Folding for lack of
+    // space must never overwrite a deliberate collapse.
+    let room = window.innerWidth - 670;
+    for (const panel of panels) {
+      const exists = Boolean(doc.querySelector(panel.selector));
+      panel.button.hidden = !exists;
+      panel.button.disabled = !exists || room < 293;
+      const hidden = panel.collapsed || panel.button.disabled;
+      panel.apply(hidden);
+      if (!hidden) room -= 293;
+    }
+    doc.dispatchEvent(new Event("td-panels-changed"));
+  }
+  for (const [side, label, d] of sides) {
+    const key = `threaddesk.side.${side}`;
+    const button = doc.createElement("button"); button.type = "button"; button.className = "td-side-toggle";
+    button.dataset.side = side; button.title = label; button.setAttribute("aria-label", label);
+    const ns = "http://www.w3.org/2000/svg", svg = doc.createElementNS(ns, "svg"), path = doc.createElementNS(ns, "path");
+    svg.setAttribute("viewBox", "0 0 17 17"); svg.setAttribute("width", "17"); svg.setAttribute("height", "17");
+    svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", d); path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.6"); svg.append(path); button.append(svg);
+    const apply = hidden => {
+      if (hidden) root.dataset[`side${side === "left" ? "Left" : "Right"}`] = "hidden";
+      else delete root.dataset[`side${side === "left" ? "Left" : "Right"}`];
+      button.setAttribute("aria-pressed", String(!hidden));
+    };
+    const panel = {button, apply, collapsed:read(key), selector:side === "left" ? ".sidebar" : ".desk-side"};
+    panels.push(panel);
+    if (!desktop) apply(panel.collapsed);
+    button.addEventListener("click", () => {
+      const hidden = root.dataset[`side${side === "left" ? "Left" : "Right"}`] !== "hidden";
+      panel.collapsed = hidden;
+      write(key, hidden);
+      if (desktop) fit(); else apply(hidden);
+    });
+    host.append(button);
+  }
+  if (desktop) {
+    fit();
+    window.addEventListener("resize", fit);
+    doc.addEventListener("htmx:afterSettle", fit);
+  }
+  return host;
+}
+
 export function mountMagnetToggle({host, api, locale = "de"} = {}) {
   if (!host || !api || typeof api.magnetToggle !== "function" || typeof api.magnetState !== "function") return null;
   const de = locale !== "en", doc = host.ownerDocument;
@@ -62,8 +119,24 @@ export function mountMagnetToggle({host, api, locale = "de"} = {}) {
       : "Magnet aus: dieses Fenster bewegt sich allein") : (on ? "Magnet on: family windows move together"
       : "Magnet off: this window moves alone");
   };
-  button.addEventListener("click", () => api.magnetToggle().then(show, () => {}));
+  let pending = false;
+  async function refresh(toggle = false) {
+    if (pending) return;
+    pending = true;
+    try {
+      show(await (toggle ? api.magnetToggle() : api.magnetState()));
+      button.disabled = false;
+    } catch {
+      button.disabled = true;
+      button.removeAttribute("aria-pressed");
+      button.title = button.ariaLabel = de ? "Magnet nicht verfügbar" : "Magnet unavailable";
+    } finally { pending = false; }
+  }
+  button.disabled = true;
+  button.addEventListener("click", () => refresh(true));
+  window.addEventListener("focus", () => refresh());
+  window.addEventListener("td-magnet-change", () => refresh());
   host.append(button);
-  api.magnetState().then(show, () => {});
+  refresh();
   return button;
 }
