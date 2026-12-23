@@ -72,7 +72,7 @@ def _named_copy(service, record, document):
 def validate_open_request(arguments):
     if (not isinstance(arguments, dict)
             or set(arguments) != {"action", "id", "operation_id", "expected_revision"}
-            or arguments.get("action") != "open"):
+            or arguments.get("action") not in ("open", "reveal")):
         state.fail("validation_error", "Ungültige Öffnungsanfrage.")
     validation.operation_id(arguments["operation_id"])
     validation.record_id(arguments["id"])
@@ -118,9 +118,54 @@ def open_file(service, record_id, *, operation_id, expected_revision):
         document["operations"][operation_id] = {"request_hash": request_hash, "result": receipt,
                                                 "recorded_at": now_iso()}
         state.write_state(service.root, document)
+    result = _launch(service, operation_id, ["/usr/bin/open", "-a", handler, "--", str(target)])
+    from threaddesk.services.library_activity import opened
+    result["activity"] = opened(service.store, result)
+    try:
+        with service.store.transaction():
+            document = state.read_state(service.root)
+            document["operations"][operation_id]["result"]["activity"] = result["activity"]
+            state.write_state(service.root, document)
+    except (OSError, ValueError, ThreadDeskError):
+        # The earlier launch receipt is already durable. A derived annotation
+        # failure cannot turn that confirmed request into an apparent rollback.
+        result["activity_receipt_status"] = "pending"
+    return result
+
+
+def reveal_file(service, record_id, *, operation_id, expected_revision):
+    """Reveal verified storage only. Relative import names do not identify a local source."""
+    from threaddesk.services.library_files.location import reveal_command
+
+    request = validate_open_request({"action": "reveal", "id": record_id,
+                                     "operation_id": operation_id,
+                                     "expected_revision": expected_revision})
+    digest = service._request_hash(request)
+    with service.store.transaction():
+        document = state.read_state(service.root)
+        previous = document["operations"].get(operation_id)
+        if previous:
+            return service._replay(previous, digest)
+        record = service.info(record_id)
+        service._check_revision(record, expected_revision)
+        blob, _ = service.importer.open_record(record_id)
+        argv = reveal_command(blob)
+        # Reserve before dispatch so a timeout or interrupted response never
+        # causes a second Finder window. Revealing is not a content access.
+        receipt = {"operation_id": operation_id, "action": "reveal", "record_id": record_id,
+                   "revision": record["revision"], "duplicate": False, "status": "unknown",
+                   "sha256": record["sha256"], "launch_requested_at": now_iso(),
+                   "human_read_confirmed": False}
+        document["operations"][operation_id] = {"request_hash": digest, "result": receipt,
+                                                "recorded_at": now_iso()}
+        state.write_state(service.root, document)
+    return _launch(service, operation_id, argv)
+
+
+def _launch(service, operation_id, argv):
     opener = service.opener or subprocess.run
     try:
-        completed = opener(["/usr/bin/open", "-a", handler, "--", str(target)],
+        completed = opener(argv,
                            capture_output=True, text=True, timeout=15, check=False)
         status = "launch_requested" if completed.returncode == 0 else "failed"
         error = "" if completed.returncode == 0 else "external_open_failed"
@@ -134,15 +179,4 @@ def open_file(service, record_id, *, operation_id, expected_revision):
         saved["result"].update(status=status, error=error, completed_at=now_iso())
         state.write_state(service.root, document)
         result = dict(saved["result"])
-    from threaddesk.services.library_activity import opened
-    result["activity"] = opened(service.store, result)
-    try:
-        with service.store.transaction():
-            document = state.read_state(service.root)
-            document["operations"][operation_id]["result"]["activity"] = result["activity"]
-            state.write_state(service.root, document)
-    except (OSError, ValueError, ThreadDeskError):
-        # The earlier launch receipt is already durable. A derived annotation
-        # failure cannot turn that confirmed request into an apparent rollback.
-        result["activity_receipt_status"] = "pending"
     return result

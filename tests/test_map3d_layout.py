@@ -61,6 +61,27 @@ def test_layout_has_distinct_3d_positions():
     loose = positions["doc-loose"]
     assert any(v != 0 for v in loose)
 
+def test_weighted_links_and_side_view_volume():
+    script = r"""
+global.window = {};
+require(process.argv[1] + '/map3d-layout.js');
+const layout = window.ThreadDeskMap3dLayout;
+const nodes = Array.from({length:42},(_,i)=>({id:String(i),title:String(i),kind:'task',metadata:{project_id:'group'}}));
+const links = nodes.slice(1).map(n=>({source_id:'0',target_id:n.id}));
+const test = layout(nodes,links);
+for(const axis of ['x','y','z']) {
+  const values = Array.from(test.values(),p=>p[axis]);
+  if(Math.max(...values)-Math.min(...values)<25) throw Error('flat axis '+axis);
+}
+function length(count) {
+  const map = layout(nodes.slice(0,2),Array(count).fill(links[0]));
+  const a=map.get('0'),b=map.get('1');
+  return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
+}
+if(!(length(4)<length(1) && length(4)>7)) throw Error('weight or clearance');
+"""
+    subprocess.run(["node", "-e", script, str(STATIC)], check=True, timeout=20)
+
 
 def test_map_viewport_in_occluded_window():
     script = r"""

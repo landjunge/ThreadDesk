@@ -7,14 +7,47 @@ import sqlite3
 from threaddesk.core.errors import ManagementError, ThreadDeskError
 from threaddesk.core.models import now_iso
 from threaddesk.services.library_import import LibraryImporter
-from threaddesk.services.library_index import LibraryIndex, LibrarySearchError
+from threaddesk.services.library_index import (
+    VERSION_SCOPES,
+    LibraryIndex,
+    LibrarySearchError,
+)
 
-READ_ACTIONS = frozenset({"status", "search", "list", "info", "preview", "formats", "operation", "import_status", "sources"})
-WRITE_ACTIONS = frozenset({"import", "resume", "reindex", "rename", "copy", "move", "assign", "trash", "restore", "open", "refresh_sources"})
+READ_ACTIONS = frozenset({"status", "search", "list", "info", "preview", "formats", "operation", "import_status", "sources", "open_tasks"})
+WRITE_ACTIONS = frozenset({"import", "resume", "reindex", "rename", "copy", "move", "assign", "trash", "restore", "open", "reveal", "refresh_sources"})
 _FIELDS = {"action", "id", "query", "limit", "offset", "thread_id", "node_id", "folder", "sort",
            "entity_type", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed",
+           "owner_id", "updated_at_from", "updated_at_to",
+           "version_scope",
            "operation_id", "expected_revision", "data"}
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+_SEARCH_ERROR_MESSAGES = {
+    "index_stale": "The saved library index is stale. Search is temporarily unavailable.",
+    "index_failed": "The saved library index failed. Search is unavailable.",
+    "index_unavailable": "The saved library index could not be read.",
+}
+
+
+def translate_library_error(exc):
+    """Project library-domain failures into the existing public error contract."""
+    if isinstance(exc, ManagementError):
+        return exc
+    if isinstance(exc, LibrarySearchError):
+        if exc.code in ("invalid_search_limit", "invalid_search_filter", "index_missing"):
+            return ManagementError(exc.code, exc.code)
+        if exc.code not in _SEARCH_ERROR_MESSAGES:
+            return ManagementError("index_unavailable", "The saved library index could not be read.")
+        message = _SEARCH_ERROR_MESSAGES[exc.code]
+        message = f"{exc.code}: {message}"
+        return ManagementError(exc.code, message)
+    if isinstance(exc, ThreadDeskError):
+        return ManagementError(getattr(exc, "code", "invalid_state"), str(exc))
+    return ManagementError(
+        "library_unavailable",
+        "Library operation could not be confirmed.",
+        error_type=type(exc).__name__,
+    )
 
 
 def _invalid(message="Invalid library command"):
@@ -31,13 +64,7 @@ class LibraryApplication:
         try:
             return self._call(arguments, read_only=read_only)
         except (ManagementError, LibrarySearchError, ThreadDeskError, OSError, ValueError, TypeError, sqlite3.Error) as exc:
-            if isinstance(exc, ManagementError):
-                error = exc
-            elif isinstance(exc, (LibrarySearchError, ThreadDeskError)):
-                error = ManagementError(getattr(exc, "code", "invalid_state"), str(exc))
-            else:
-                error = ManagementError("library_unavailable", "Library operation could not be confirmed.",
-                                        error_type=type(exc).__name__)
+            error = translate_library_error(exc)
             from threaddesk.services.library_operation import LibraryOperationBinding
             try:
                 LibraryOperationBinding(self.store).rejected(arguments, error)
@@ -60,12 +87,14 @@ class LibraryApplication:
             "operation": {"operation_id"}, "import_status": {"operation_id", "offset", "limit"},
             "import": {"operation_id", "data"}, "resume": {"operation_id"},
             "reindex": {"operation_id"}, "open": {"id", "operation_id", "expected_revision"},
+            "reveal": {"id", "operation_id", "expected_revision"},
             "list": {"thread_id", "node_id", "folder", "sort", "include_trashed", "limit", "offset"},
-            "search": {"query", "entity_type", "limit", "offset", "thread_id", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed"},
+            "search": {"query", "entity_type", "limit", "offset", "thread_id", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed", "version_scope"},
+            "open_tasks": {"thread_id", "owner_id", "updated_at_from", "updated_at_to", "limit", "offset"},
         }.get(action, {"id", "operation_id", "expected_revision", "data"})
         if set(args) - allowed:
             _invalid("Unexpected fields for library action")
-        for key in ("query", "entity_type", "folder", "sort", "kind", "date_from", "date_to", "assignment"):
+        for key in ("query", "entity_type", "folder", "sort", "kind", "date_from", "date_to", "assignment", "updated_at_from", "updated_at_to"):
             if key in args and (not isinstance(args[key], str) or len(args[key].encode()) > 2000):
                 _invalid()
         if "data" in args and (not isinstance(args["data"], dict) or len(str(args["data"])) > 131072):
@@ -77,7 +106,7 @@ class LibraryApplication:
             _invalid("Invalid page size")
         if "include_trashed" in args and type(args["include_trashed"]) is not bool:
             _invalid()
-        for key in ("id", "thread_id", "node_id", "project_id", "operation_id"):
+        for key in ("id", "thread_id", "node_id", "project_id", "owner_id", "operation_id"):
             if key in args and (not isinstance(args[key], str) or not _ID.fullmatch(args[key])):
                 _invalid("Invalid identifier")
         if action in WRITE_ACTIONS and not args.get("operation_id"):
@@ -126,6 +155,9 @@ class LibraryApplication:
             from threaddesk.build_info import SOURCE_COMMIT, BUILD_ID
             result["build"] = {"version": __version__, "source_commit": SOURCE_COMMIT, "build_id": BUILD_ID}
             return result
+        if action == "open_tasks":
+            from threaddesk.services.open_tasks import query_open_tasks
+            return query_open_tasks(self.store, **args)
         if action in {"sources", "refresh_sources"}:
             from threaddesk.services.library_watch import LibrarySourceWatch
             watch = LibrarySourceWatch(self.store)
@@ -159,9 +191,11 @@ class LibraryApplication:
             query = args.pop("query", "")
             if not isinstance(query, str) or not query.strip() or len(query.encode()) > 1000:
                 _invalid("A bounded search query is required")
-            allowed = {"limit", "offset", "thread_id", "entity_type", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed"}
+            allowed = {"limit", "offset", "thread_id", "entity_type", "project_id", "kind", "date_from", "date_to", "assignment", "include_trashed", "version_scope"}
             if set(args) - allowed:
                 _invalid()
+            if "version_scope" in args and args["version_scope"] not in VERSION_SCOPES:
+                _invalid("Invalid library version scope")
             args.setdefault("entity_type", "all")
             return {"hits": self.index.search(query, **args), "index": self.index.status()}
         from threaddesk.services.library_files import LibraryFileService
@@ -236,10 +270,11 @@ class LibraryApplication:
                         return {**prior["result"], "duplicate": True}
                     self.store.save_management_operation(identity, {"result": result, "recorded_at": now_iso(), "request_hash": self._index_operation(args["operation_id"])})
             return result
-        if action == "open":
+        if action in {"open", "reveal"}:
             if set(args) != {"id", "operation_id", "expected_revision"}:
                 _invalid()
-            return files.open(args["id"], operation_id=args["operation_id"], expected_revision=args["expected_revision"])
+            return getattr(files, action)(args["id"], operation_id=args["operation_id"],
+                                          expected_revision=args["expected_revision"])
         if set(args) - {"id", "operation_id", "expected_revision", "data"}:
             _invalid()
         result = files.manage({"action": action, **args})

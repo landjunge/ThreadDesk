@@ -110,6 +110,11 @@ def test_legacy_manifest_upgrades_without_source_registration(existing_library):
         }
     )
     assert index.status()["mode"] == "legacy_json"
+    bridge = McpBridge(ThreadService(store))
+    search = {"action": "search", "query": "prefix"}
+    assert len(bridge.call("library_query", search)["result"]["hits"]) == 1
+    scoped = bridge.call("library_query", {**search, "version_scope": "current"})
+    assert scoped["isError"] and scoped["code"] == "index_stale"
     LibraryRuntime(lambda: backend(store.workspace_path)).tick()
     _recovered(backend, store.workspace_path, record)
     assert not (store.workspace_path / "library-watch.json").exists()

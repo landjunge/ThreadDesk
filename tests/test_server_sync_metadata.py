@@ -33,6 +33,34 @@ def change(core,tid,**fields):
         core.store.save_thread(thread)
 
 
+def test_replica_history_single_scan_and_conflict_atomicity(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'history'))
+    tid = core.create('Project').id
+    store = core.store
+    scans = []
+    original = store.list_whiteboard
+
+    def scan(thread_id, **kw):
+        scans.append(thread_id)
+        return original(thread_id, **kw)
+
+    monkeypatch.setattr(store, 'list_whiteboard', scan)
+
+    def entry(i):
+        return WhiteboardEntry(id=f'e{i}', thread_id=tid, actor='owner', actor_type='human',
+            entry_type='note', content=f'Note {i}', created_at='2026-12-01T12:00:00+00:00',
+            external_key=f'metadata:{i}', metadata={'sync_origin':f'source:{i}'})
+
+    with store.transaction():
+        store.append_replica_history(tid, [entry(i) for i in range(80)])
+    assert scans == [tid]
+    assert [e.ordinal for e in original(tid)] == list(range(1, 81))
+    with pytest.raises(InvalidState, match='whiteboard_conflict'):
+        with store.transaction():
+            store.append_replica_history(tid, [entry(81), entry(1)])
+    assert len(original(tid)) == 80
+
+
 class Wire:
     def __init__(self,core,tid):
         self.core,self.tid=core,tid
@@ -406,6 +434,81 @@ def test_relocated_imported_graph_ids_cannot_overwrite_foreign_scope(pair):
     assert remote.get_node(unrelated.id).metadata['thread_id']==foreign_thread.id
 
 
+def test_json_status_skips_unrelated_receipts(tmp_path, monkeypatch):
+    core = ThreadService(JsonStore(tmp_path / 'status'))
+    tid = core.create('Project').id
+    with core.store.transaction():
+        core.store.save_management_operation('command-other', {'kind': 'command'})
+    read = core.store._read_json
+    opened = []
+
+    def observe(path):
+        if path.parent.name == 'management-operations':
+            opened.append(path.name)
+        return read(path)
+
+    monkeypatch.setattr(core.store, '_read_json', observe)
+    assert list_conflicts(core, tid) == []
+    assert 'command-other.json' not in opened
+    assert {'kind': 'command'} in core.store.list_management_operations()
+
+
+def test_legacy_checkpoint_references_only_normalized_for_new_sync(pair, tmp_path):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={'note': 'keep'}, external_key='first')
+    replica.sync_once(wire.http, pid, 'token')
+    base = json.loads(replica.db.execute('SELECT base FROM checkpoint').fetchone()[0])
+    entry = next(iter(base['whiteboard'].values()))
+    entry['metadata'].update(work_id='old', bridge_work_id='tw-' + 'b' * 32)
+    with pytest.raises(SyncError, match='work reference'):
+        validate_document(base)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET base=?', (json.dumps(base),))
+    change(local, tid, notes='after')
+    result = replica.sync_once(wire.http, pid, 'token')
+    assert result['state'] == 'synced' and remote.get(pid).context.notes == 'after'
+    saved, pending = replica.db.execute('SELECT base,pending FROM checkpoint').fetchone()
+    assert pending is None and len(wire.calls) == 2
+    metadata = next(iter(json.loads(saved)['whiteboard'].values()))['metadata']
+    assert metadata['note'] == 'keep'
+    assert 'work_id' not in metadata and 'bridge_work_id' not in metadata
+
+
+@pytest.mark.parametrize('bad_side', ['base', 'document'])
+def test_invalid_pending_reference_preserved_without_network(pair, tmp_path, bad_side):
+    import json
+
+    local, tid, remote, pid = pair
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    local.append_whiteboard(tid, actor='Synthetic', actor_type='human', entry_type='progress',
+                            content='before', metadata={}, external_key='first')
+    payload = dict(project_id=pid, operation_id='historic', base=export_document(local, tid),
+                   document=export_document(local, tid))
+    next(iter(payload[bad_side]['whiteboard'].values()))['metadata']['work_id'] = 'old'
+    raw = json.dumps(payload)
+    with replica.db:
+        replica.db.execute('UPDATE checkpoint SET pending=?', (raw,))
+    with pytest.raises(SyncError, match='work reference'):
+        replica.sync_once(wire.http, pid, 'token')
+    assert wire.calls == [] and wire.get_codes == []
+    assert replica.db.execute('SELECT pending FROM checkpoint').fetchone()[0] == raw
+
+
+def test_long_notes_preserve_other_thread_limits():
+    document = _empty()
+    document['thread']['notes'] = 'ü' * 1_000_000
+    assert validate_document(document)['thread']['notes'] == 'ü' * 1_000_000
+    for field, length in [('title', 100_001), ('description', 100_001), ('notes', 1_000_001)]:
+        with pytest.raises(SyncError, match='Invalid thread text'):
+            validate_document({**document, 'thread': {field: 'x' * length}})
+
+
 def test_portable_edit_chain_and_diverging_successors(pair):
     from threaddesk.services.whiteboard_lifecycle import WhiteboardService, effective_entries
     local, tid, remote, pid = pair
@@ -463,3 +566,220 @@ def test_unresolved_edit_not_exported(pair):
                                 'entry_id': 'missing', 'previous_entry_id': 'missing'}})
     with pytest.raises(SyncError, match="Unresolved correction"):
         export_document(local, tid)
+
+
+def test_background_lost_response_stops_before_replay(pair, tmp_path):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    change(local, tid, notes='sent once')
+    wire = Wire(remote, pid)
+    wire.lose = True
+    for attempt in range(2):
+        replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+        if not attempt:
+            replica.seed_base(export_document(remote, pid))
+        try:
+            with pytest.raises(SyncError if attempt else httpx.ReadError) as error:
+                replica.sync_once(wire.http, pid, 'token')
+            assert background_failure(error.value, replica) == {
+                'state': 'metadata_blocked', 'error': 'metadata_unconfirmed'}
+            assert len(wire.calls) == len(wire.get_codes) == 1
+            assert remote.get(pid).context.notes == 'sent once'
+            if attempt:
+                assert local.get(tid).context.notes == 'later'
+            change(local, tid, notes='later')
+        finally:
+            replica.close()
+
+
+@pytest.mark.parametrize('field,code', [('notes', 'metadata_notes_too_large'), ('prompts', 'metadata_too_large')])
+def test_background_rejects_oversize_before_write(pair, tmp_path, field, code):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    value = 'ü'*1_000_001 if field == 'notes' else [{'pad': 'ü'*4_194_304}]
+    change(local, tid, **{field: value})
+    wire = Wire(remote, pid)
+    replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+    try:
+        with pytest.raises(SyncError) as error:
+            replica.sync_once(wire.http, pid, 'token')
+        assert background_failure(error.value, replica) == {
+            'state': 'metadata_blocked', 'http_status': 413, 'error': code}
+        assert not replica.has_pending() and not wire.calls and not wire.get_codes
+        assert getattr(local.get(tid).context, field) == value
+    finally:
+        replica.close()
+
+
+def test_background_post_413_survives_restart(pair, tmp_path):
+    from threaddesk.server_sync.desktop import background_failure
+    local, tid, remote, pid = pair
+    change(local, tid, notes='kept')
+    calls = []
+
+    def reject(request):
+        calls.append(request.method)
+        return httpx.Response(304 if request.method == 'GET' else 413)
+
+    with httpx.Client(base_url='https://sync.example', transport=httpx.MockTransport(reject)) as http:
+        for _ in range(2):
+            replica = MetadataReplica(local, tid, tmp_path/'checkpoint', remote_identity=pid, background=True)
+            try:
+                with pytest.raises((httpx.HTTPStatusError, SyncError)) as error:
+                    replica.sync_once(http, pid, 'token')
+                assert background_failure(error.value, replica) == {
+                    'state': 'metadata_blocked', 'error': 'sync_too_large', 'http_status': 413}
+                assert calls == ['GET', 'POST']
+                assert local.get(tid).context.notes == 'kept'
+            finally:
+                replica.close()
+
+
+def test_saved_sync_does_not_confirm_a_new_local_entry(pair, tmp_path, monkeypatch):
+    from threaddesk.server_sync.desktop import BindingBook
+    from threaddesk.server_sync.client import SyncClient
+    from types import SimpleNamespace
+    import os
+
+    local, tid, remote, pid = pair
+    book = BindingBook(local)
+    root = tmp_path / 'files'
+    root.mkdir()
+    cfg = book.save(tid, url='https://server.example', project_id=pid, root=root,
+                    token='x' * 32, automatic=False)
+    replica = MetadataReplica(local, tid, tmp_path / 'checkpoint', remote_identity=pid)
+    wire = Wire(remote, pid)
+    try:
+        first = replica.sync_once(wire.http, pid, 'token')
+        assert first['local_revision'] == local.get(tid).revision
+        repeat = replica.sync_once(wire.http, pid, 'token')
+        assert repeat['unchanged'] and repeat['local_revision'] == first['local_revision']
+    finally:
+        replica.close()
+        wire.http.close()
+
+    client = object.__new__(SyncClient)
+    client.inventory = SimpleNamespace(files=[], sources={}, limitations=[])
+    client.root, client.api = root, '/fixture'
+    client._json = lambda *_: dict(state='metadata_only', metadata_state='synced', local_revision=9999)
+    status = client._final_status([], dict(confirmed_at='earlier', local_revision=first['local_revision']))
+    assert status['local_revision'] == first['local_revision']
+    book.record(tid, cfg['config_id'], status)
+    assert book.view(tid)['metadata_comparison'] == 'same'
+    local.append_whiteboard(tid, actor='Owner', actor_type='human', entry_type='note', content='New')
+    path = book.root / (tid + '.status.json')
+    before = path.read_bytes()
+    monkeypatch.setattr(local.store, 'list_whiteboard', lambda *a, **k: pytest.fail('board scan'))
+    view = book.view(tid)
+    assert view['metadata_comparison'] == 'changed'
+    assert view['status']['metadata_state'] == view['status']['state'] == 'pending'
+    assert path.read_bytes() == before
+    status.pop('local_revision')
+    book.record(tid, cfg['config_id'], status)
+    # Exercise both timestamp orders independently of filesystem clock resolution.
+    os.utime(path, (4102444800, 4102444800))
+    assert book.view(tid)['status']['metadata_state'] == 'unknown'
+    os.utime(path, (1, 1))
+    assert book.view(tid)['metadata_comparison'] == 'changed'
+    book.update(tid, {'token': ''})
+    assert book.view(tid)['status']['error'] == 'sync_credentials_missing'
+
+
+def _legacy_document(prefix):
+    doc = _empty()
+    for i in reversed(range(8)):
+        marker = {} if not i else {'whiteboard_edit': {
+            'entry_id': '000000000000', 'previous_entry_id': f'{i - 1:012x}'}}
+        doc['whiteboard'][f'{prefix}:{i:012x}'] = {
+            'actor': 'Tester', 'actor_type': 'human', 'entry_type': 'note',
+            'created_at': '2026-01-01T00:00:00+00:00', 'content': str(i), 'metadata': marker}
+    return doc
+
+
+@pytest.mark.parametrize('length', [24, 32])
+def test_legacy_marker_import_reexport_and_raw_receipt(pair, length):
+    from threaddesk.server_sync.metadata import _hash, validate_document
+    from threaddesk.services.whiteboard_lifecycle import effective_entries
+    local, tid, remote, pid = pair
+    prefix = 'a' * length
+    wire = _legacy_document(prefix)
+    saved = deepcopy(wire)
+    canonical = validate_document(wire)
+    assert canonical != wire
+    assert validate_document(canonical) == canonical
+    result = synchronize(remote, pid, 'import_chain', _empty(), wire)
+    assert result['conflicts'] == []
+    receipt = remote.store.get_management_operation(result['operation_id'])
+    assert receipt['request_hash'] == _hash({'base': _empty(), 'document': saved})
+    assert synchronize(remote, pid, 'import_chain', _empty(), saved) == result
+    assert wire == saved
+    assert [r.content for r in effective_entries(remote.whiteboard(pid))] == ['7']
+    exported = export_document(remote, pid)
+    assert exported['whiteboard'] == canonical['whiteboard']
+    assert synchronize(local, tid, 'return_chain', _empty(), exported)['conflicts'] == []
+    assert [r.content for r in effective_entries(local.whiteboard(tid))] == ['7']
+    assert export_document(local, tid)['whiteboard'] == canonical['whiteboard']
+
+
+def test_legacy_stored_corrections_use_only_matching_origin_and_keep_history(pair):
+    from threaddesk.core.models import WhiteboardEntry
+    from threaddesk.server_sync.metadata import validate_document
+    from threaddesk.services.whiteboard_lifecycle import effective_entries
+    local, tid, remote, pid = pair
+    first = 'a' * 32
+    second = 'b' * 32
+    legacy = _legacy_document(first)
+    other = deepcopy(legacy['whiteboard'][first + ':000000000000'])
+    other['content'] = 'another source'
+    legacy['whiteboard'][second + ':000000000000'] = other
+    with local.store.transaction():
+        for i, (origin, row) in enumerate(sorted(legacy['whiteboard'].items())):
+            local.store.append_whiteboard_entry(WhiteboardEntry(
+                id=f'{i + 123:024x}', thread_id=tid,
+                **{**row, 'metadata': {**row['metadata'], 'sync_origin': origin}}))
+    history = [r.to_dict() for r in local.whiteboard(tid)]
+    assert [r.content for r in effective_entries(local.whiteboard(tid))] == ['7', 'another source']
+    doc = export_document(local, tid)
+    assert doc['whiteboard'] == validate_document(legacy)['whiteboard']
+    assert synchronize(remote, pid, 'normalized', _empty(), doc)['conflicts'] == []
+    assert synchronize(local, tid, 'old_checkpoint', legacy, doc)['conflicts'] == []
+    assert [r.to_dict() for r in local.whiteboard(tid)] == history
+
+
+@pytest.mark.parametrize('case', ['unrelated', 'ambiguous', 'bad-prefix'])
+def test_bad_short_reference_never_guesses_or_publishes(pair, case):
+    _, _, remote, pid = pair
+    prefix = 'd' * 32 if case != 'bad-prefix' else 'malformed'
+    doc = _legacy_document(prefix)
+    key = prefix + ':000000000000'
+    if case == 'unrelated':
+        doc['whiteboard']['b' * 32 + ':000000000000'] = doc['whiteboard'].pop(key)
+    elif case == 'ambiguous':
+        doc['whiteboard']['000000000000'] = deepcopy(doc['whiteboard'][key])
+    with pytest.raises(SyncError):
+        synchronize(remote, pid, 'bad_legacy', _empty(), doc)
+    assert not remote.whiteboard(pid)
+
+
+def test_local_id_collision_cannot_redirect_a_replica_edit(pair):
+    from threaddesk.core.models import WhiteboardEntry
+    from threaddesk.services.whiteboard_lifecycle import effective_entries
+    core, tid, _, _ = pair
+    prefix = 'e' * 32 + ':'
+    native = '100000000001'
+    with core.store.transaction():
+        for i, (identifier, text, fields) in enumerate((
+            (native, 'local', {}),
+            ('b' * 24, 'remote', {'sync_origin': prefix + native}),
+            ('c' * 24, 'edit', {'sync_origin': prefix + '100000000002',
+                                'whiteboard_edit': {'entry_id': native, 'previous_entry_id': native}}),
+        )):
+            core.store.append_whiteboard_entry(WhiteboardEntry(
+                id=identifier, thread_id=tid, actor='Tester', actor_type='human',
+                entry_type='note', created_at=f'2026-01-01T00:00:0{i}+00:00',
+                content=text, metadata=fields))
+    entries = core.whiteboard(tid)
+    assert [r.content for r in effective_entries(entries)] == ['local', 'remote', 'edit']
+    with pytest.raises(SyncError, match='Unresolved correction'):
+        export_document(core, tid)
+    assert [r.to_dict() for r in core.whiteboard(tid)] == [r.to_dict() for r in entries]

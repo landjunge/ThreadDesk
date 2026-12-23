@@ -5,7 +5,7 @@ from time import monotonic
 
 from threaddesk.core.errors import ManagementError
 from threaddesk.core.search import SearchError
-from threaddesk.storage.entry_index import EntryIndex
+from threaddesk.storage.entry_index import VERSION_SCOPES, EntryIndex
 
 SCAN_BUDGET_SECONDS = 2.0
 # Time left for reading boards the index has not seen yet. Kept separate from the scan
@@ -18,11 +18,20 @@ _FIELDS = (
 )
 _KEYS = {
     "query", "limit", "cursor", "thread_id", "actor", "entry_type",
-    "since", "until", "include_archived", "sort",
+    "since", "until", "include_archived", "sort", "version_scope",
 }
 
 
 def search_entries(root, **arguments):
+    return _search_entries(root, arguments, visible=False)
+
+
+def search_visible_entries(root, **arguments):
+    """Match the board projection used by the desktop and its link targets."""
+    return _search_entries(root, arguments, visible=True)
+
+
+def _search_entries(root, arguments, *, visible):
     _reject_unknown(arguments)
     index = EntryIndex(root)
     try:
@@ -40,6 +49,7 @@ def search_entries(root, **arguments):
             until=arguments.get("until"),
             include_archived=arguments.get("include_archived", False),
             sort=arguments.get("sort", "newest"),
+            version_scope="visible" if visible else arguments.get("version_scope"),
         )
         # While the index is behind, answer from the canonical files instead of from an
         # empty derived table. An incomplete index may not read as "nothing matches".
@@ -48,6 +58,7 @@ def search_entries(root, **arguments):
                 arguments["query"],
                 limit=arguments.get("limit", 10),
                 deadline=monotonic() + DIRECT_BUDGET_SECONDS,
+                visible=visible,
                 thread_id=arguments.get("thread_id"),
                 actor=arguments.get("actor"),
                 entry_type=arguments.get("entry_type"),
@@ -55,7 +66,7 @@ def search_entries(root, **arguments):
                 until=arguments.get("until"),
                 include_archived=arguments.get("include_archived", False),
             )
-            if not page.complete
+            if not page.complete and "version_scope" not in arguments
             else []
         )
         hits = _merge(page.hits, direct, arguments.get("limit", 10), arguments.get("sort", "newest"))
@@ -80,7 +91,7 @@ def search_entries(root, **arguments):
     if len(hits) > len(page.hits):
         reasons.append("direct_scan")
     return {
-        "hits": [{key: getattr(hit, key) for key in _FIELDS} for hit in hits],
+        "hits": [_hit(hit, scoped="version_scope" in arguments) for hit in hits],
         "mode": "rebuilding" if rebuilding else "fts5",
         "complete": bool(page.complete and not rebuilding),
         "reasons": reasons,
@@ -89,6 +100,15 @@ def search_entries(root, **arguments):
         "coverage": coverage,
         "instruction": _INSTRUCTION,
     }
+
+
+def _hit(hit, *, scoped):
+    result = {key: getattr(hit, key) for key in _FIELDS}
+    if scoped:
+        result.update(source_entry_id=hit.source_entry_id, version_scope=hit.version_status)
+    elif hit.version_status == "unavailable_history":
+        result["version_status"] = hit.version_status
+    return result
 
 
 def _ensure(index):
@@ -137,3 +157,5 @@ def _unavailable(index):
 def _reject_unknown(arguments):
     if set(arguments) - _KEYS or not isinstance(arguments.get("query"), str):
         raise ManagementError("validation_error", "Invalid entry search arguments.")
+    if "version_scope" in arguments and arguments["version_scope"] not in VERSION_SCOPES:
+        raise ManagementError("validation_error", "Invalid board version scope.")

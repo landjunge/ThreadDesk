@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from threaddesk.core.errors import ManagementError
+from threaddesk.services.library_api import LibraryApplication
 from threaddesk.services.library_batch import LibraryBatchImporter
 from threaddesk.services.library_files import LibraryFileService
 from threaddesk.services.library_files.state import state_path
@@ -34,6 +35,29 @@ def change(files, record, action, data=None, operation=None):
     return files.manage({"action": action, "operation_id": operation or action,
                          "id": record["id"], "expected_revision": record["revision"],
                          "data": data or {}})["record"]
+
+
+def test_library_version_scope_filters_before_pagination(source_versions, tmp_path):
+    store, _, previous_id, current_id = source_versions
+    library = LibraryApplication(store)
+    search = {"action": "search", "query": "Version"}
+
+    def ids(**filters):
+        result = library.call({**search, **filters}, read_only=True)
+        return [hit["record_id"] for hit in result["hits"]]
+
+    assert set(ids()) == {previous_id, current_id}
+    assert ids(version_scope="current", limit=1) == [current_id]
+    assert ids(version_scope="historical", limit=1) == [previous_id]
+    assert ids(version_scope="historical", limit=1, offset=1) == []
+    with pytest.raises(ManagementError, match="Invalid library version scope"):
+        ids(version_scope=None)
+
+    old_blob = LibraryImporter(store).open_record(previous_id)[0]
+    old_blob.rename(tmp_path / "missing-fixture-blob")
+    assert library.call({"action": "reindex", "operation_id": "fixture-partial"})["index"]["status"] == "partial"
+    partial = library.call({**search, "version_scope": "historical"}, read_only=True)
+    assert partial["hits"] == [] and partial["index"]["status"] == "partial"
 
 
 def test_current_version_restores_without_deleting_its_history(source_versions):

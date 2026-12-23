@@ -11,6 +11,17 @@ function initializeChannel(toggle) {
   const campaignStatus = setting("import-status");
   const preferences = toggle.closest("details");
   let selectedTab = "tools";
+  const desktop = window.__THREADDESK_MAC_SHELL__;
+  const activeKey = `threaddesk.showbox.${side}.selected`;
+  if (desktop) {
+    try { if (localStorage.getItem(activeKey) === "showbox") selectedTab = "showbox"; } catch {}
+  }
+  function selectTab(value) {
+    selectedTab = value;
+    if (desktop) {
+      try { localStorage.setItem(activeKey, value); } catch {}
+    }
+  }
   let mountedHost;
   let player;
   let lastCampaignList;
@@ -29,7 +40,7 @@ function initializeChannel(toggle) {
     if (!tabs) return;
 
     const enabled = toggle.checked;
-    if (!enabled) selectedTab = "tools";
+    if (!enabled) selectTab("tools");
     tabs.hidden = !enabled;
     for (const tab of tabs.querySelectorAll("[role=tab]")) {
       const active = tab.dataset.threadShowboxTab === selectedTab;
@@ -50,7 +61,9 @@ function initializeChannel(toggle) {
 
   function updateWorkspace() {
     showSelectedTab();
-    const enabled = toggle.checked && !scope?.hidden;
+    const visible = !desktop || setting("tabs")?.getClientRects().length > 0;
+    const needed = !desktop || selectedTab === "showbox" || preferences.open;
+    const enabled = toggle.checked && !scope?.hidden && visible && needed;
     const host = enabled ? setting("host") : null;
     if (host === mountedHost) return;
 
@@ -135,9 +148,10 @@ function initializeChannel(toggle) {
   document.addEventListener("click", (event) => {
     const tab = localTab(event.target);
     if (!tab) return;
-    selectedTab = tab.dataset.threadShowboxTab;
-    showSelectedTab();
-    if (selectedTab === "showbox") player?.refresh();
+    selectTab(tab.dataset.threadShowboxTab);
+    const previous = player;
+    updateWorkspace();
+    if (selectedTab === "showbox" && player === previous) player?.refresh();
   });
   document.addEventListener("keydown", (event) => {
     const tab = localTab(event.target);
@@ -152,6 +166,10 @@ function initializeChannel(toggle) {
     tabs[index].focus();
   });
   if (scope) new MutationObserver(updateWorkspace).observe(scope, { attributeFilter: ["hidden"] });
+  if (desktop) {
+    document.addEventListener("td-panels-changed", updateWorkspace);
+    preferences.addEventListener("toggle", updateWorkspace);
+  }
   document.addEventListener("htmx:afterSettle", updateWorkspace);
   updateWorkspace();
 }

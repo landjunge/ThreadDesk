@@ -163,9 +163,10 @@ def header(products, product, german: bool, block: str) -> str:
     out = [MARKER, ""]
     if product["readme_de"]:
         out += [
-            "[English](README.md) · **Deutsch**"
+            "<!-- README-LANGUAGES -->",
+            '<p align="center"><a href="README.md">English</a> &nbsp;|&nbsp; <strong>Deutsch</strong></p>'
             if german
-            else "**English** · [Deutsch](README.de.md)",
+            else '<p align="center"><strong>English</strong> &nbsp;|&nbsp; <a href="README.de.md">Deutsch</a></p>',
             "",
         ]
     out += [
@@ -201,6 +202,11 @@ def header(products, product, german: bool, block: str) -> str:
 
 
 def split_header(text: str):
+    # Generated pages may contain a language marker or a centered HTML switch.
+    if text.startswith(MARKER) and START in text and END in text:
+        before, _, rest = text.partition(END)
+        if START in before:
+            return before.partition(START)[2].strip("\n"), rest.lstrip("\n")
     lines = text.split("\n")
     i = 0
     while i < len(lines) and HEADER_LINE.match(lines[i]):

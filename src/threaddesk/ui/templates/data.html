@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="panel migration-center" tabindex="0" aria-label="{{ t('data.title') }}" data-testid="data-center">
+  {% include "partials/workspace_actions.html" %}
   <h1>{{ t("data.title") }}</h1>
   <p>{{ t("data.intro") }}</p>
   <p><a href="/library">{{ t("library.title") }}</a></p>

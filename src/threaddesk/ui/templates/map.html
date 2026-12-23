@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="/static/graph-workspace.css" />
 {% endblock %}
 {% block body %}
-<main class="map-page" tabindex="0" aria-label="{{ t('map.title') }}" data-graph-endpoint="/api/graph/v2?mode=work" data-graph-workspace-id="{{ workspace_id }}" data-strings='{{ map_strings|safe }}' data-actor-marks="{{ actor_marks_json }}">
+<main class="map-page" tabindex="0" aria-label="{{ t('map.title') }}" data-graph-endpoint="/api/graph/v2?mode=work" data-graph-workspace-id="{{ workspace_id }}" data-strings='{{ map_strings|e }}' data-actor-marks="{{ actor_marks_json }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="map-toolbar">
     <div>
       <p class="eyebrow">{{ t("map.eyebrow") }}</p>
@@ -14,7 +15,7 @@
       <p class="muted" data-map-activity-warning role="status" hidden></p>
     </div>
     <div class="map-actions" aria-label="{{ t('map.controls') }}">
-      <a class="btn btn-ghost" href="/map3d" aria-label="{{ t('map3d.open') }}">{{ t('map3d.open') }}</a>
+      <a class="btn btn-ghost" href="/map3d" aria-label="{{ t('map3d.graph') }}">{{ t('map3d.link') }}</a>
       <button class="btn btn-ghost" type="button" data-map-effects aria-pressed="true">{{ t("map.effects_on") }}</button>
       <button class="btn btn-ghost" type="button" data-map-zoom-out aria-label="{{ t('map.zoom_out') }}">−</button>
       <button class="btn btn-ghost" type="button" data-map-reset>{{ t("map.fit") }}</button>
@@ -99,6 +100,7 @@
 <script src="/static/map.js" defer></script>
 <script src="/static/graph-views.js" defer></script>
 <script src="/static/graph-view-control.js" defer></script>
+<script src="/static/file-viewer.js" defer></script>
 <script src="/static/graph-files.js" defer></script>
 <script src="/static/graph-live.js" defer></script>
 {% endblock %}

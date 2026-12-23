@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="knowledge-page" tabindex="0" aria-label="{{ t('knowledge.title') }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="knowledge-head">
     <div>
       <p class="eyebrow">{{ t("knowledge.eyebrow") }}</p>
@@ -60,9 +61,16 @@
   <section class="panel knowledge-list">
     <div class="panel-head"><h2>{{ t("knowledge.nodes") }}</h2><span class="count">{{ nodes|length }}</span></div>
     {% if nodes %}
-    <div class="node-table" role="list">
+    <div data-actor-marks="{{ actor_marks_json }}" class="node-table" role="list">
       {% for node in nodes %}
-      <article class="node-row" role="listitem" data-kind="{{ node.kind }}" data-status="{{ node.status }}">
+      <article class="node-row" role="listitem"
+               data-family-object="{{ node.kind }}" data-family-object-id="{{ node.id }}"
+               data-family-color="{{ node.metadata.get('color') or node.metadata.get('color_hex') or '' }}"
+               data-color-token="{{ node.metadata.get('color_token') or '' }}"
+               data-family-actor="{{ node.metadata.get('actor_id') or node.metadata.get('agent_id') or '' }}"
+               data-family-thread="{{ node.metadata.get('thread_id') or '' }}"
+               data-family-project="{{ node.metadata.get('project_id') or '' }}"
+               data-family-cli="{{ node.metadata.get('cli') or node.metadata.get('agent_type') or '' }}" data-kind="{{ node.kind }}" data-status="{{ node.status }}">
         <span class="node-shape node-shape-{{ node.kind }}" aria-hidden="true"></span>
         <div class="node-main"><strong>{{ node.title }}</strong><span>{{ node.details or t("knowledge.no_details") }}</span>
           <span class="np-meta">{{ t('knowledge.provenance', source=node.source, revision=node.revision) }}</span>
@@ -95,7 +103,7 @@
     {% if relations %}
     <div class="relation-list">
       {% for relation in relations %}
-      <div class="relation-row"><code>{{ relation.source_id }}</code><span>→ {{ relation.kind }} →</span><code>{{ relation.target_id }}</code></div>
+      <div class="relation-row" data-color-token="{{ relation.metadata.get('color_token') or '' }}" data-family-source="{{ relation.source_id }}" data-family-target="{{ relation.target_id }}" data-family-color="{{ relation.metadata.get('color') or relation.metadata.get('color_hex') or '' }}"><code>{{ relation.source_id }}</code><span>→ {{ relation.kind }} →</span><code>{{ relation.target_id }}</code></div>
       {% endfor %}
     </div>
     {% else %}<p class="empty">{{ t("knowledge.empty_relations") }}</p>{% endif %}

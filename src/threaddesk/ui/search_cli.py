@@ -67,6 +67,7 @@ def register_search(subparsers, language, service_factory):
     entries.add_argument("--until", default=None)
     entries.add_argument("--all", action="store_true")
     entries.add_argument("--sort", choices=("rank", "newest"), default="newest")
+    entries.add_argument("--version-scope", choices=("current", "historical"))
 
     def run_entries(args):
         from threaddesk.services.entry_search import search_entries
@@ -83,6 +84,7 @@ def register_search(subparsers, language, service_factory):
             until=args.until,
             include_archived=args.all,
             sort=args.sort,
+            **({"version_scope": args.version_scope} if args.version_scope else {}),
         )
         print(json.dumps(result, ensure_ascii=False))
         return 0

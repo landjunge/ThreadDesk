@@ -1,17 +1,34 @@
 {% extends "base.html" %}
 {% block body %}
 <main id="main" class="main">
-<article class="panel detail">
+  {% include "partials/workspace_actions.html" %}
+<article class="panel detail sync-detail">
 <header class="panel-head"><h1>{{ t('sync.title') }}</h1><a class="btn btn-ghost" href="/?thread={{ current.id }}">{{ t('sync.back') }}</a></header>
 <h2>{{ current.title }}</h2><p class="muted">{{ t('sync.intro') }}</p>
 {% if sync_binding.trashed %}<p role="status">{{ t('trash.title') }} · {{ t('trash.explain') }}</p>{% endif %}
 <section class="block" aria-live="polite"><h3>{{ t('sync.status') }}</h3>
-{% set state_labels = {} %}{% for state in ['unconfigured','pending','syncing','metadata_only','blocked','ready','conflict','disconnected'] %}{% set _ = state_labels.update({state:t('sync.state.' ~ state)}) %}{% endfor %}
-<p id="desktop-sync-status" data-status-url="/api/threads/{{ current.id }}/server-sync" data-state-labels="{{ state_labels|tojson|forceescape }}">{{ t('sync.state.' ~ sync_binding.status.state) }}</p>
-<p id="desktop-sync-error">{{ sync_binding.status.detail|default('') }}</p>
-<div id="desktop-sync-issues"></div><a class="btn btn-ghost" href="/threads/{{ current.id }}/server-sync">{{ t('sync.refresh') }}</a>
-{% if sync_binding.status.last_sync_at %}<p>{{ sync_binding.status.last_sync_at }}</p>{% endif %}
-{% if sync_binding.status.error %}<p role="alert">{{ sync_binding.status.error }} {{ sync_binding.status.http_status|default('') }}</p>{% endif %}
+{% set state_labels = {} %}{% for state in ['unconfigured','pending','syncing','metadata_only','blocked','metadata_blocked','ready','conflict','disconnected','once_running','once_success','once_stopped','once_excluded'] %}{% set _ = state_labels.update({state:t('sync.state.' ~ state)}) %}{% endfor %}
+<p id="desktop-sync-status"{% if sync_binding.worker_missing and sync_binding.status.state in ['ready','metadata_only','pending'] %} hidden{% endif %} data-status-url="/api/threads/{{ current.id }}/server-sync" data-state-labels="{{ state_labels|tojson|forceescape }}">{{ t('sync.state.' ~ ('once_' ~ sync_binding.once_state if sync_binding.once_state else sync_binding.status.state)) }}</p>
+{% set comparisons = {'same':t('sync.compare.same'), 'changed':t('sync.compare.changed'), 'unknown':t('sync.compare.unknown')} %}
+<p id="desktop-sync-comparison" data-labels="{{ comparisons|tojson|forceescape }}"{% if not sync_binding.metadata_comparison %} hidden{% endif %}>{{ comparisons.get(sync_binding.metadata_comparison, '') }}</p>
+{% set status = sync_binding.status %}
+<p id="desktop-sync-worker"{% if not sync_binding.worker_missing %} hidden{% endif %}>{{ t('sync.worker_missing') }}</p>
+{% set worker_errors = {
+  'metadata_notes_too_large': t('sync.worker.metadata_notes_too_large'),
+  'metadata_too_large': t('sync.worker.metadata_too_large'),
+  'sync_too_large': t('sync.worker.sync_too_large'),
+  'metadata_unconfirmed': t('sync.worker.metadata_unconfirmed')
+} %}
+<p id="desktop-sync-error" role="alert" data-error="{{ status.error|default('') }}" data-worker-errors="{{ worker_errors|tojson|forceescape }}" data-missing="{{ t('sync.missing_token') }}" data-denied="{{ t('sync.denied') }}" data-status-denied="{{ t('sync.status_denied') }}">{% if status.state == 'metadata_blocked' and status.error in worker_errors %}{{ worker_errors[status.error] }}{% elif status.http_status == 401 %}{{ t('sync.denied') }}{% elif status.error == 'sync_credentials_missing' %}{{ t('sync.missing_token') }}{% else %}{{ [status.error, status.http_status, status.detail]|select|join(' ') }}{% endif %}</p>
+<div id="desktop-sync-issues">
+{% for issue in status.issues|default([]) %}<p>{{ issue }}</p>{% endfor %}
+{% for path in status.missing_files|default([]) %}<p>{{ path }}</p>{% endfor %}
+</div>
+<a class="btn btn-ghost" href="/threads/{{ current.id }}/server-sync">{{ t('sync.refresh') }}</a>
+{% for field,label in [('last_sync_at','sync.manifest_time'),('metadata_confirmed_at','sync.confirmed_time')] %}
+<p data-sync-time="{{ field }}"{% if not status[field] %} hidden{% endif %}>{{ t(label) }}: <time>{{ status[field]|default('',true) }}</time></p>
+{% endfor %}
+{% if not sync_binding.once_state %}
 {% if sync_binding.trashed and sync_binding.configured %}
 <p>{{ t('trash.sync_metadata_explain') }}</p>
 <form method="post" action="/threads/{{ current.id }}/server-sync">
@@ -19,15 +36,16 @@
 <input type="hidden" name="operation_id" value="{{ lifecycle_operation_id }}"><input type="hidden" name="expected_revision" value="{{ sync_binding.thread_revision }}">
 <button class="btn btn-ghost">{{ t('trash.sync_metadata') }}</button></form>
 {% endif %}
-{% for issue in sync_binding.status.issues|default([]) %}<p>{{ issue }}</p>{% endfor %}
-{% for path in sync_binding.status.missing_files|default([]) %}<p>{{ path }}</p>{% endfor %}
 {% if sync_binding.configured and not sync_binding.trashed %}
 <form method="post" action="/threads/{{ current.id }}/server-sync"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}"><input type="hidden" name="action" value="offline">
 <label><input type="checkbox" name="offline"{% if sync_binding.offline_enabled %} checked{% endif %}> {{ t('sync.offline') }}</label>
 <button class="btn btn-primary">{{ t('sync.apply') }}</button></form>
 <form method="post" action="/threads/{{ current.id }}/server-sync"><input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}"><input type="hidden" name="action" value="sync"><button class="btn btn-ghost">{{ t('sync.now') }}</button></form>
 {% endif %}
+{% endif %}
 </section>
+{% if not sync_binding.once_state %}
+{% include "partials/server_conflicts.html" %}
 {% if sync_binding.local_metadata_conflicts|default([]) %}
 <section class="block"><h3>{{ t('sync.local_conflicts') }}</h3>
 {% for conflict in sync_binding.local_metadata_conflicts %}
@@ -53,6 +71,7 @@
 <label><input type="checkbox" name="offline"{% if sync_binding.offline_enabled|default(false) %} checked{% endif %}> {{ t('sync.offline') }}</label>
 <button class="btn btn-primary">{{ t('sync.save') }}</button>
 </form></section>{% endif %}<p class="muted">{{ t('sync.preserve') }}</p>
+{% endif %}
 </article></main>
 <script src="/static/server-sync.js" defer></script>
 {% endblock %}

@@ -16,6 +16,10 @@ def specifications():
     yield spec("boards", {"include_archived": BOOL, **PAGE}, (),
         lambda svc, a: page(WhiteboardService(svc).list(include_archived=a.get("include_archived", False)), a))
     yield spec("get", {"id": ID}, ("id",), lambda svc, a: WhiteboardService(svc).get(a["id"]))
+    workplan = ("id", "thread_id", "session_id", "turn_id")
+    yield spec("workplan_status", {key: ID for key in workplan}, workplan,
+        lambda svc, a: WhiteboardService(svc).workplan_status(**a),
+        description="Read the exact bound turn's workplan status metadata from one board snapshot.")
     yield spec("create", {"title": {**TEXT, "minLength": 1}, "description": TEXT}, ("title",),
         lambda svc, a: WhiteboardService(svc).create(**a), effect="data", target="create",
         description="Create a whiteboard with its own owning ThreadDesk thread; title and lifecycle are shared.")

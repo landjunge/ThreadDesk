@@ -76,6 +76,88 @@ def test_restart_retry_receipt_search_and_download(desk, monkeypatch):
     assert response.headers["content-disposition"].startswith("attachment")
 
 
+@pytest.mark.parametrize("index_status", ["stale", "failed"])
+def test_library_search_exposes_typed_safe_index_error(desk, monkeypatch, index_status):
+    svc, tid = desk
+    payload = b"typed_library_index_status"
+    call(svc, **begin(tid, payload))
+    call(svc, **append(payload))
+    call(svc, action="commit", transfer_id="test-upload-1")
+
+    from threaddesk.services.library_index import LibraryIndex, LibrarySearchError
+
+    def fail_search(*args, **kwargs):
+        raise LibrarySearchError(f"index_{index_status}")
+
+    monkeypatch.setattr(LibraryIndex, "search", fail_search)
+    bridge = McpBridge(svc)
+    response = bridge.call("library_search", {"thread_id": tid, "query": "marker"})
+    assert response == {
+        "ok": False,
+        "isError": True,
+        "error": (
+            "index_stale: The saved library index is stale. Search is temporarily unavailable."
+            if index_status == "stale"
+            else "index_failed: The saved library index failed. Search is unavailable."
+        ),
+        "code": f"index_{index_status}",
+        "details": {},
+    }
+    rpc = handle(bridge, {"jsonrpc": "2.0", "id": 91, "method": "tools/call", "params": {
+        "name": "library_search", "arguments": {"thread_id": tid, "query": "marker"}}})
+    assert rpc["result"]["isError"] is True
+    body = json.loads(rpc["result"]["content"][0]["text"])
+    assert body["code"] == f"index_{index_status}" and body["details"] == {}
+    assert "typed_library_index_status" not in json.dumps(body)
+
+
+def test_library_search_unexpected_error_keeps_generic_stdio_envelope(desk, monkeypatch):
+    svc, tid = desk
+    payload = b"generic library index failure"
+    call(svc, **begin(tid, payload))
+    call(svc, **append(payload))
+    call(svc, action="commit", transfer_id="test-upload-1")
+
+    from threaddesk.services.library_index import LibraryIndex
+
+    def fail_search(*args, **kwargs):
+        raise RuntimeError("internal path: " + str(svc.store.root))
+
+    monkeypatch.setattr(LibraryIndex, "search", fail_search)
+    response = handle(McpBridge(svc), {
+        "jsonrpc": "2.0",
+        "id": 91,
+        "method": "tools/call",
+        "params": {"name": "library_search", "arguments": {"thread_id": tid, "query": "marker"}},
+    })["result"]
+    assert response["isError"] is True
+    assert json.loads(response["content"][0]["text"]) == {
+        "code": "tool_error",
+        "error": "RuntimeError",
+        "details": {},
+    }
+
+
+def test_library_search_keeps_partial_status_explicit(desk, monkeypatch):
+    svc, tid = desk
+    payload = b"partial_library_index_status"
+    call(svc, **begin(tid, payload))
+    call(svc, **append(payload))
+    call(svc, action="commit", transfer_id="test-upload-1")
+
+    from threaddesk.services.library_index import LibraryIndex
+
+    partial = {"status": "partial", "documents": 1, "failed": 1, "error": "partial"}
+    monkeypatch.setattr(LibraryIndex, "status", lambda self: partial.copy())
+    monkeypatch.setattr(LibraryIndex, "search", lambda *args, **kwargs: [])
+    result = McpBridge(svc).call("library_search", {"thread_id": tid, "query": "missing"})
+    assert result["ok"] is True
+    assert result["result"]["index"]["status"] == "partial"
+    assert result["result"]["index"]["failed"] == 1
+    assert result["result"]["hits"] == []
+    assert "complete" not in result["result"]
+
+
 def test_conflicts_incomplete_checksum_and_abort(desk):
     svc, tid = desk
     call(svc, **begin(tid))

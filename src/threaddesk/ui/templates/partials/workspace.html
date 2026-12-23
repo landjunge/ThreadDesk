@@ -32,6 +32,12 @@
   {{ pane('links') }}
   {% endif %}
 </aside>
-<main id="main" class="main">
+<main id="main" class="main"
+  {% if original_workspace_id %}
+  data-original-workspace-id="{{ original_workspace_id }}"
+  data-original-thread-id="{{ current_id }}"
+  data-original-view="{{ original_view }}"
+  {% endif %}
+>
   {% include "partials/thread_detail.html" %}
 </main>

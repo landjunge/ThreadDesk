@@ -6,6 +6,7 @@ import hashlib
 import re
 
 from threaddesk.core.errors import ManagementError
+from threaddesk.services.commands.dispatcher import WORKPLAN_STATUS_COMMAND
 from threaddesk.services.commands.schemas import ID, REV, TEXT, obj
 from threaddesk.services.commands.validation import bounded, encode, validate, MAX_REQUEST, invalid
 
@@ -61,9 +62,9 @@ class McpCommands:
     def __init__(self, application):
         self.application = application
 
-    def _records(self):
+    def catalog(self):
         app = self.application
-        return app.registry.records(app.scopes, "mcp")
+        return app.registry.catalog(app.scopes, "mcp")
 
     def _names(self, records):
         names = {}
@@ -74,15 +75,16 @@ class McpCommands:
             names[name] = row["id"]
         return names
 
-    def list_tools(self):
+    def list_tools(self, catalog=None):
         app = self.application
-        records = self._records()
+        catalog = catalog or self.catalog()
+        records = catalog.rows
         self._names(records)
         result = []
         for row in records:
             if row["availability"] != "available":
                 continue
-            spec = app.registry.specs[row["id"]]
+            spec = catalog.specs[row["id"]]
             read = spec.effect == "read"
             result.append({
                 "name": tool_name(spec.id), "description": spec.description,
@@ -99,10 +101,17 @@ class McpCommands:
 
     def call(self, name, arguments):
         app = self.application
-        identity = self._names(self._records()).get(name)
+        command = WORKPLAN_STATUS_COMMAND if name == tool_name(WORKPLAN_STATUS_COMMAND) else None
+        with app.command_read_context(command):
+            return self._call(name, arguments)
+
+    def _call(self, name, arguments):
+        app = self.application
+        catalog = self.catalog()
+        identity = self._names(catalog.rows).get(name)
         if identity is None:
             raise ManagementError("command_not_found", "MCP command is no longer registered")
-        spec = app.registry.get(identity)
+        spec = catalog.specs[identity]
         # Bound the wrapper before schema iteration, then leave all authority,
         # exact domain validation, CAS, receipts and effects to the application.
         bounded(arguments)
@@ -110,4 +119,4 @@ class McpCommands:
             invalid("Command request exceeds its byte budget")
         validate(input_schema(spec), arguments)
         request = {"version": 1, "command": identity, **arguments}
-        return app.call(request, read_only=spec.effect == "read")
+        return app._dispatch(request, read_only=spec.effect == "read", catalog=catalog)
