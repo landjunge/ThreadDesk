@@ -72,11 +72,19 @@
   // Only the first layout waits; ordinary interaction never pays this delay.
   const stable = (stage, quietMs = 120, timeoutMs = 4000) => new Promise((resolve, reject) => {
     let previous = "", unchangedSince = performance.now(), frame;
-    const timeout = setTimeout(() => {
+    // WebKit can pause animation frames while a window is covered.
+    // Keep measuring, with the same positive-size and stability requirements.
+    let fallback;
+    const stop = () => {
+      clearTimeout(fallback);
       cancelAnimationFrame(frame);
+    };
+    const timeout = setTimeout(() => {
+      stop();
       reject(new Error("map_stage_not_ready"));
     }, timeoutMs);
     const sample = () => {
+      stop();
       const now = performance.now();
       const width = stage.clientWidth, height = stage.clientHeight;
       const current = `${width}:${height}`;
@@ -85,9 +93,12 @@
       if (width > 1 && height > 1 && now - unchangedSince >= quietMs) {
         clearTimeout(timeout);
         resolve({width, height});
-      } else frame = requestAnimationFrame(sample);
+      } else {
+        frame = requestAnimationFrame(sample);
+        fallback = setTimeout(sample, Math.max(50, quietMs));
+      }
     };
-    frame = requestAnimationFrame(sample);
+    sample();
   });
   const ready = async stage => {
     let timer;
