@@ -44,6 +44,52 @@ export function mountFamilyRow({row, host, selfId = "threaddesk", locale = "de",
 
 /* Magnet mode (shared family window frame): a small toolbar toggle, shown only in the packaged app
  * that offers the native magnet API. Green = on. Work plan 7bb627e45ec3, design d08b73529010. */
+export function mountToolbar(doc = document) {
+  let bar = doc.querySelector(".td-toolbar");
+  if (!bar) {
+    bar = doc.createElement("div"); bar.className = "td-toolbar"; bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", doc.documentElement.lang === "en" ? "Window controls" : "Fenstersteuerung");
+    // Next to the language switch in the header row, never over it.
+    const language = doc.querySelector(".topbar-language");
+    if (language) language.prepend(bar); else doc.body.append(bar);
+  }
+  return bar;
+}
+
+/* Title-bar switches for the two side columns (family design #811): each side collapses on its own and
+ * the choice is remembered per side. The columns keep one fixed width; hidden columns give it to the centre. */
+export function mountSideToggles({host, locale = "de", storage = globalThis.localStorage} = {}) {
+  if (!host) return null;
+  const de = locale !== "en", doc = host.ownerDocument, root = doc.documentElement;
+  const read = key => { try { return storage.getItem(key) === "hidden"; } catch { return false; } };
+  const write = (key, hidden) => { try { storage.setItem(key, hidden ? "hidden" : "shown"); } catch { /* storage blocked */ } };
+  const sides = [
+    ["left", de ? "Linke Seitenleiste ein-/ausblenden" : "Show or hide the left sidebar", "M2 3h13v11H2zM6 3v11"],
+    ["right", de ? "Rechte Seitenleiste ein-/ausblenden" : "Show or hide the right sidebar", "M2 3h13v11H2zM11 3v11"],
+  ];
+  for (const [side, label, d] of sides) {
+    const key = `threaddesk.side.${side}`;
+    const button = doc.createElement("button"); button.type = "button"; button.className = "td-side-toggle";
+    button.dataset.side = side; button.title = label; button.setAttribute("aria-label", label);
+    const ns = "http://www.w3.org/2000/svg", svg = doc.createElementNS(ns, "svg"), path = doc.createElementNS(ns, "path");
+    svg.setAttribute("viewBox", "0 0 17 17"); svg.setAttribute("width", "17"); svg.setAttribute("height", "17");
+    svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", d); path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.6"); svg.append(path); button.append(svg);
+    const apply = hidden => {
+      if (hidden) root.dataset[`side${side === "left" ? "Left" : "Right"}`] = "hidden";
+      else delete root.dataset[`side${side === "left" ? "Left" : "Right"}`];
+      button.setAttribute("aria-pressed", String(!hidden));
+    };
+    apply(read(key));
+    button.addEventListener("click", () => {
+      const hidden = root.dataset[`side${side === "left" ? "Left" : "Right"}`] !== "hidden";
+      apply(hidden); write(key, hidden);
+    });
+    host.append(button);
+  }
+  return host;
+}
+
 export function mountMagnetToggle({host, api, locale = "de"} = {}) {
   if (!host || !api || typeof api.magnetToggle !== "function" || typeof api.magnetState !== "function") return null;
   const de = locale !== "en", doc = host.ownerDocument;

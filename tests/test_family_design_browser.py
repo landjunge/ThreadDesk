@@ -70,3 +70,35 @@ def test_native_switch_does_not_navigate_or_lose_unsaved_ui(design_browser):
         assert page.evaluate('nativeTargets.length')==1
     finally:
         page.close()
+
+
+def test_title_bar_switches_collapse_each_side_on_its_own_and_are_remembered(design_browser):
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 1358, "height": 760})
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        choose_language(page, url, "de")
+        page.goto(url + "/", wait_until="networkidle")
+        width = lambda: page.evaluate("document.querySelector('.sidebar').getBoundingClientRect().width")
+        assert page.locator(".td-toolbar .td-side-toggle").count() == 2
+        assert page.locator(".td-magnet-toggle").count() == 0, "the magnet toggle exists only in the packaged app"
+        assert abs(width() - 292) <= 1
+        overlap = page.evaluate("""() => {
+          const a = document.querySelector('.td-toolbar').getBoundingClientRect(), b = document.querySelector('.topbar-language .lang-switch').getBoundingClientRect();
+          return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+        }""")
+        assert not overlap, "the toolbar must sit beside the language switch, not over it"
+        centre = page.evaluate("document.querySelector('.main').getBoundingClientRect().width")
+        page.click('.td-side-toggle[data-side="left"]')
+        assert page.evaluate("getComputedStyle(document.querySelector('.sidebar')).display") == "none"
+        assert page.evaluate("document.querySelector('.main').getBoundingClientRect().width") > centre + 250
+        assert page.get_attribute('.td-side-toggle[data-side="left"]', "aria-pressed") == "false"
+        assert page.get_attribute('.td-side-toggle[data-side="right"]', "aria-pressed") == "true", "the other side is unaffected"
+        page.reload(wait_until="networkidle")
+        assert page.evaluate("getComputedStyle(document.querySelector('.sidebar')).display") == "none", "remembered"
+        page.click('.td-side-toggle[data-side="left"]')
+        assert abs(width() - 292) <= 1
+        assert not errors, errors
+    finally:
+        page.close()

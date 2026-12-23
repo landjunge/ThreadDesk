@@ -85,3 +85,12 @@ The green toggle in the top-right corner exists only in the packaged app (`magne
 `magnetToggle` are native-owned commands for the owned local main window). Default: on.
 Verified by Rust tests of the store, coordinates and concurrency; the on-screen behaviour of the
 window moves is accepted by the owner, not by these tests.
+
+## Title-bar switches for the side columns
+
+Work plan `7bb627e45ec3`, design `d08b73529010` (#811). A window toolbar sits in the header row beside the
+language switch (never over it): two switches collapse the left (`.sidebar`) and right (`.desk-side`)
+column on their own, the choice is remembered per side in `localStorage`
+(`threaddesk.side.left|right`), the hidden column's width goes to the centre, and a shown column keeps
+the one fixed width of 292. In the packaged app the green Magnet toggle joins the same toolbar.
+Covered by `test_title_bar_switches_collapse_each_side_on_its_own_and_are_remembered`.
