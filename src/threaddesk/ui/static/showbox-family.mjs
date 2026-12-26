@@ -53,7 +53,7 @@ export function validNews(value) {
 
 export function mountFamilyShowbox(host, {
   app, locale = "de", baseUrl = "", assetBase = new URL(".", import.meta.url).href,
-  helpRoot, mountProgram, weather = true,
+  helpRoot, helpUrl, mountProgram, weather = true,
 }) {
   const document = host.ownerDocument;
   const window = document.defaultView;
@@ -206,7 +206,7 @@ export function mountFamilyShowbox(host, {
 
   let helpLoad;
   function loadHelp() {
-    return helpLoad ??= json(`${assetBase}hilfe/${app}.json`).then(data => {
+    return helpLoad ??= json(helpUrl ?? `${assetBase}hilfe/${app}.json`).then(data => {
       entries = data.gruppen.flatMap(group => group.eintraege);
       stand.textContent = `${words.stand}: ${data.stand}`;
       renderList();
