@@ -25,9 +25,7 @@ pub struct Frame {
 
 impl Frame {
     pub fn is_valid(&self) -> bool {
-        [self.x, self.y, self.width, self.height]
-            .iter()
-            .all(|v| v.is_finite())
+        [self.x, self.y, self.width, self.height].iter().all(|v| v.is_finite())
             && self.width > 0.0
             && self.height > 0.0
     }
@@ -44,36 +42,16 @@ impl Frame {
         frame.is_valid().then_some(frame)
     }
     /// Window position/size (top-left origin, points) to the shared AppKit frame.
-    pub fn from_top_left(
-        left: f64,
-        top: f64,
-        width: f64,
-        height: f64,
-        primary_height: f64,
-    ) -> Frame {
-        Frame {
-            x: left,
-            y: primary_height - top - height,
-            width,
-            height,
-        }
+    pub fn from_top_left(left: f64, top: f64, width: f64, height: f64, primary_height: f64) -> Frame {
+        Frame { x: left, y: primary_height - top - height, width, height }
     }
     /// The shared frame as (left, top, width, height), top-left origin, points.
     pub fn to_top_left(&self, primary_height: f64) -> (f64, f64, f64, f64) {
-        (
-            self.x,
-            primary_height - self.y - self.height,
-            self.width,
-            self.height,
-        )
+        (self.x, primary_height - self.y - self.height, self.width, self.height)
     }
     /// A neighbour with a smaller minimum must not be squeezed below its own limit.
     pub fn at_least_minimum(&self) -> Frame {
-        Frame {
-            width: self.width.max(MIN_OUTER.0),
-            height: self.height.max(MIN_OUTER.1),
-            ..*self
-        }
+        Frame { width: self.width.max(MIN_OUTER.0), height: self.height.max(MIN_OUTER.1), ..*self }
     }
 }
 
@@ -86,11 +64,7 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        State {
-            revision: 0,
-            enabled: true,
-            frame: None,
-        }
+        State { revision: 0, enabled: true, frame: None }
     }
 }
 
@@ -255,24 +229,14 @@ pub mod host {
 
     /// Other family apps that are currently running (a stale stored frame is ignored without them).
     pub fn has_peers(own: &str) -> bool {
-        let Ok(out) = std::process::Command::new("/bin/ps")
-            .args(["-axo", "comm="])
-            .output()
-        else {
+        let Ok(out) = std::process::Command::new("/bin/ps").args(["-axo", "comm="]).output() else {
             return false;
         };
         let text = String::from_utf8_lossy(&out.stdout);
-        [
-            "KiraBridge",
-            "ThreadDesk",
-            "4AllPass",
-            "TollGate",
-            "Agent Authority",
-            "KirOS",
-        ]
-        .iter()
-        .filter(|name| **name != own)
-        .any(|name| text.contains(&format!("/{name}.app/")))
+        ["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"]
+            .iter()
+            .filter(|name| **name != own)
+            .any(|name| text.contains(&format!("/{name}.app/")))
     }
 
     fn primary_height(window: &WebviewWindow) -> Option<f64> {
@@ -285,13 +249,7 @@ pub mod host {
         let scale = window.scale_factor().ok()?;
         let position = window.outer_position().ok()?.to_logical::<f64>(scale);
         let size = window.outer_size().ok()?.to_logical::<f64>(scale);
-        Some(Frame::from_top_left(
-            position.x,
-            position.y,
-            size.width,
-            size.height,
-            primary_height(window)?,
-        ))
+        Some(Frame::from_top_left(position.x, position.y, size.width, size.height, primary_height(window)?))
     }
 
     fn usable(window: &WebviewWindow) -> bool {
@@ -313,10 +271,7 @@ pub mod host {
         }
 
         pub fn snapshot(&self) -> State {
-            self.state
-                .lock()
-                .map(|state| state.clone())
-                .unwrap_or_default()
+            self.state.lock().map(|state| state.clone()).unwrap_or_default()
         }
 
         fn set(&self, state: State) {
@@ -327,10 +282,7 @@ pub mod host {
 
         pub fn toggle(&self, window: &WebviewWindow) -> Result<State, String> {
             let frame = frame_of(window).ok_or("window frame unavailable")?;
-            let state = self
-                .store
-                .toggle(frame)
-                .map_err(|error| error.to_string())?;
+            let state = self.store.toggle(frame).map_err(|error| error.to_string())?;
             self.set(state.clone());
             self.apply(window);
             let _ = window.emit("magnet-state", state.enabled);
@@ -347,15 +299,11 @@ pub mod host {
 
         fn apply(&self, window: &WebviewWindow) {
             let state = self.snapshot();
-            let (true, Some(shared)) = (state.enabled, state.frame) else {
-                return;
-            };
+            let (true, Some(shared)) = (state.enabled, state.frame) else { return };
             if !usable(window) || frame_of(window) == Some(shared) {
                 return;
             }
-            let Some(height) = primary_height(window) else {
-                return;
-            };
+            let Some(height) = primary_height(window) else { return };
             let (left, top, width, height_pts) = shared.at_least_minimum().to_top_left(height);
             // A stored frame may refer to a monitor that is gone.
             let on_screen = window
@@ -383,14 +331,11 @@ pub mod host {
 
         fn publish_if_settled(&self, window: &WebviewWindow) {
             let at = self.dirty_at.load(Ordering::Acquire);
-            if at == 0
-                || self.started.elapsed().as_millis() as u64 + 1 < at + SETTLE.as_millis() as u64
-            {
+            if at == 0 || self.started.elapsed().as_millis() as u64 + 1 < at + SETTLE.as_millis() as u64 {
                 return;
             }
             self.dirty_at.store(0, Ordering::Release);
-            if !(self.snapshot().enabled && window.is_focused().unwrap_or(false) && usable(window))
-            {
+            if !(self.snapshot().enabled && window.is_focused().unwrap_or(false) && usable(window)) {
                 return;
             }
             if let Some(frame) = frame_of(window) {
@@ -449,12 +394,7 @@ mod tests {
         Store::new(dir.join("Window Magnet"))
     }
     fn frame(x: f64) -> Frame {
-        Frame {
-            x,
-            y: 40.0,
-            width: 1360.0,
-            height: 780.0,
-        }
+        Frame { x, y: 40.0, width: 1360.0, height: 780.0 }
     }
 
     #[test]
@@ -470,11 +410,7 @@ mod tests {
         let first = store.join(frame(10.0), false).unwrap();
         assert_eq!((first.revision, first.frame), (1, Some(frame(10.0))));
         let second = store.join(frame(900.0), true).unwrap();
-        assert_eq!(
-            second.frame,
-            Some(frame(10.0)),
-            "an existing frame is kept when peers run"
-        );
+        assert_eq!(second.frame, Some(frame(10.0)), "an existing frame is kept when peers run");
         assert_eq!(second.revision, 1, "no change, no new revision");
     }
 
@@ -485,10 +421,7 @@ mod tests {
         assert_eq!(store.publish(frame(50.0)).unwrap().frame, Some(frame(50.0)));
         let off = store.toggle(frame(50.0)).unwrap();
         assert!(!off.enabled && off.frame.is_none());
-        assert!(
-            store.publish(frame(70.0)).unwrap().frame.is_none(),
-            "disabled: nothing published"
-        );
+        assert!(store.publish(frame(70.0)).unwrap().frame.is_none(), "disabled: nothing published");
         let on = store.toggle(frame(70.0)).unwrap();
         assert!(on.enabled && on.frame == Some(frame(70.0)));
     }
@@ -498,22 +431,11 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let store = store("file");
         store.join(frame(10.0), false).unwrap();
-        let raw: Value =
-            serde_json::from_slice(&fs::read(store.dir().join("state.json")).unwrap()).unwrap();
+        let raw: Value = serde_json::from_slice(&fs::read(store.dir().join("state.json")).unwrap()).unwrap();
         assert_eq!(raw["version"], 1);
         assert_eq!(raw["frame"]["width"], 1360.0);
-        assert_eq!(
-            fs::metadata(store.dir()).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-        assert_eq!(
-            fs::metadata(store.dir().join("state.lock"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
+        assert_eq!(fs::metadata(store.dir()).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(fs::metadata(store.dir().join("state.lock")).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
     #[test]
@@ -528,10 +450,7 @@ mod tests {
             fs::write(store.dir().join("state.json"), text).unwrap();
             assert!(store.read().is_err());
             assert!(store.publish(frame(1.0)).is_err());
-            assert_eq!(
-                fs::read_to_string(store.dir().join("state.json")).unwrap(),
-                text
-            );
+            assert_eq!(fs::read_to_string(store.dir().join("state.json")).unwrap(), text);
         }
     }
 
@@ -552,12 +471,7 @@ mod tests {
 
     #[test]
     fn a_small_neighbour_frame_is_raised_to_the_minimum() {
-        let small = Frame {
-            x: 0.0,
-            y: 0.0,
-            width: 500.0,
-            height: 400.0,
-        };
+        let small = Frame { x: 0.0, y: 0.0, width: 500.0, height: 400.0 };
         let raised = small.at_least_minimum();
         assert_eq!((raised.width, raised.height), (MIN_OUTER.0, MIN_OUTER.1));
     }
@@ -570,9 +484,7 @@ mod tests {
                 let dir = dir.clone();
                 std::thread::spawn(move || {
                     for step in 0..20 {
-                        Store::new(dir.clone())
-                            .publish(frame((index * 100 + step) as f64))
-                            .unwrap();
+                        Store::new(dir.clone()).publish(frame((index * 100 + step) as f64)).unwrap();
                     }
                 })
             })
@@ -581,9 +493,6 @@ mod tests {
             handle.join().unwrap();
         }
         let state = Store::new(dir).read().unwrap();
-        assert_eq!(
-            state.revision, 160,
-            "every distinct publish counted exactly once"
-        );
+        assert_eq!(state.revision, 160, "every distinct publish counted exactly once");
     }
 }
