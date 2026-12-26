@@ -64,12 +64,12 @@ function initializeChannel(toggle) {
       app: "threaddesk",
       locale: document.documentElement.lang,
       baseUrl: host.dataset.showboxBaseUrl,
-      mountProgram: container => (player = mountShowbox(container, {
+      mountProgram: (container, programOpen) => (player = mountShowbox(container, {
       app: "threaddesk",
       seite: side,
       baseUrl: host.dataset.showboxBaseUrl,
       locale: document.documentElement.lang,
-      canSync: () => selectedTab === "showbox"
+      canSync: () => (selectedTab === "showbox" && programOpen())
         || (preferences.open && campaignSettings.matches(":focus-within")),
       onStatus: ({ selection }) => {
         if (mountedHost !== host) return;

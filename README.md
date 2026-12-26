@@ -58,7 +58,7 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 
 ## Features
 
-In development source, the Showboxes add Films (demos in random order), Help, News and Extras next to campaigns. Published installers do not include this yet.
+In development source, the Showboxes add Films (a random demo every minute: general ones and the app's own), Help, News and Extras next to campaigns. Published installers do not include this yet.
 
 The graph overview adjusts to the space available when the inspector opens. The 3D view uses the selected interface language.
 
@@ -125,7 +125,7 @@ Die Graphübersicht passt sich beim Öffnen des Inspektors an den verfügbaren P
 | **Veröffentlicht** | Der veröffentlichte Installer ist für Intel-Macs. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
 | **Entwicklungsstand** | Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
 
-Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (Demos in Zufallsfolge), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.

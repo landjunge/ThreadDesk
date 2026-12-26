@@ -58,7 +58,7 @@ ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fe
 
 ## Funktionen
 
-Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (Demos in Zufallsfolge), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
 
 - **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
