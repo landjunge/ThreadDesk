@@ -168,6 +168,21 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
             return [...new Set(filmsFor('threaddesk').map(film => film.produkt))].sort();
         }""")
         assert products == ["Drahtgitter", "Family", "Luftkampf", "Roboterkampf", "Showbox", "ThreadDesk"]
+        # Active help explains the labels the desk really renders.
+        missing = page.evaluate("""async () => {
+            const { findHelp } = await import('/static/showbox-family.mjs');
+            const help = await (await fetch('/static/hilfe/threaddesk.json')).json();
+            const entries = help.gruppen.flatMap(group => group.eintraege);
+            return ['Neu', 'Anlegen', 'Whiteboard öffnen', 'Whiteboard schließen', 'Vorschau', 'Einschalten',
+                'Hinzufügen', 'Übergabe-Datei schreiben'].filter(name => !findHelp(entries, [name]));
+        }""")
+        assert missing == []
+        family.locator("[data-sf-tab=help]").click()
+        family.locator(".sf-list button").first.wait_for()
+        family.locator("button[aria-pressed]").click()
+        page.locator("#thread-tools-links-tab").focus()
+        page.get_by_role("button", name="Neu", exact=False).first.focus()
+        expect(family.locator(".sf-card h3")).to_have_text("Neu → Anlegen")
         with page.expect_response("**/threaddesk/rechts/current.json"):
             family.locator("[data-sf-tab=program]").click()
         preferences.click()

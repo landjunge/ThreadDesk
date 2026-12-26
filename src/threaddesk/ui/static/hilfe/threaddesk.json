@@ -15,7 +15,10 @@
           "bedienung": "Eintrag anklicken.",
           "ergebnis": "Der gewählte Bereich öffnet sich. Die Karte hat eine 2D- und eine 3D-Seite.",
           "status": "ok",
-          "beleg": "base.html: Navigation"
+          "beleg": "base.html: Navigation",
+          "knoepfe": [
+            "Projekte"
+          ]
         },
         {
           "name": "DE / EN",
@@ -33,7 +36,11 @@
           "bedienung": "Eintrag wählen. ThreadDesk startet in Klartext.",
           "ergebnis": "Beschriftungen und Hinweise ändern ihren Wortlaut, z. B. „Übergabe“ wird zu „Paket“.",
           "status": "ok",
-          "beleg": "i18n.py: register.plain / register.expert"
+          "beleg": "i18n.py: register.plain / register.expert",
+          "knoepfe": [
+            "DE · Klartext",
+            "DE · Fachsprache"
+          ]
         },
         {
           "name": "Tasten (?)",
@@ -42,7 +49,10 @@
           "bedienung": "Anklicken oder „?“ drücken. „Schließen“ oder Escape beendet.",
           "ergebnis": "Eine Tabelle: neuer Thread, nächster/vorheriger Thread, Mikrofon, Formular speichern. Keine Taste startet einen Agenten.",
           "status": "ok",
-          "beleg": "i18n.py: help.*"
+          "beleg": "i18n.py: help.*",
+          "knoepfe": [
+            "Schließen"
+          ]
         }
       ]
     },
@@ -57,7 +67,10 @@
           "ergebnis": "Der Thread erscheint in der Liste und ist geöffnet.",
           "status": "ok",
           "beispiel": "Titel „Release 1.2 vorbereiten“, Beschreibung „Tests, Notizen, Übergabe“.",
-          "beleg": "thread_list.html"
+          "beleg": "thread_list.html",
+          "knoepfe": [
+            "Neuer Thread"
+          ]
         },
         {
           "name": "Thread in der Liste",
@@ -75,7 +88,13 @@
           "bedienung": "Gewünschten Status anklicken. Der aktuelle ist hervorgehoben.",
           "ergebnis": "Der Thread trägt den neuen Status in der Liste.",
           "status": "ok",
-          "beleg": "thread_detail.html: chip"
+          "beleg": "thread_detail.html: chip",
+          "knoepfe": [
+            "idea",
+            "active",
+            "paused",
+            "done"
+          ]
         },
         {
           "name": "Umbenennen · Archivieren · In den Papierkorb",
@@ -85,7 +104,10 @@
           "ergebnis": "Der Thread wird geändert. Aus dem Papierkorb holst du ihn zurück.",
           "status": "ok",
           "tipp": "Ein Whiteboard gehört zum Thread. Name, Archiv und Papierkorb gelten gemeinsam.",
-          "beleg": "thread_detail.html, i18n: board.shared_thread"
+          "beleg": "thread_detail.html, i18n: board.shared_thread",
+          "knoepfe": [
+            "Thread bearbeiten"
+          ]
         },
         {
           "name": "Beschreibung speichern",
@@ -94,7 +116,11 @@
           "bedienung": "Text ändern, „Speichern“.",
           "ergebnis": "Die Beschreibung steht unter dem Titel.",
           "status": "ok",
-          "beleg": "thread_detail.html"
+          "beleg": "thread_detail.html",
+          "knoepfe": [
+            "Beschreibung",
+            "Worum geht es?"
+          ]
         },
         {
           "name": "Server und Abgleich",
@@ -119,7 +145,10 @@
           "ergebnis": "Die Notiz ist im Thread gespeichert. Ohne Haken ersetzt sie den bisherigen Text.",
           "status": "ok",
           "beispiel": "„Stand: Tests grün. Nächster Schritt: Changelog schreiben.“",
-          "beleg": "notes.html"
+          "beleg": "notes.html",
+          "knoepfe": [
+            "Notizen"
+          ]
         },
         {
           "name": "Mikrofon",
@@ -139,7 +168,12 @@
           "ergebnis": "Beim Laden fragt ThreadDesk nach, weil die aktuellen Notizen überschrieben werden.",
           "status": "ok",
           "tipp": "Vor einer großen Umformulierung kurz speichern.",
-          "beleg": "snapshots.html, i18n: snapshots.confirm_restore"
+          "beleg": "snapshots.html, i18n: snapshots.confirm_restore",
+          "knoepfe": [
+            "Zwischenstände",
+            "Label (optional)",
+            "Laden"
+          ]
         },
         {
           "name": "Dateien: Hinzufügen · Weg",
@@ -149,7 +183,13 @@
           "ergebnis": "Nur der Pfad wird gemerkt. Es gibt keinen Upload und keinen Dateiöffner.",
           "status": "ok",
           "hinweis": "Für ganze Dateien nutze „Vollständige Dateien importieren“.",
-          "beleg": "files.html, i18n: files.hint"
+          "beleg": "files.html, i18n: files.hint",
+          "knoepfe": [
+            "Dateien",
+            "Hinzufügen",
+            "src/app.py",
+            "Weg"
+          ]
         }
       ]
     },
@@ -163,7 +203,13 @@
           "bedienung": "Ziel (Gnom-Hub-V1, Grok, Allgemein) und Variante (Ausführlich, Kurz, Schritte, Agent) wählen, „Vorschau“, dann „Prompt kopieren“. „Im Thread speichern“ legt ihn zusätzlich ab.",
           "ergebnis": "Der Text steht zum Kopieren bereit. ThreadDesk schickt ihn nirgendwohin.",
           "status": "ok",
-          "beleg": "prompt.html, i18n: prompt.hint"
+          "beleg": "prompt.html, i18n: prompt.hint",
+          "knoepfe": [
+            "Prompt",
+            "Vorschau",
+            "Prompt kopieren",
+            "Im Thread speichern"
+          ]
         },
         {
           "name": "Übergabe: Übergabe-Datei schreiben",
@@ -172,7 +218,11 @@
           "bedienung": "Anklicken.",
           "ergebnis": "Eine Datei wird angelegt. ThreadDesk startet damit nichts.",
           "status": "ok",
-          "beleg": "packet.html, i18n: packet.hint"
+          "beleg": "packet.html, i18n: packet.hint",
+          "knoepfe": [
+            "Übergabe",
+            "Übergabe-Datei schreiben"
+          ]
         },
         {
           "name": "Gnom-Brainstorm · Grok-Brainstorm · Befehl/Prompt kopieren",
@@ -196,7 +246,11 @@
           "bedienung": "Anklicken. Der Knopf heißt je nach Zustand „öffnen“ oder „schließen“.",
           "ergebnis": "Das Brett zeigt „offen“, „geschlossen“ oder „archiviert“.",
           "status": "ok",
-          "beleg": "whiteboard.html"
+          "beleg": "whiteboard.html",
+          "knoepfe": [
+            "Whiteboard öffnen",
+            "Whiteboard schließen"
+          ]
         },
         {
           "name": "Anhängen",
@@ -205,7 +259,12 @@
           "bedienung": "Felder füllen, „Anhängen“. Das Häkchen „in Raum“ gibt den Eintrag zum Raum frei.",
           "ergebnis": "Ein neuer Eintrag steht am Brettende.",
           "status": "ok",
-          "beleg": "whiteboard.html"
+          "beleg": "whiteboard.html",
+          "knoepfe": [
+            "Nächster Schritt",
+            "Nächster Schritt, falls bekannt",
+            "Wer"
+          ]
         },
         {
           "name": "Beitrag bearbeiten",
@@ -238,7 +297,13 @@
           "ergebnis": "Statuszeile: Nicht verbunden, Verbunden, Synchronisiert, Änderungen vorhanden, Konflikt erhalten oder Gegenstelle nicht erreichbar.",
           "status": "bedingt",
           "hinweis": "Braucht eine erreichbare Gegenstelle. Bei „Nur lesen“ bleiben neue Einträge privat.",
-          "beleg": "room.html, i18n: room.state.*"
+          "beleg": "room.html, i18n: room.state.*",
+          "knoepfe": [
+            "Name des Raums",
+            "Einladungscode",
+            "Adresse der Gegenstelle",
+            "Einladung erzeugen"
+          ]
         },
         {
           "name": "Hausmeister: Einschalten · Modell übernehmen · Jetzt ausführen · Später erledigen",
@@ -248,7 +313,11 @@
           "ergebnis": "Status: Wartet auf Auftrag, Wartet auf Ruhe, Arbeitet, Pausiert (jemand ist aktiv) oder Fehler. Fertig heißt „Auftrag angehängt“.",
           "status": "bedingt",
           "hinweis": "Braucht ein lokal erreichbares Ollama und ein gewähltes Modell. Sonst steht dort „Ollama ist nicht erreichbar“ bzw. „Kein lokales Modell gewählt“. Das Modell ist als „Ungeprüft“ gekennzeichnet.",
-          "beleg": "hausmeister.html, i18n: hausmeister.phase.*"
+          "beleg": "hausmeister.html, i18n: hausmeister.phase.*",
+          "knoepfe": [
+            "Hausmeister",
+            "Einschalten"
+          ]
         }
       ]
     },
