@@ -1,4 +1,5 @@
 import { mountShowbox } from "./showbox.mjs";
+import { mountFamilyShowbox } from "./showbox-family.mjs";
 
 function initializeChannel(toggle) {
   const side = toggle.dataset.threadShowboxToggle;
@@ -13,6 +14,7 @@ function initializeChannel(toggle) {
   let selectedTab = "tools";
   let mountedHost;
   let player;
+  let family;
   let lastCampaignList;
   let explicitCampaign;
 
@@ -54,10 +56,15 @@ function initializeChannel(toggle) {
     const host = enabled ? setting("host") : null;
     if (host === mountedHost) return;
 
-    player?.destroy();
+    family?.destroy();
+    player = undefined;
     mountedHost = host;
     explicitCampaign = null;
-    player = host ? mountShowbox(host, {
+    family = host ? mountFamilyShowbox(host, {
+      app: "threaddesk",
+      locale: document.documentElement.lang,
+      baseUrl: host.dataset.showboxBaseUrl,
+      mountProgram: container => (player = mountShowbox(container, {
       app: "threaddesk",
       seite: side,
       baseUrl: host.dataset.showboxBaseUrl,
@@ -69,6 +76,7 @@ function initializeChannel(toggle) {
         explicitCampaign = selection;
         queueMicrotask(updateCampaignSettings);
       },
+      })),
     }) : undefined;
     updateCampaignSettings();
   }
