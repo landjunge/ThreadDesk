@@ -1,6 +1,8 @@
 import { mountShowbox } from "./showbox.mjs";
+import { firstStory } from "./family-story.mjs";
 import { mountFamilyShowbox } from "./showbox-family.mjs";
 
+const initialStory = firstStory("threaddesk");
 function initializeChannel(toggle) {
   const side = toggle.dataset.threadShowboxToggle;
   const preferenceKey = `threaddesk.showbox.${side}.enabled`;
@@ -11,7 +13,7 @@ function initializeChannel(toggle) {
   const campaignImport = setting("import");
   const campaignStatus = setting("import-status");
   const preferences = toggle.closest("details");
-  let selectedTab = "tools";
+  let selectedTab = initialStory ? "showbox" : "tools";
   let mountedHost;
   let player;
   let family;
@@ -61,6 +63,8 @@ function initializeChannel(toggle) {
     mountedHost = host;
     explicitCampaign = null;
     family = host ? mountFamilyShowbox(host, {
+      side,
+      onChapter: () => { if (toggle.checked) { selectedTab = "showbox"; showSelectedTab(); } },
       app: "threaddesk",
       locale: document.documentElement.lang,
       baseUrl: host.dataset.showboxBaseUrl,

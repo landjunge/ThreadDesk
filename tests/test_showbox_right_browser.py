@@ -45,6 +45,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
     page.route("**/showbox/v1/threaddesk/**", serve_campaign)
     try:
         page.clock.install()
+        page.route("https://raw.githubusercontent.com/**", lambda route: route.abort())
         page.goto(url + "/")
         control = page.locator("#thread-showbox-rechts-tab")
         tools = page.locator("#thread-tools-rechts-pane")
@@ -53,6 +54,9 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         showbox = page.locator("[data-showbox-app=threaddesk][data-showbox-seite=rechts]")
         preferences = page.locator(".preferences > summary")
         campaign_select = page.locator("[data-thread-showbox-campaign=rechts]")
+        expect(page.locator(".fs-story:visible")).to_have_count(2)
+        page.locator("#thread-tools-rechts-tab").click()
+        page.locator("#thread-tools-links-tab").click()
         expect(tools).to_be_visible()
         expect(left_showbox).to_have_count(1)
         expect(showbox).to_have_count(1)
@@ -60,6 +64,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         assert polled_sides == []
 
         left_tab.click()
+        page.locator("#thread-showbox-links-pane [data-sf-tab=program]").click()
         expect(left_showbox).to_have_attribute("data-showbox-version", "11")
         assert page.locator("#thread-tools-links-tab").bounding_box()["y"] == left_tab.bounding_box()["y"]
         assert polled_sides == ["links"]
@@ -70,6 +75,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         assert polled_sides == ["links", "rechts"]
         preferences.click()
         control.click()
+        page.locator("#thread-showbox-rechts-pane [data-sf-tab=program]").click()
         expect(showbox).to_have_attribute("data-showbox-version", "1")
         assert page.locator("#thread-tools-rechts-tab").bounding_box()["y"] == control.bounding_box()["y"]
         expect(showbox.get_by_role("button")).to_have_count(4)
@@ -179,7 +185,7 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         assert missing == []
         family.locator("[data-sf-tab=help]").click()
         family.locator(".sf-list button").first.wait_for()
-        family.locator("button[aria-pressed]").click()
+        family.locator("button[aria-pressed]:visible").click()
         page.locator("#thread-tools-links-tab").focus()
         page.get_by_role("button", name="Neu", exact=False).first.focus()
         expect(family.locator(".sf-card h3")).to_have_text("Neu → Anlegen")

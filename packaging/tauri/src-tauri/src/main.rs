@@ -69,6 +69,52 @@ fn magnet_toggle(
     Ok(magnet.toggle(&window)?.enabled)
 }
 
+// Fixed local continuation, with no user or vault data and no app activation.
+fn chapter_marker(op: &str, product: &str, next: &str) -> Option<String> {
+    use std::io::Read;
+    let base = std::path::PathBuf::from(std::env::var_os("HOME")?)
+        .join("Library/Application Support/KirasShowbox");
+    match op {
+        "read" => {
+            let mut token = String::new();
+            std::fs::File::open(base.join(product))
+                .ok()?
+                .take(37)
+                .read_to_string(&mut token)
+                .ok()?;
+            (!token.is_empty()
+                && token.len() <= 36
+                && token.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'))
+            .then_some(token)
+        }
+        "complete" => {
+            std::fs::create_dir_all(&base).ok()?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos();
+            let temp = base.join(format!(".{product}-{stamp}"));
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
+                .ok()?;
+            std::io::Write::write_all(&mut file, stamp.to_string().as_bytes()).ok()?;
+            std::fs::rename(temp, base.join(next)).ok()?;
+            None
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn story_chapter(window: tauri::WebviewWindow, host: tauri::State<'_, FamilyHost>, op: String) -> Option<String> {
+    if window.label() != "main" || window.url().ok()?.origin().ascii_serialization() != host.origin {
+        return None;
+    }
+    chapter_marker(&op, "threaddesk", "kiros")
+}
+
 #[tauri::command]
 async fn family_switch(
     window: tauri::WebviewWindow,
@@ -479,7 +525,7 @@ fn show_startup_error(message: &str) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
+        .invoke_handler(tauri::generate_handler![family_switch, story_chapter, magnet_state, magnet_toggle])
         .setup(|app| {
             let data = workspace_dir();
             let binary = app.path().resource_dir()?.join("bin/ThreadDeskServer");
@@ -577,7 +623,7 @@ fn main() {
             let window_setup: Result<(), String> = (|| {
                 app.add_capability(tauri::ipc::CapabilityBuilder::new("local-family-switch")
                     .local(false).window("main").remote(format!("{}/*", origin))
-                    .permission("allow-family-switch").permission("allow-magnet-state").permission("allow-magnet-toggle"))
+                    .permission("allow-family-switch").permission("allow-story-chapter").permission("allow-magnet-state").permission("allow-magnet-toggle"))
                     .map_err(|error| error.to_string())?;
                 app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
                 let magnet = magnet::host::manage(
