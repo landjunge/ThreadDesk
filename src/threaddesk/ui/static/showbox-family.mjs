@@ -53,7 +53,7 @@ export function validNews(value) {
 
 export function mountFamilyShowbox(host, {
   app, locale = "de", baseUrl = "", assetBase = new URL(".", import.meta.url).href,
-  helpRoot, helpUrl, mountProgram, weather = true,
+  helpRoot, helpUrl, mountProgram, weather = true, pointing = true,
 }) {
   const document = host.ownerDocument;
   const window = document.defaultView;
@@ -179,7 +179,7 @@ export function mountFamilyShowbox(host, {
   card.setAttribute("aria-live", "polite");
   const list = node("ul", "sf-list");
   const stand = node("small");
-  panels.help.append(activeButton, search, card, list, stand);
+  panels.help.append(...(pointing ? [activeButton] : []), search, card, list, stand);
   let entries;
   let active = false;
   const tooltips = new Set();
