@@ -4,11 +4,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStderr, ChildStdout, Command, Stdio},
-    sync::{
-        atomic::AtomicBool,
-        mpsc,
-        Arc, Mutex,
-    },
+    sync::{atomic::AtomicBool, mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -40,7 +36,12 @@ struct FamilyHost {
 
 fn owned_main(window: &tauri::WebviewWindow, host: &FamilyHost) -> Result<(), String> {
     if window.label() != "main"
-        || window.url().map_err(|_| "Window identity unavailable")?.origin().ascii_serialization() != host.origin
+        || window
+            .url()
+            .map_err(|_| "Window identity unavailable")?
+            .origin()
+            .ascii_serialization()
+            != host.origin
     {
         return Err("Magnet is restricted to the owned local main window".into());
     }
@@ -325,6 +326,22 @@ fn read_ready_line(mut stdout: ChildStdout, timeout: Duration) -> Result<String,
 }
 
 /// Only the host's own child may announce the address, and only loopback.
+/// The only links the window hands to the default browser: Family sources on GitHub.
+fn is_family_source(url: &tauri::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("github.com")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path().starts_with("/landjunge/")
+}
+
+fn open_in_browser(url: &str) {
+    if let Ok(mut child) = Command::new("/usr/bin/open").arg(url).spawn() {
+        thread::spawn(move || child.wait());
+    }
+}
+
 fn validate_ready_url(line: &str) -> Result<tauri::Url, String> {
     let address = line
         .strip_prefix("THREADDESK_URL ")
@@ -570,6 +587,12 @@ fn main() {
                 );
                 let main_window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
+                    .on_new_window(|destination, _| {
+                        if is_family_source(&destination) {
+                            open_in_browser(destination.as_str());
+                        }
+                        tauri::webview::NewWindowResponse::Deny
+                    })
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
                         value:Object.freeze({
@@ -677,6 +700,21 @@ mod tests {
     }
 
     #[test]
+    fn only_family_sources_on_github_open_in_the_browser() {
+        let family = |url: &str| super::is_family_source(&url.parse().unwrap());
+        assert!(family("https://github.com/landjunge/ThreadDesk/pull/188"));
+        for refused in [
+            "http://github.com/landjunge/ThreadDesk",
+            "https://github.com/other/x",
+            "https://u@github.com/landjunge/x",
+            "https://github.com.example.org/landjunge/x",
+            "file:///landjunge/x",
+        ] {
+            assert!(!family(refused), "{refused}");
+        }
+    }
+
+    #[test]
     fn workspace_is_the_home_store() {
         let home = std::env::var_os("HOME").expect("HOME");
         assert_eq!(
@@ -721,7 +759,10 @@ mod tests {
             classify_backend_line("Traceback (most recent call last):"),
             Some("backend_traceback")
         );
-        assert_eq!(classify_backend_line("whiteboard note with profile text"), None);
+        assert_eq!(
+            classify_backend_line("whiteboard note with profile text"),
+            None
+        );
         assert_eq!(classify_backend_line("api_key=abc123"), None);
         assert_eq!(classify_backend_line("{\"secret\":\"x\"}"), None);
     }
@@ -870,7 +911,10 @@ mod tests {
         let handle = drain_stderr(stderr, Arc::clone(&log));
         let status = child.wait().expect("child exit");
         handle.join().expect("drain join");
-        assert!(status.success(), "child must exit despite the full log pipe");
+        assert!(
+            status.success(),
+            "child must exit despite the full log pipe"
+        );
         let size = std::fs::metadata(&path).expect("log metadata").len();
         assert!(size <= 4096, "log grew past cap: {size}");
         assert!(size > 0, "log should contain classified codes");
@@ -927,7 +971,11 @@ mod tests {
         let mut file = open_private_log(&path).expect("log");
         let _ = writeln!(file, "diagnostic");
         let file_mode = std::fs::metadata(&path).expect("file").permissions().mode() & 0o777;
-        let dir_mode = std::fs::metadata(&log_dir).expect("dir").permissions().mode() & 0o777;
+        let dir_mode = std::fs::metadata(&log_dir)
+            .expect("dir")
+            .permissions()
+            .mode()
+            & 0o777;
         assert_eq!(file_mode, 0o600);
         assert_eq!(dir_mode, 0o700);
         let _ = std::fs::remove_dir_all(&dir);

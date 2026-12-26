@@ -149,6 +149,44 @@ def test_right_showbox_automatic_update_and_optional_tab(design_browser):
         campaign_select.select_option("")
         expect(showbox).to_have_attribute("data-showbox-campaign", "pilot")
         expect(campaign_select).to_have_value("")
+
+        # Films: one a minute, only general ones and ThreadDesk's own; campaigns pause meanwhile.
+        preferences.click()
+        family = page.locator("#thread-showbox-rechts-pane .showbox-family")
+        family.locator("[data-sf-tab=films]").click()
+        film = family.locator(".sf-stage + h3")
+        first = film.text_content()
+        page.wait_for_load_state("networkidle")
+        polls = polled_sides.count("rechts")
+        page.clock.fast_forward(50_000)
+        expect(film).to_have_text(first)
+        page.clock.fast_forward(15_000)
+        expect(film).not_to_have_text(first)
+        assert polled_sides.count("rechts") == polls
+        products = page.evaluate("""async () => {
+            const { filmsFor } = await import('/static/showbox-family.mjs');
+            return [...new Set(filmsFor('threaddesk').map(film => film.produkt))].sort();
+        }""")
+        assert products == ["Drahtgitter", "Family", "Luftkampf", "Roboterkampf", "Showbox", "ThreadDesk"]
+        # Active help explains the labels the desk really renders.
+        missing = page.evaluate("""async () => {
+            const { findHelp } = await import('/static/showbox-family.mjs');
+            const help = await (await fetch('/static/hilfe/threaddesk.json')).json();
+            const entries = help.gruppen.flatMap(group => group.eintraege);
+            return ['Neu', 'Anlegen', 'Whiteboard öffnen', 'Whiteboard schließen', 'Vorschau', 'Einschalten',
+                'Hinzufügen', 'Übergabe-Datei schreiben'].filter(name => !findHelp(entries, [name]));
+        }""")
+        assert missing == []
+        family.locator("[data-sf-tab=help]").click()
+        family.locator(".sf-list button").first.wait_for()
+        family.locator("button[aria-pressed]").click()
+        page.locator("#thread-tools-links-tab").focus()
+        page.get_by_role("button", name="Neu", exact=False).first.focus()
+        expect(family.locator(".sf-card h3")).to_have_text("Neu → Anlegen")
+        with page.expect_response("**/threaddesk/rechts/current.json"):
+            family.locator("[data-sf-tab=program]").click()
+        preferences.click()
+
         page.locator("[data-thread-showbox-toggle=rechts]").uncheck()
         expect(control).to_be_hidden()
         expect(tools).to_be_visible()

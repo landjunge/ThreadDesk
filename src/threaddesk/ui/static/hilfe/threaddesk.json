@@ -1,0 +1,371 @@
+{
+  "app": "threaddesk",
+  "name": "ThreadDesk",
+  "kurz": "Dein lokales Gedächtnis für Threads: Notizen, Zwischenstände, Whiteboards und Übergaben an andere Werkzeuge.",
+  "stand": "ThreadDesk origin/main 362c7b9",
+  "quelle": "src/threaddesk/ui/templates/*.html, src/threaddesk/core/i18n.py",
+  "gruppen": [
+    {
+      "titel": "Navigation und Darstellung",
+      "eintraege": [
+        {
+          "name": "Threads · Suche · Projektgedächtnis · Wissenspool · Daten · Karte · Papierkorb",
+          "ort": "Kopfleiste",
+          "zweck": "Wechselt zwischen den Bereichen von ThreadDesk.",
+          "bedienung": "Eintrag anklicken.",
+          "ergebnis": "Der gewählte Bereich öffnet sich. Die Karte hat eine 2D- und eine 3D-Seite.",
+          "status": "ok",
+          "beleg": "base.html: Navigation",
+          "knoepfe": [
+            "Projekte"
+          ]
+        },
+        {
+          "name": "DE / EN",
+          "ort": "Kopfleiste",
+          "zweck": "Schaltet die Sprache um.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Alle Beschriftungen wechseln.",
+          "status": "ok",
+          "beleg": "base.html: Sprachformular"
+        },
+        {
+          "name": "Klartext / Fachsprache",
+          "ort": "Kopfleiste (Menü neben der Sprache)",
+          "zweck": "Wählt, ob ThreadDesk kurze Sätze oder Fachbegriffe zeigt.",
+          "bedienung": "Eintrag wählen. ThreadDesk startet in Klartext.",
+          "ergebnis": "Beschriftungen und Hinweise ändern ihren Wortlaut, z. B. „Übergabe“ wird zu „Paket“.",
+          "status": "ok",
+          "beleg": "i18n.py: register.plain / register.expert",
+          "knoepfe": [
+            "DE · Klartext",
+            "DE · Fachsprache"
+          ]
+        },
+        {
+          "name": "Tasten (?)",
+          "ort": "Kopfleiste",
+          "zweck": "Öffnet die Liste der Tastaturkürzel.",
+          "bedienung": "Anklicken oder „?“ drücken. „Schließen“ oder Escape beendet.",
+          "ergebnis": "Eine Tabelle: neuer Thread, nächster/vorheriger Thread, Mikrofon, Formular speichern. Keine Taste startet einen Agenten.",
+          "status": "ok",
+          "beleg": "i18n.py: help.*",
+          "knoepfe": [
+            "Schließen"
+          ]
+        }
+      ]
+    },
+    {
+      "titel": "Threads",
+      "eintraege": [
+        {
+          "name": "Neu → Anlegen",
+          "ort": "Threadliste links",
+          "zweck": "Legt einen neuen Thread mit Titel und optionaler Beschreibung an.",
+          "bedienung": "„Neu“ (Taste n) anklicken, Titel eintragen, „Anlegen“.",
+          "ergebnis": "Der Thread erscheint in der Liste und ist geöffnet.",
+          "status": "ok",
+          "beispiel": "Titel „Release 1.2 vorbereiten“, Beschreibung „Tests, Notizen, Übergabe“.",
+          "beleg": "thread_list.html",
+          "knoepfe": [
+            "Neuer Thread"
+          ]
+        },
+        {
+          "name": "Thread in der Liste",
+          "ort": "Threadliste links",
+          "zweck": "Öffnet den Thread rechts im Detail.",
+          "bedienung": "Eintrag anklicken. Jeder Eintrag zeigt Status und Nummer.",
+          "ergebnis": "Die Detailansicht lädt.",
+          "status": "ok",
+          "beleg": "thread_list.html: thread-item"
+        },
+        {
+          "name": "Status-Chips",
+          "ort": "Detailansicht, über der Beschreibung",
+          "zweck": "Setzt den Status des Threads.",
+          "bedienung": "Gewünschten Status anklicken. Der aktuelle ist hervorgehoben.",
+          "ergebnis": "Der Thread trägt den neuen Status in der Liste.",
+          "status": "ok",
+          "beleg": "thread_detail.html: chip",
+          "knoepfe": [
+            "idea",
+            "active",
+            "paused",
+            "done"
+          ]
+        },
+        {
+          "name": "Umbenennen · Archivieren · In den Papierkorb",
+          "ort": "Detailansicht",
+          "zweck": "Ändert den Titel, archiviert den Thread oder verschiebt ihn in den Papierkorb.",
+          "bedienung": "Knopf anklicken. Beim Umbenennen den Titel ändern und mit „OK“ bestätigen.",
+          "ergebnis": "Der Thread wird geändert. Aus dem Papierkorb holst du ihn zurück.",
+          "status": "ok",
+          "tipp": "Ein Whiteboard gehört zum Thread. Name, Archiv und Papierkorb gelten gemeinsam.",
+          "beleg": "thread_detail.html, i18n: board.shared_thread",
+          "knoepfe": [
+            "Thread bearbeiten"
+          ]
+        },
+        {
+          "name": "Beschreibung speichern",
+          "ort": "Detailansicht",
+          "zweck": "Sichert die Kurzbeschreibung des Threads.",
+          "bedienung": "Text ändern, „Speichern“.",
+          "ergebnis": "Die Beschreibung steht unter dem Titel.",
+          "status": "ok",
+          "beleg": "thread_detail.html",
+          "knoepfe": [
+            "Beschreibung",
+            "Worum geht es?"
+          ]
+        },
+        {
+          "name": "Server und Abgleich",
+          "ort": "Detailansicht, Link",
+          "zweck": "Öffnet die Seite für Abgleich mit einem Server.",
+          "bedienung": "Link anklicken.",
+          "ergebnis": "Eine eigene Seite zeigt Status und Schritte des Abgleichs.",
+          "status": "bedingt",
+          "hinweis": "Funktioniert nur, wenn ein Server eingerichtet ist. Die Seite wurde in dieser Übersicht nicht im Einzelnen geprüft.",
+          "beleg": "thread_detail.html, server_sync.html"
+        }
+      ]
+    },
+    {
+      "titel": "Notizen, Zwischenstände, Dateien",
+      "eintraege": [
+        {
+          "name": "Notiz speichern · Anhängen statt ersetzen",
+          "ort": "Aufklappbereich „Notizen“",
+          "zweck": "Hält Kontext, Stand und nächsten Schritt fest.",
+          "bedienung": "Text schreiben, optional „Anhängen statt ersetzen“ ankreuzen, „Notiz speichern“ oder Strg+Enter.",
+          "ergebnis": "Die Notiz ist im Thread gespeichert. Ohne Haken ersetzt sie den bisherigen Text.",
+          "status": "ok",
+          "beispiel": "„Stand: Tests grün. Nächster Schritt: Changelog schreiben.“",
+          "beleg": "notes.html",
+          "knoepfe": [
+            "Notizen"
+          ]
+        },
+        {
+          "name": "Mikrofon",
+          "ort": "Bereich „Notizen“",
+          "zweck": "Diktiert Text in das Notizfeld.",
+          "bedienung": "Anklicken oder Taste m. Der Knopf heißt dann „Stopp“.",
+          "ergebnis": "Gesprochener Text landet im Feld. Es startet nichts anderes, besonders nicht Grok.",
+          "status": "bedingt",
+          "hinweis": "Abhängig davon, ob dein Browser Spracheingabe erlaubt.",
+          "beleg": "notes.html, i18n: notes.hint"
+        },
+        {
+          "name": "Zwischenstände: Speichern · Laden",
+          "ort": "Aufklappbereich „Zwischenstände“",
+          "zweck": "Friert die Notizen von jetzt ein und holt sie später zurück.",
+          "bedienung": "Optional ein Label eintragen, „Speichern“. Zum Zurückholen einen Stand wählen und „Laden“ klicken.",
+          "ergebnis": "Beim Laden fragt ThreadDesk nach, weil die aktuellen Notizen überschrieben werden.",
+          "status": "ok",
+          "tipp": "Vor einer großen Umformulierung kurz speichern.",
+          "beleg": "snapshots.html, i18n: snapshots.confirm_restore",
+          "knoepfe": [
+            "Zwischenstände",
+            "Label (optional)",
+            "Laden"
+          ]
+        },
+        {
+          "name": "Dateien: Hinzufügen · Weg",
+          "ort": "Aufklappbereich „Dateien“",
+          "zweck": "Merkt dir Dateipfade zum Thread.",
+          "bedienung": "Pfad eintragen (z. B. src/app.py), „Hinzufügen“. „Weg“ entfernt nach Rückfrage.",
+          "ergebnis": "Nur der Pfad wird gemerkt. Es gibt keinen Upload und keinen Dateiöffner.",
+          "status": "ok",
+          "hinweis": "Für ganze Dateien nutze „Vollständige Dateien importieren“.",
+          "beleg": "files.html, i18n: files.hint",
+          "knoepfe": [
+            "Dateien",
+            "Hinzufügen",
+            "src/app.py",
+            "Weg"
+          ]
+        }
+      ]
+    },
+    {
+      "titel": "Prompt und Übergabe",
+      "eintraege": [
+        {
+          "name": "Prompt: Vorschau · Prompt kopieren",
+          "ort": "Aufklappbereich „Prompt“",
+          "zweck": "Baut aus dem Thread einen fertigen Text, den du anderswo einfügst.",
+          "bedienung": "Ziel (Gnom-Hub-V1, Grok, Allgemein) und Variante (Ausführlich, Kurz, Schritte, Agent) wählen, „Vorschau“, dann „Prompt kopieren“. „Im Thread speichern“ legt ihn zusätzlich ab.",
+          "ergebnis": "Der Text steht zum Kopieren bereit. ThreadDesk schickt ihn nirgendwohin.",
+          "status": "ok",
+          "beleg": "prompt.html, i18n: prompt.hint",
+          "knoepfe": [
+            "Prompt",
+            "Vorschau",
+            "Prompt kopieren",
+            "Im Thread speichern"
+          ]
+        },
+        {
+          "name": "Übergabe: Übergabe-Datei schreiben",
+          "ort": "Aufklappbereich „Übergabe“",
+          "zweck": "Schreibt eine Datei, die du einem Werkzeug weitergibst.",
+          "bedienung": "Anklicken.",
+          "ergebnis": "Eine Datei wird angelegt. ThreadDesk startet damit nichts.",
+          "status": "ok",
+          "beleg": "packet.html, i18n: packet.hint",
+          "knoepfe": [
+            "Übergabe",
+            "Übergabe-Datei schreiben"
+          ]
+        },
+        {
+          "name": "Gnom-Brainstorm · Grok-Brainstorm · Befehl/Prompt kopieren",
+          "ort": "Aufklappbereich „Übergabe“",
+          "zweck": "Bereitet einen Brainstorm-Auftrag für Gnom-Hub oder Grok vor.",
+          "bedienung": "Knopf klicken, danach „Befehl kopieren“ oder „Prompt kopieren“.",
+          "ergebnis": "Die Karte trägt den Hinweis „nicht ausgeführt“. Der Befehl läuft nur, wenn du ihn selbst im Terminal einfügst.",
+          "status": "ok",
+          "tipp": "Merke: Hier startet nie ein Agent von selbst.",
+          "beleg": "packet.html, i18n: packet.not_executed"
+        }
+      ]
+    },
+    {
+      "titel": "Whiteboard",
+      "eintraege": [
+        {
+          "name": "Whiteboard öffnen / schließen",
+          "ort": "Bereich „Whiteboard“ im Thread",
+          "zweck": "Öffnet das gemeinsame Brett zum Thread.",
+          "bedienung": "Anklicken. Der Knopf heißt je nach Zustand „öffnen“ oder „schließen“.",
+          "ergebnis": "Das Brett zeigt „offen“, „geschlossen“ oder „archiviert“.",
+          "status": "ok",
+          "beleg": "whiteboard.html",
+          "knoepfe": [
+            "Whiteboard öffnen",
+            "Whiteboard schließen"
+          ]
+        },
+        {
+          "name": "Anhängen",
+          "ort": "Whiteboard",
+          "zweck": "Fügt einen Eintrag hinzu: Text, Eintragsart, Absender, optional nächster Schritt.",
+          "bedienung": "Felder füllen, „Anhängen“. Das Häkchen „in Raum“ gibt den Eintrag zum Raum frei.",
+          "ergebnis": "Ein neuer Eintrag steht am Brettende.",
+          "status": "ok",
+          "beleg": "whiteboard.html",
+          "knoepfe": [
+            "Nächster Schritt",
+            "Nächster Schritt, falls bekannt",
+            "Wer"
+          ]
+        },
+        {
+          "name": "Beitrag bearbeiten",
+          "ort": "Eintrag im Whiteboard",
+          "zweck": "Korrigiert einen Beitrag. Das Original bleibt ansehbar.",
+          "bedienung": "„Beitrag bearbeiten“ aufklappen, ändern, „Speichern“.",
+          "ergebnis": "Der Eintrag zeigt „Bearbeitet – ursprünglichen Beitrag anzeigen“.",
+          "status": "ok",
+          "beleg": "whiteboard.html, i18n: board.corrected"
+        },
+        {
+          "name": "Whiteboard-Übersicht · Erstellen · Aus Archiv wiederherstellen",
+          "ort": "Seite „Whiteboard-Übersicht“",
+          "zweck": "Listet alle Bretter, legt eins an oder holt eines zurück.",
+          "bedienung": "Titel eintragen, „Whiteboard erstellen“. Bei archivierten Brettern „Aus Archiv wiederherstellen“.",
+          "ergebnis": "Das Brett erscheint in der Liste.",
+          "status": "ok",
+          "beleg": "whiteboards.html"
+        }
+      ]
+    },
+    {
+      "titel": "Raum und Hausmeister",
+      "eintraege": [
+        {
+          "name": "Raum anlegen · Wählen · Einladung · Koppeln · Synchronisieren",
+          "ort": "Aufklappbereich „Raum“",
+          "zweck": "Teilt Einträge und Thread-Titel mit einer zweiten ThreadDesk-Installation.",
+          "bedienung": "Raum anlegen, Rolle wählen (Mitglied, Nur lesen), „Einladung erzeugen“. Auf der Gegenseite Code und Adresse eintragen, „Koppeln“. Dann „Synchronisieren“.",
+          "ergebnis": "Statuszeile: Nicht verbunden, Verbunden, Synchronisiert, Änderungen vorhanden, Konflikt erhalten oder Gegenstelle nicht erreichbar.",
+          "status": "bedingt",
+          "hinweis": "Braucht eine erreichbare Gegenstelle. Bei „Nur lesen“ bleiben neue Einträge privat.",
+          "beleg": "room.html, i18n: room.state.*",
+          "knoepfe": [
+            "Name des Raums",
+            "Einladungscode",
+            "Adresse der Gegenstelle",
+            "Einladung erzeugen"
+          ]
+        },
+        {
+          "name": "Hausmeister: Einschalten · Modell übernehmen · Jetzt ausführen · Später erledigen",
+          "ort": "Aufklappbereich „Hausmeister“",
+          "zweck": "Lässt ein lokales Ollama-Modell einen Aufräumauftrag erledigen.",
+          "bedienung": "Einschalten, Modell wählen und übernehmen, Auftrag in das Feld schreiben, dann „Jetzt ausführen“ oder „Später erledigen“.",
+          "ergebnis": "Status: Wartet auf Auftrag, Wartet auf Ruhe, Arbeitet, Pausiert (jemand ist aktiv) oder Fehler. Fertig heißt „Auftrag angehängt“.",
+          "status": "bedingt",
+          "hinweis": "Braucht ein lokal erreichbares Ollama und ein gewähltes Modell. Sonst steht dort „Ollama ist nicht erreichbar“ bzw. „Kein lokales Modell gewählt“. Das Modell ist als „Ungeprüft“ gekennzeichnet.",
+          "beleg": "hausmeister.html, i18n: hausmeister.phase.*",
+          "knoepfe": [
+            "Hausmeister",
+            "Einschalten"
+          ]
+        }
+      ]
+    },
+    {
+      "titel": "Suche, Projekte, Daten, Papierkorb",
+      "eintraege": [
+        {
+          "name": "Suchen",
+          "ort": "Seite „Suche“",
+          "zweck": "Findet Threads und Einträge nach Stichwort, optional nur in einem Thread.",
+          "bedienung": "Suchwort eintragen, Sortierung „Neueste“ oder „Relevanz“, „Suchen“.",
+          "ergebnis": "Trefferliste mit Link in den Thread. „Mehr“ lädt weitere Treffer.",
+          "status": "ok",
+          "beleg": "search.html"
+        },
+        {
+          "name": "Projektgedächtnis: Projekt öffnen · Neues Projekt · Plan",
+          "ort": "Seite „Projektgedächtnis“",
+          "zweck": "Zeigt ein Projekt mit Threads, hält den Plan und lässt neue Projekte aufnehmen.",
+          "bedienung": "Projekt wählen und öffnen. „Projekt starten“ führt durch das Aufnahmeformular (Speichern oder Vorschau). In der Planseite „Plan speichern“ sichert eine neue Fassung; frühere Fassungen stehen unter „Verlauf“.",
+          "ergebnis": "Plan und Threads des Projekts. Der Verlauf listet Versionen mit Revisionsnummer.",
+          "status": "ok",
+          "beleg": "projects.html, project_start.html, project_plan.html"
+        },
+        {
+          "name": "Sicherung herunterladen · Sicherung öffnen",
+          "ort": "Seite „Daten“",
+          "zweck": "Erstellt eine vollständige Sicherung und öffnet eine Sicherung als eigenen Arbeitsbereich.",
+          "bedienung": "„Sicherung herunterladen“. Zum Öffnen Datei wählen, Bestätigungshaken setzen, „Sicherung öffnen“. „Zum bisherigen Arbeitsbereich“ führt zurück.",
+          "ergebnis": "Deine bisherigen Daten bleiben erhalten. Die Sicherung enthält private Inhalte und Raum-Zugangsdaten, bewahre sie sicher auf.",
+          "status": "ok",
+          "tipp": "Nach dem Öffnen einer Sicherung bleibt der Hausmeister ausgeschaltet.",
+          "beleg": "data.html, i18n: data.*"
+        },
+        {
+          "name": "Papierkorb: Neu laden · Objekte · Dateien · Weiter",
+          "ort": "Seite „Papierkorb“",
+          "zweck": "Zeigt gelöschte Objekte und Dateien.",
+          "bedienung": "Zwischen „Objekte“ und „Dateien“ wechseln, „Neu laden“, „Weiter“ für die nächste Seite.",
+          "ergebnis": "Die Liste des gewählten Typs.",
+          "status": "ok",
+          "beleg": "trash.html"
+        }
+      ]
+    }
+  ],
+  "grenzen": [
+    "Geprüft wurden die Seitenvorlagen und die Beschriftungen der App. Sie wurde nicht live bedient.",
+    "Die Seiten Wissenspool, Karte (2D/3D), Bibliotheks-Import und Server-Abgleich enthalten weitere Steuerelemente, die diese Hilfe noch nicht einzeln beschreibt."
+  ]
+}
