@@ -599,6 +599,10 @@ fn main() {
                         })
                       });
                     "#)
+                    .initialization_script(format!(
+                        "if(window===window.top) window.__THREADDESK_VERSION__='{}';",
+                        app.package_info().version
+                    ))
                     .title("ThreadDesk");
                 // Overlay keeps macOS traffic lights and shares their row with Family controls.
                 #[cfg(target_os = "macos")]

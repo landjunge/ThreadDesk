@@ -53,14 +53,14 @@ def test_full_pages_identify_build_and_keep_navigation(tmp_path, monkeypatch, pa
     header.feed(response.text)
     assert len(header.labels) == 1
     label = header.labels[0]
-    assert label["text"] == BUILD_LABEL
-    assert label["text"].startswith(f"v{__version__} · ")
+    assert label["text"] == f"v{__version__}"
+    assert label["attrs"]["data-build-label"] == BUILD_LABEL
     assert label["attrs"]["data-build-id"] == BUILD_ID
     if SOURCE_COMMIT:
-        assert SOURCE_COMMIT[:7] in label["text"]
+        assert SOURCE_COMMIT[:7] in label["attrs"]["data-build-label"]
         assert SOURCE_COMMIT in label["attrs"]["title"]
     else:
-        assert "Quellstand" in label["text"]
+        assert "Quellstand" in label["attrs"]["data-build-label"]
     assert all(path in header.links for path in ("/", "/search", "/knowledge", "/data", "/map"))
 
 
@@ -78,7 +78,7 @@ def _page_label(tmp_path, monkeypatch):
     header = Header()
     header.feed(response.text)
     assert len(header.labels) == 1
-    return header.labels[0]["text"]
+    return header.labels[0]["attrs"]["data-build-label"]
 
 
 def test_frozen_build_shows_executable_checksum(tmp_path, monkeypatch):

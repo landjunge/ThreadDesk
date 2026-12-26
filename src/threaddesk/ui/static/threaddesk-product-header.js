@@ -62,14 +62,12 @@ const toolbar = document.querySelector(".td-toolbar");
 mountSideToggles({host:toolbar, locale:document.documentElement.lang});
 mountMagnetToggle({host:toolbar, api:window.__THREADDESK_FAMILY__, locale:document.documentElement.lang});
 
+const version = document.querySelector(".brand-build");
+if (version && window.__THREADDESK_VERSION__) version.textContent = "v" + window.__THREADDESK_VERSION__;
+
 if (window.__THREADDESK_MAC_SHELL__ && toolbar) {
   document.documentElement.classList.add("td-mac");
-  const title = document.createElement("div");
-  title.className = "td-window-title";
-  title.setAttribute("data-tauri-drag-region", "");
-  title.append(toolbar.querySelector(".td-magnet-toggle"), document.querySelector(".brand-build"));
-  const right = toolbar.querySelector('[data-side="right"]');
-  toolbar.insertBefore(title, right);
+  const left = toolbar.querySelector('[data-side="left"]');
   const settings = document.querySelector(".td-workspace-actions .preferences");
   if (settings) {
     const summary = settings.querySelector("summary");
@@ -84,7 +82,7 @@ if (window.__THREADDESK_MAC_SHELL__ && toolbar) {
     path.setAttribute("d", "M10 2h4l.6 2.8 2 .9 2.5-1.4 2.6 3.4-2 2 .3 2.2 2.3 1.7-1.5 4-2.9-.3-1.6 1.5-.1 2.9h-4.4l-.9-2.5-2.1-.7-2.5 1.4-2.7-3.4 1.7-2.3-.4-2.1-2.9-1.2 1.4-4 3 .1L8 5.3Z M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0");
     icon.append(path);
     summary.replaceChildren(icon);
-    toolbar.insertBefore(settings, right);
+    toolbar.insertBefore(settings, left);
     document.addEventListener("pointerdown", event => {
       if (!settings.contains(event.target)) settings.open = false;
     });

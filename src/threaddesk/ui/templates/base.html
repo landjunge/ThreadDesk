@@ -28,13 +28,13 @@
   <body class="np-ui" data-language="{{ lang }}" data-register="{{ register }}" data-ui-strings="{{ browser_strings|default('{}')|e }}">
     <div class="shell np-desktop{% block shell_class %}{% endblock %}">
       <div class="td-window-bar" data-tauri-drag-region>
-        <p class="brand-build" data-tauri-drag-region data-testid="build-label" data-build-id="{{ build_id }}" title="{{ build_description }}">{{ build_label }}</p>
         <div class="td-toolbar" data-tauri-drag-region role="group" aria-label="{{ 'Window controls' if lang == 'en' else 'Fenstersteuerung' }}"></div>
       </div>
       <header class="topbar">
         <div class="brand">
           <div>
             <p class="brand-name"><span class="brand-thread">Thread</span>Desk</p>
+            <p class="brand-build" data-testid="build-label" data-build-id="{{ build_id }}" data-build-label="{{ build_label }}" title="{{ build_description }} · {{ build_label }}">v{{ product_version }}</p>
             <p class="brand-tag">{{ t("app.tagline") }}</p>
           </div>
         </div>

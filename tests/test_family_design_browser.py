@@ -148,7 +148,7 @@ def test_family_window_controls_and_workspace_navigation(design_browser):
         assert "core:window:allow-start-dragging" in host
         assert page.locator(".td-window-bar[data-tauri-drag-region]").count() == 1
         assert page.locator(".td-toolbar button[data-tauri-drag-region]").count() == 0
-        assert page.locator(".brand-build").bounding_box()["x"] >= 80
+        assert page.locator(".brand .brand-build").count() == 1
         assert page.locator(".topbar").bounding_box()["y"] == 36
         assert page.locator("main .td-workspace-actions").bounding_box()["height"] <= 50
         magnet.click()
@@ -267,7 +267,8 @@ def test_mac_shell_panel_fit_players_and_magnet(design_browser, tmp_path):
             return page.locator(selector).first.bounding_box()
         left, right = page.locator(".td-side-toggle").all()
         magnet = page.locator(".td-magnet-toggle")
-        assert box(".td-window-title")["x"] + box(".td-window-title")["width"]/2 == 680
+        assert box(".td-magnet-toggle")["x"] + box(".td-magnet-toggle")["width"]/2 == 680
+        assert box(".td-side-toggle")["x"] > 680
         assert box(".topbar")["height"] == 100
         assert box(".td-family-row button")["height"] == 25
         assert box(".view-nav a")["height"] == 28
@@ -365,5 +366,33 @@ def test_family_object_colors_follow_ids_and_explicit_choices(design_browser):
         row = page.locator('.node-row[data-kind="project"]').first
         assert row.evaluate("e => e.style.getPropertyValue('--family-object')") == expected(
             "project", row.get_attribute("data-family-object-id"))
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("width", [820, 1440])
+def test_family_version_below_wordmark(design_browser, width, tmp_path):
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": width, "height": 818})
+    try:
+        page.add_init_script("""
+            window.__THREADDESK_MAC_SHELL__ = true;
+            window.__THREADDESK_VERSION__ = '12.34.56-rc.123456789';
+            window.__THREADDESK_FAMILY__ = {magnetState:async()=>true,magnetToggle:async()=>false};
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        version = page.locator(".brand-build")
+        expect(version).to_have_text("v12.34.56-rc.123456789")
+        expect(version).to_have_css("font-size", "11px")
+        name, label, icon = [page.locator(s).bounding_box() for s in
+                             (".brand-name", ".brand-build", ".td-magnet-toggle svg")]
+        assert name["x"] == label["x"]
+        assert label["y"] == name["y"] + name["height"] + 1
+        assert abs(icon["x"] + icon["width"]/2 - width/2) <= 0.5
+        assert not page.locator(".td-window-bar .brand-build").count()
+        assert label["y"] + label["height"] < page.locator(".td-family-row").bounding_box()["y"]
+        assert label["x"] + label["width"] < page.locator(".np-appbar-host").bounding_box()["x"]
+        page.screenshot(path=str(tmp_path / f"ThreadDesk-long-{width}.png"),
+                        clip={"x": 0, "y": 0, "width": width, "height": 136})
     finally:
         page.close()
