@@ -266,44 +266,48 @@ export function mountFamilyShowbox(host, {
       }).catch(() => { newsLoad = undefined; newsList.replaceChildren(node("li", "", words.failed)); });
   }
 
-  // Gimmicks: Uhr, eigene Musik, Wetter auf Knopfdruck.
-  const clock = node("p", "sf-clock");
-  const musicLabel = node("label", "sf-music", words.music);
-  const file = node("input");
-  file.type = "file";
-  file.accept = ".mp3,audio/mpeg";
-  file.title = words.music;
-  musicLabel.append(file);
-  const audio = node("audio");
-  audio.controls = true;
-  audio.hidden = true;
-  panels.extras.append(clock, musicLabel, audio);
-  let trackUrl;
+  // Gimmicks: Uhr, eigene Musik, Wetter auf Knopfdruck. Erst beim Öffnen gebaut.
+  let clock;
   let clockTimer;
-  listen(file, "change", () => {
-    if (!file.files[0]) return;
-    if (trackUrl) window.URL.revokeObjectURL(trackUrl);
-    trackUrl = window.URL.createObjectURL(file.files[0]);
-    audio.src = trackUrl;
-    audio.hidden = false;
-  });
-  if (weather) {
-    const ask = button(words.weather, words.weatherTip);
-    const reading = node("p");
-    reading.setAttribute("role", "status");
-    panels.extras.append(ask, reading);
-    listen(ask, "click", async () => {
-      reading.textContent = words.loading;
-      try {
-        const { current: value } = await json(WEATHER);
-        if (!Number.isFinite(value?.temperature_2m)) throw new Error("Invalid reading");
-        reading.textContent = `${value.temperature_2m} °C · ${String(value.time).slice(11)} Berlin`;
-      } catch {
-        reading.textContent = words.failed;
-      }
-    });
-  }
+  let trackUrl;
   const tick = () => { clock.textContent = new Date().toLocaleTimeString(locale); };
+  function buildExtras() {
+    if (clock) return;
+    clock = node("p", "sf-clock");
+    const musicLabel = node("label", "sf-music", words.music);
+    const file = node("input");
+    file.type = "file";
+    file.accept = ".mp3,audio/mpeg";
+    file.title = words.music;
+    musicLabel.append(file);
+    const audio = node("audio");
+    audio.controls = true;
+    audio.hidden = true;
+    panels.extras.append(clock, musicLabel, audio);
+    listen(file, "change", () => {
+      if (!file.files[0]) return;
+      if (trackUrl) window.URL.revokeObjectURL(trackUrl);
+      trackUrl = window.URL.createObjectURL(file.files[0]);
+      audio.src = trackUrl;
+      audio.hidden = false;
+    });
+    if (weather) {
+      const ask = button(words.weather, words.weatherTip);
+      const reading = node("p");
+      reading.setAttribute("role", "status");
+      panels.extras.append(ask, reading);
+      listen(ask, "click", async () => {
+        reading.textContent = words.loading;
+        try {
+          const { current: value } = await json(WEATHER);
+          if (!Number.isFinite(value?.temperature_2m)) throw new Error("Invalid reading");
+          reading.textContent = `${value.temperature_2m} °C · ${String(value.time).slice(11)} Berlin`;
+        } catch {
+          reading.textContent = words.failed;
+        }
+      });
+    }
+  }
 
   function select(name) {
     current = name;
@@ -314,7 +318,7 @@ export function mountFamilyShowbox(host, {
     }
     if (name !== "help" && active) setActive(false);
     window.clearInterval(clockTimer);
-    if (name === "extras") { tick(); clockTimer = window.setInterval(tick, 1000); }
+    if (name === "extras") { buildExtras(); tick(); clockTimer = window.setInterval(tick, 1000); }
     if (name === "help") loadHelp();
     if (name === "news") loadNews();
     if (name === "films" && !player) show();
