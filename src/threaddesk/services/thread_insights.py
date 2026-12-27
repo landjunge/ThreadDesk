@@ -28,6 +28,8 @@ def _text(value, limit=320):
     if not isinstance(value, str):
         value = json.dumps(value, ensure_ascii=False, sort_keys=True)
     try:
+        if re.search(r"://[^/@\s]+@", value):
+            return "[geschützt]"
         reject_secrets(value)
     except SecretRejected:
         return "[geschützt]"
@@ -72,6 +74,8 @@ def _fields(thread):
 
 
 def _excerpt(text, offset):
+    if re.search(r"://[^/@\s]+@", text):
+        return "[geschützt]"
     try:
         reject_secrets(text)
     except SecretRejected:
@@ -202,7 +206,7 @@ def _disagrees(a, b):
     # A specific subject with two different assigned values, not simply two
     # confirmed decisions on unrelated topics.
     def assignment(value):
-        parts = re.split(r"\s*(?:[:=]|\bist\b|\bis\b|\bbeträgt\b)\s*", value, 1, flags=re.I)
+        parts = re.split(r"\s*(?:[:=]|\bist\b|\bis\b|\bbeträgt\b)\s*", value, maxsplit=1, flags=re.I)
         return tuple(_normalize(x) for x in parts) if len(parts) == 2 else ("", "")
     ka, va = assignment(a)
     kb, vb = assignment(b)

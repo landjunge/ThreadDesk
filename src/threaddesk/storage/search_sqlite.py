@@ -121,6 +121,16 @@ class SQLiteSearchAdapter:
 
     def workspace_stamp(self):
         """Detect whiteboard commits between one-shot readers as well as thread writes."""
+        # A fresh reader's data_version cannot be compared to the last reader's.
+        # Filesystem timestamps can also collide on rapid same-size commits.
+        # Read both counters in one snapshot, without materializing entry text.
+        count, last = self._reader().execute(
+            "SELECT (SELECT count(*) FROM whiteboard_entries),"
+            " (SELECT max(rowid) FROM whiteboard_entries)"
+        ).fetchone()
+        return count, last, self._file_stamp()
+
+    def _file_stamp(self):
         path = self.store.database_path
         stamp = []
         for source in (path, path.with_name(path.name + "-wal")):

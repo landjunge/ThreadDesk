@@ -175,3 +175,9 @@ def test_private_history_is_not_an_operation(svc):
     t = svc.create("private")
     with pytest.raises(ManagementError):
         operation_status(svc, {"operation_id": _key(t.id)})
+
+
+def test_userinfo_not_retained_in_history():
+    from threaddesk.services.thread_insights import _excerpt, _text
+    text = "Aufgabe: https://alice:private@example.invalid"
+    assert _text(text) == _excerpt(text, 20) == "[geschützt]"

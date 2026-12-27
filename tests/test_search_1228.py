@@ -201,15 +201,25 @@ def test_mixed_short_tokens_are_checked_on_current_content(store):
     assert [row["entry_id"] for row in found["hits"]] == ["entry0000001"]
 
 
-def test_sqlite_entry_commit_invalidates_portable_cursor(tmp_path):
+@pytest.mark.parametrize("journal", ["delete", "wal"])
+def test_sqlite_entry_commit_invalidates_portable_cursor(tmp_path, monkeypatch, journal):
+    from threaddesk.storage.search_sqlite import SQLiteSearchAdapter
+
+    # Simulate two commits within one filesystem timestamp tick.
+    monkeypatch.setattr(SQLiteSearchAdapter, "_file_stamp", lambda self: [])
     store = SQLiteStore(tmp_path)
     try:
+        assert store.connection.execute("PRAGMA journal_mode=" + journal).fetchone()[0] == journal
         thread = add(store, "Tafel")
         note(store, thread, "Firnlicht")
         note(store, thread, "Firnlicht", 2)
         first = find(store, "Firnlicht", limit=1)
         assert first["next_cursor"]
-        note(store, thread, "Firnlicht", 3)
+        writer = SQLiteStore(tmp_path)
+        try:
+            note(writer, thread, "Firnlicht", 3)
+        finally:
+            writer.connection.close()
         with pytest.raises(ManagementError):
             find(store, "Firnlicht", limit=1, cursor=first["next_cursor"])
     finally:
