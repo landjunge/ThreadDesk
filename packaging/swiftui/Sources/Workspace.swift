@@ -45,7 +45,18 @@ enum SidebarSettings {
     }()
 }
 
+enum SidebarLayout {
+    static func width(available: CGFloat, preferred: CGFloat, count: Int) -> CGFloat {
+        guard count > 0 else { return 0 }
+        // Leave the editor at least 390 points plus one divider per visible panel.
+        let limit = floor((available - 390) / CGFloat(count)) - 1
+        return max(0, min(limit, min(390, max(245, preferred.rounded()))))
+    }
+}
+
 struct Workspace: View {
+    @AppStorage("sidebar.width", store: SidebarSettings.store) private var preferredWidth = 292.0
+    @GestureState private var adjustment: CGFloat = 0
     @Environment(\.scenePhase) private var phase
     @ObservedObject var desk: Desk
     let showLeft: Bool
@@ -64,15 +75,54 @@ struct Workspace: View {
     @State private var child = false
 
     var body: some View {
-        HSplitView {
-            if showLeft { sidebar.frame(minWidth: 216, idealWidth: 251, maxWidth: 390) }
-            if desk.id.isEmpty {
-                EmptyPanel(title: "Mit einem neuen Thread beginnen", icon: "text.bubble").frame(minWidth: 390)
-            } else {
-                center.frame(minWidth: 390)
-            }
-            if showRight { inspector.frame(minWidth: 245, idealWidth: 280, maxWidth: 440) }
+        GeometryReader { area in
+            let count = (showLeft ? 1 : 0) + (showRight ? 1 : 0)
+            let base = SidebarLayout.width(available: area.size.width, preferred: preferredWidth, count: count)
+            let width = SidebarLayout.width(available: area.size.width, preferred: base + adjustment, count: count)
+            HStack(spacing: 0) {
+                if showLeft {
+                    sidebar.frame(width: width).clipped()
+                }
+                Group {
+                    if desk.id.isEmpty {
+                        EmptyPanel(title: "Mit einem neuen Thread beginnen", icon: "text.bubble")
+                    } else {
+                        center
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.leading, showLeft ? 1 : 0)
+                .padding(.trailing, showRight ? 1 : 0)
+                .overlay(alignment: .leading) {
+                    if showLeft { handle(direction: 1, base: base, available: area.size.width, count: count) }
+                }
+                .overlay(alignment: .trailing) {
+                    if showRight { handle(direction: -1, base: base, available: area.size.width, count: count) }
+                }
+                .zIndex(1)
+                if showRight {
+                    inspector.frame(width: width).clipped()
+                }
+            }.frame(maxHeight: .infinity)
         }.buttonStyle(Outline())
+    }
+
+    private func handle(direction: CGFloat, base: CGFloat, available: CGFloat, count: Int) -> some View {
+        func resize(_ delta: CGFloat) {
+            preferredWidth = SidebarLayout.width(available: available, preferred: base + delta, count: count)
+        }
+        return Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+            .padding(.horizontal, 4).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($adjustment) { value, state, _ in state = direction * value.translation.width }
+                .onEnded { resize(direction * $0.translation.width) })
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .accessibilityLabel("Breite der Seitenleisten")
+            .accessibilityValue("\(Int(base + adjustment)) Punkte")
+            .accessibilityAdjustableAction { resize($0 == .increment ? 10 : -10) }
+            .offset(x: -4 * direction)
     }
 
     private func tabs(_ labels: [String], _ active: Binding<String>, side: String,

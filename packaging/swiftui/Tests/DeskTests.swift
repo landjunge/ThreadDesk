@@ -5,6 +5,29 @@ import SwiftUI
         let description: String
         init(_ text: String) { description = text }
     }
+    @MainActor static func checkSidebarWidths() throws {
+        let cases: [(available: CGFloat, preferred: CGFloat, count: Int, expected: CGFloat)] = [
+            (950, 292, 0, 0),
+            (950, 292, 1, 292),
+            (950, 292, 2, 279),
+            (950, 390, 2, 279),
+            (700, 390, 1, 309),
+            (1636, 292, 1, 292),
+            (1636, 292, 2, 292),
+            (1636, 100, 1, 245),
+            (1636, 100, 2, 245),
+            (1636, 500, 1, 390),
+            (1636, 500, 2, 390)
+        ]
+        for test in cases {
+            let width = SidebarLayout.width(available: test.available, preferred: test.preferred, count: test.count)
+            let center = test.available - CGFloat(test.count) * (width + 1)
+            guard width == test.expected, center >= 390 else {
+                throw Failure("Seitenleisten bei \(test.available) pt und \(test.count) Panels mit Wunschbreite \(test.preferred) pt. Erwartet \(test.expected) pt, erhalten \(width) pt, Mitte \(center) pt.")
+            }
+        }
+    }
+
     @MainActor static func wait(_ desk: Desk) async throws {
         for _ in 0..<600 {
             if !desk.loading {
@@ -18,6 +41,7 @@ import SwiftUI
     @MainActor static func main() async {
         let desk = Desk()
         do {
+            try checkSidebarWidths()
             guard let home = ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"],
                   home.hasPrefix("/private/tmp/td-swift-desk."),
                   try FileManager.default.contentsOfDirectory(atPath: home).isEmpty,

@@ -300,7 +300,10 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   mittig in der macOS-Werkzeugleiste. Grün zeigt gekoppelte Fenster an,
   Grau einen ausgeschalteten oder nicht verfügbaren Magneten. Das Zahnrad
   öffnet das Menü für Server-Sync und die Sichtbarkeit beider Showbox-Reiter. Daneben lassen sich die beiden Seitenleisten auf
-  dem Schreibtisch unabhängig voneinander ein- und ausblenden. Die Kürzel der drei alten Sammlungen
+  dem Schreibtisch unabhängig voneinander ein- und ausblenden. Die Seitenleisten
+  teilen eine gespeicherte Breite (anfangs 292 pt). Ziehen an einer der beiden
+  Trennlinien verändert beide Seiten gemeinsam. Bei Platzmangel verringert sich
+  die Breite symmetrisch, damit die Mitte mindestens 390 pt behält. Die Kürzel der drei alten Sammlungen
   erscheinen in keiner der beiden Kopfzeilen.
 - „Lokal“ steht für den lokalen Dienst. „Server“ prüft bei automatischer
   Synchronisation des ausgewählten Threads die Erreichbarkeit des konfigurierten
