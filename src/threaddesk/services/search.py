@@ -96,6 +96,31 @@ class SearchService:
         return token
 
     def search(self, text, *, limit=20, cursor=None, project_id=None, include_archived=False):
+        return self._page(text, limit, cursor, project_id, include_archived, 0)
+
+    def search_window(self, text, *, limit=20, project_id=None, include_archived=False, pages=10):
+        """Consume bounded JSON continuations before a one-shot caller closes us."""
+        if type(pages) is not int or not 1 <= pages <= 20:
+            raise SearchError("invalid_search_query")
+        result = self.search(text, limit=limit, project_id=project_id, include_archived=include_archived)
+        if not self.adapter or self.adapter.managed_generation:
+            return result
+        for _ in range(1, pages):
+            if not result.next_cursor or len(result.hits) >= limit:
+                break
+            page = self._page(text, limit, result.next_cursor, project_id, include_archived, len(result.hits))
+            result.hits.extend(page.hits)
+            result.scanned += page.scanned
+            result.source_bytes += page.source_bytes
+            result.kernel_seconds += page.kernel_seconds
+            result.next_cursor = page.next_cursor
+            # A resumed budget stop is no longer a gap. Source errors and
+            # unverifiable external writers remain visible across all pages.
+            gaps = set(result.reasons) - {"time_budget", "byte_budget", "candidate_budget"}
+            result.reasons = sorted(gaps.union(page.reasons))
+        return result
+
+    def _page(self, text, limit, cursor, project_id, include_archived, prior_hits):
         policy_generation = self._authorize()
         try:
             text_size = len(text.encode("utf-8")) if isinstance(text, str) else 513
@@ -111,6 +136,7 @@ class SearchService:
         terms = text.split()
         if len(terms) > 16:
             raise SearchError("invalid_search_query")
+        first, *others = [re.compile(re.escape(term), re.IGNORECASE) for term in terms]
         if project_id is not None:
             identifier(project_id)
         signature = hashlib.sha256(json.dumps([terms, project_id, include_archived, limit]).encode()).hexdigest()
@@ -145,7 +171,7 @@ class SearchService:
         iterator, exhausted = state["iterator"], False
         deadline = now + 0.1
         try:
-            while len(page.hits) < limit and page.scanned < CANDIDATES and page.source_bytes <= CALL_BYTES - RECORD_BYTES - 16384:
+            while len(page.hits) + prior_hits < limit and page.scanned < CANDIDATES and page.source_bytes <= CALL_BYTES - RECORD_BYTES - 16384:
                 if monotonic() > deadline:
                     page.reasons.append("time_budget")
                     break
@@ -197,9 +223,9 @@ class SearchService:
                     continue
                 for name in (selected_field,) if selected_field else FIELDS:
                     value = getattr(doc, name)
-                    matches = [re.search(re.escape(term), value, re.IGNORECASE) for term in terms]
-                    if all(matches):
-                        begin, end = matches[0].span()
+                    match = first.search(value)
+                    if match and all(pattern.search(value) for pattern in others):
+                        begin, end = match.span()
                         page.hits.append(SearchHit(doc.thread_id, doc.revision, name, begin, end,
                                                   doc.title[:240], value[max(0, begin - 60):max(0, begin - 60) + 240],
                                                   projection_digest(doc)))

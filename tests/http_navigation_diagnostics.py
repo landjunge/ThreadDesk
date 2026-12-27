@@ -26,8 +26,8 @@ FRAME_LIMIT = 24
 SAFE_SEGMENTS = frozenset("""
 static api threads thread snapshots knowledge nodes relations data download
 restore profile original lang de en mode plain expert graph migration dry-run
-confirm recover partials main gate whiteboard stand note switch hausmeister
-activity toggle model rooms select invite join sync pair pull push describe
+confirm recover partials main gate whiteboard stand note switch
+rooms select invite join sync pair pull push describe
 status snapshot rename files remove prompt archive handoff gnom grok freeze
 networkpunkt.css style.css polish.css networkpunkt.js app.js htmx.min.js
 alpine.min.js map.js design-reference.html favicon.ico

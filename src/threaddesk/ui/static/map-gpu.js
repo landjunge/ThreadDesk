@@ -25,15 +25,23 @@
       : kind === 'task' ? 'square' : ['document', 'decision', 'result'].includes(kind) ? 'diamond' : 'triangle';
     const symbol = status => ['confirmed', 'accepted', 'verified', 'active', 'done'].includes(status) ? '✓'
       : ['blocked', 'rejected'].includes(status) ? '!' : ['paused', 'archived', 'superseded'].includes(status) ? 'Ⅱ' : '○';
+    const shorten = title => {
+      const chars = Array.from(title);
+      return chars.length > 32 ? chars.slice(0, 31).join("") + "…" : title;
+    };
     data.nodes.forEach(node => graph.addNode(node.id, {...positions.get(node.id),
-      label: `${symbol(node.status)} ${node.title}`, shape: shape(node.kind),
+      label: `${symbol(node.status)} ${shorten(node.title)}`, shape: shape(node.kind),
       size: 8, color: options.color(node), hidden: false, selected: false, fixed: options.fixed(node.id)}));
     data.relations.forEach(edge => {
       if (graph.hasNode(edge.source_id) && graph.hasNode(edge.target_id))
-        graph.addEdgeWithKey(edge.id, edge.source_id, edge.target_id, {color: '#56737f', size: .7});
+        graph.addEdgeWithKey(edge.id, edge.source_id, edge.target_id, {color: window.ThreadDeskIdentity.edge(edge, byId) || '#648495', size: .7});
     });
     container.hidden = false;
     const R = Sigma.rendering;
+    const fontFamily = getComputedStyle(root).fontFamily;
+    // The stage has its own dark background in both application themes.
+    const showLabel = {whenState: 'isHovered', then: 'visible',
+      else: attr => attr.labelShown ? 'visible' : 'hidden'};
     const renderer = new Sigma(graph, container, {
       settings: {autoRescaleContent: 'nodes', autoRescale: 'once', hideEdgesOnMove: data.relations.length > 3000,
         hideLabelsOnMove: data.nodes.length > 700, stagePadding: 40, enableNodeDrag: true,
@@ -43,10 +51,23 @@
       primitives: {nodes: {shapes: [R.sdfCircle(), R.sdfSquare(), R.sdfDiamond(), R.sdfTriangle()], layers: [R.layerFill()]}},
       styles: {nodes: [Sigma.DEFAULT_STYLES.nodes, {shape: {attribute: 'shape'}, color: {attribute: 'color'},
         visibility: attr => attr.hidden ? 'hidden' : 'visible',
-        label: {attribute: 'label'}, labelColor: '#eaf5fa', labelSize: attr => attr.selected ? 16 : 14,
-        labelPosition: 'below', labelVisibility: attr => attr.labelShown ? 'visible' : 'hidden',
-        size: attr => attr.selected ? 12 : 8}],
-        edges: [Sigma.DEFAULT_STYLES.edges, {visibility: attr => attr.hidden ? 'hidden' : 'visible'}]},
+        label: {attribute: 'label'}, labelColor: {whenState: "isHovered", then: "#ffffff",
+          else: attr => attr.dimmed ? "#91a8b5" : attr.neighbor ? "#a5e5ff" : "#eaf5fa"},
+        labelSize: attr => attr.selected ? 16 : 14,
+        labelPosition: 'below', labelVisibility: showLabel, labelFont: fontFamily,
+        backdropVisibility: showLabel, backdropArea: 'label', backdropPadding: 3,
+        backdropCornerRadius: 4, backdropShadowBlur: 0,
+        backdropColor: attr => attr.selected ? '#164e68' : '#08131a',
+        backdropBorderColor: '#88d6f6', backdropBorderWidth: attr => attr.selected ? 1 : 0,
+        opacity: attr => attr.dimmed ? .48 : 1,
+        zIndex: attr => attr.selected ? 2 : attr.neighbor ? 1 : 0,
+        size: attr => attr.selected ? 12 : attr.neighbor ? 10 : attr.dimmed ? 6 : 8}],
+        edges: [Sigma.DEFAULT_STYLES.edges, {
+          color: {attribute: 'color'},
+          size: attr => attr.connected ? 2.2 : .9,
+          opacity: attr => attr.dimmed ? .22 : .72,
+          zIndex: attr => attr.connected ? 1 : 0,
+          visibility: attr => attr.hidden ? 'hidden' : 'visible'}]},
     });
     let worker = null, workerTimer = null, destroyed = false, layoutTicket = 0;
     // Screen-space label occupancy is independent of graph zoom. A sparse grid
@@ -65,11 +86,11 @@
       };
       const intersects = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
       const rows = graph.mapNodes((id, attr) => ({id, attr, point: renderer.graphToViewport(attr),
-        priority: selected.has(id) ? 3 : byId.get(id).kind === 'project' ? 1 : 0})).filter(row => !row.attr.hidden)
+        priority: selected.has(id) ? 3 : attr.neighbor ? 2 : byId.get(id).kind === 'project' ? 1 : 0})).filter(row => !row.attr.hidden)
         .sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
       for (const row of rows) {
         const font = selected.has(row.id) ? 16 : 14, key = `${font}:${row.attr.label}`;
-        if (!widths.has(key)) { measure.font = `${font}px ${getComputedStyle(root).fontFamily}`; widths.set(key, measure.measureText(row.attr.label).width + 10); }
+        if (!widths.has(key)) { measure.font = `${font}px ${fontFamily}`; widths.set(key, measure.measureText(row.attr.label).width + 10); }
         const width = widths.get(key), box = {x: row.point.x - width / 2, y: row.point.y + 13, width, height: font + 7};
         const keys = buckets(box);
         if (!selected.has(row.id) && (box.x < 4 || box.y < 4 || box.x + box.width > frame.width - 4 || box.y + box.height > frame.height - 4 ||
@@ -77,12 +98,15 @@
         shown.add(row.id);
         keys.forEach(key => { if (!occupied.has(key)) occupied.set(key, []); occupied.get(key).push(box); });
       }
+      if (!rows.some(row => Boolean(row.attr.labelShown) !== shown.has(row.id))) return;
       updatingLabels = true;
       graph.updateEachNodeAttributes((id, attr) => ({...attr, labelShown: shown.has(id)}));
       updatingLabels = false;
     }
     function scheduleLabels() { if (!destroyed && !updatingLabels && labelFrame === null) labelFrame = requestAnimationFrame(updateLabels); }
     renderer.getCamera().on('updated', scheduleLabels);
+    renderer.on('resize', scheduleLabels);
+    graph.on('nodeAttributesUpdated', scheduleLabels);
     graph.on('eachNodeAttributesUpdated', scheduleLabels);
     scheduleLabels();
     const stopLayout = () => {
@@ -92,11 +116,23 @@
       root.dataset.layoutRunning = 'false';
     };
     window.addEventListener('pagehide', stopLayout);
+    function highlightSelection() {
+      const active = new Set([...selected].filter(id => visible.has(id)));
+      const neighbors = new Set();
+      for (const id of active) graph.forEachNeighbor(id, other => neighbors.add(other));
+      graph.updateEachNodeAttributes((id, attr) => ({...attr, selected: selected.has(id),
+        neighbor: neighbors.has(id), dimmed: active.size > 0 && !active.has(id) && !neighbors.has(id)}));
+      graph.updateEachEdgeAttributes((_id, attr, source, target) => {
+        const connected = active.has(source) || active.has(target);
+        return {...attr, connected, dimmed: active.size > 0 && !connected,
+          hidden: !visible.has(source) || !visible.has(target)};
+      });
+    }
     function select(id, additive = false) {
       if (!byId.has(id)) return;
       if (!additive) selected.clear();
       if (selected.has(id)) selected.delete(id); else selected.add(id);
-      graph.updateEachNodeAttributes((key, attr) => ({...attr, selected: selected.has(key)}));
+      highlightSelection();
       options.select(byId.get(id));
     }
     renderer.on('clickNode', event => select(event.node, Boolean(event.event?.original?.shiftKey)));
@@ -149,20 +185,32 @@
         graph.updateEachNodeAttributes((id, attr) => ({...attr, ...(state.positions[id] || {}), selected: false}));
         selected.clear();
         for (const id of state.selection || []) if (byId.has(id)) selected.add(id);
-        graph.updateEachNodeAttributes((id, attr) => ({...attr, selected: selected.has(id)}));
+        highlightSelection();
         if (selected.size) options.select(byId.get([...selected].pop()));
         moveCamera(state.camera);
       },
       filter(ids) {
         visible.clear(); ids.forEach(id => visible.add(id));
         graph.updateEachNodeAttributes((id, attr) => ({...attr, hidden: !visible.has(id), color: options.color(byId.get(id)), fixed: options.fixed(id)}));
-        graph.updateEachEdgeAttributes((_id, attr, source, target) => ({...attr, hidden: !visible.has(source) || !visible.has(target)}));
+        highlightSelection();
       },
       zoom(factor) {
         stopLayout(); const state = camera();
         moveCamera({...state, scale: Math.max(.04, Math.min(4, state.scale * factor))});
       },
-      fit() { stopLayout(); renderer.getCamera().setState({x: .5, y: .5, ratio: 1, angle: 0}); },
+      fit() {
+        stopLayout();
+        if (!visible.size) return;
+        let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+        for (const id of visible) {
+          const {x, y} = graph.getNodeAttributes(id);
+          left = Math.min(left, x); right = Math.max(right, x);
+          bottom = Math.min(bottom, y); top = Math.max(top, y);
+        }
+        const {width, height} = renderer.getDimensions();
+        const scale = Math.min((width - 96) / Math.max(1, right - left), (height - 96) / Math.max(1, top - bottom));
+        moveCamera({x: (left + right) / 2, y: (bottom + top) / 2, scale: Math.max(.04, Math.min(4, scale))});
+      },
       focus(id) {
         if (!graph.hasNode(id)) return;
         const attr = graph.getNodeAttributes(id);
@@ -196,6 +244,8 @@
         window.removeEventListener('pagehide', stopLayout);
         cancelAnimationFrame(labelFrame);renderer.getCamera().off('updated', scheduleLabels);
         renderer.getCamera().off('updated', constrainCamera);
+        renderer.off('resize', scheduleLabels);
+        graph.off('nodeAttributesUpdated', scheduleLabels);
         graph.off('eachNodeAttributesUpdated', scheduleLabels);
         container.querySelectorAll('canvas').forEach(canvas => canvas.removeEventListener('webglcontextlost', lost));
         renderer.kill();container.replaceChildren();container.hidden = true;

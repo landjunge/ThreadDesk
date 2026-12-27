@@ -38,6 +38,9 @@ window.ThreadDeskMapActivity = (root, t) => {
   function decorate(group, node) {
     const activity = current(node);
     group.dataset.ageBand = activity.band;
+    const tone = window.ThreadDeskIdentity.node(node);
+    if (tone) group.style.setProperty("--family-object", tone);
+    else group.style.removeProperty("--family-object");
     group.style.setProperty("--file-activity-color", colors[activity.band]);
     group.classList.toggle("has-future-time", activity.future);
     const title = group.querySelector(":scope > title");
@@ -65,6 +68,8 @@ window.ThreadDeskMapActivity = (root, t) => {
       const item = document.createElement("li"), button = document.createElement("button");
       button.type = "button"; button.className = "map-list-node"; button.dataset.listNodeId = node.id;
       const title = document.createElement("strong"), meta = document.createElement("span");
+      const tone = window.ThreadDeskIdentity.node(node);
+      if (tone) button.style.setProperty("--family-object", tone);
       title.textContent = node.title;
       meta.textContent = `${node.kind} · ${node.status} · ${describe(node)}`;
       button.append(title, meta);

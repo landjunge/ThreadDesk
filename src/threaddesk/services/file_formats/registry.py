@@ -133,7 +133,7 @@ _register(
     "text",
     False,
 )
-_register(".zip .tar .gz .tgz", "archive", "application/octet-stream", "archive")
+_register(".zip .tar .gz .tgz", "archive", "application/octet-stream", "archive", "text")
 _register(".7z", "archive", "application/x-7z-compressed")
 _register(
     ".exe .com .command .app .dmg .pkg .msi .dll .so .dylib .jar .scpt .workflow",
@@ -171,3 +171,13 @@ _register(".bmp", "image", "image/bmp", preview="image")
 _register(".heif", "image", "image/heif")
 _register(".aiff", "audio", "audio/aiff", preview="audio")
 _register(".m4v", "video", "video/mp4", preview="video")
+
+_register(".avif .ico", "image", {".avif": "image/avif", ".ico": "image/x-icon"},
+          preview="image", external=False)
+_register(".opus .oga", "audio", "audio/ogg", preview="audio", external=False)
+_register(".ogv", "video", "video/ogg", preview="video", external=False)
+_register(
+    ".jsonl .ndjson .srt .vtt .tex .latex .conf .properties .scss .less .vue .svelte "
+    ".diff .patch .lua .r .scala .dart .gradle .cs .hpp .cc .m .mm .fish .graphql",
+    "source", "text/plain", "text", "text", False,
+)

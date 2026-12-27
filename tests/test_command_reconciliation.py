@@ -144,15 +144,18 @@ def test_missing_owner_receipt_remains_unverifiable(svc):
 
 
 @pytest.mark.parametrize("status", ["launch_requested", "unknown", "failed"])
-def test_file_open_owner_lookup_never_reopens_or_promotes_unknown(library, monkeypatch, status):
+@pytest.mark.parametrize("action", ["open", "reveal"])
+def test_file_open_owner_lookup_never_reopens_or_promotes_unknown(library, monkeypatch, status, action):
+    from threaddesk.services.library_files import location
+    monkeypatch.setattr(location, "reveal_command", lambda blob: ["mock-manager", str(blob)])
     from threaddesk.services.library_files import LibraryFileService
     from threaddesk.services.library_files import state
     _app, svc, identity, _node, _original, _root = library
     launches = []
     files = LibraryFileService(svc.store, handler_resolver=lambda _: "/System/Applications/TextEdit.app",
                                opener=lambda *args, **kwargs: (launches.append(args), SimpleNamespace(returncode=0))[1])
-    args = {"action": "open", "id": identity, "operation_id": "open-first", "expected_revision": 1}
-    files.open(identity, operation_id="open-first", expected_revision=1)
+    args = {"action": action, "id": identity, "operation_id": "open-first", "expected_revision": 1}
+    getattr(files, action)(identity, operation_id="open-first", expected_revision=1)
     if status != "launch_requested":
         document = state.read_state(files.root)
         document["operations"]["open-first"]["result"]["status"] = status
@@ -160,6 +163,7 @@ def test_file_open_owner_lookup_never_reopens_or_promotes_unknown(library, monke
     snapshot = bytes_before_after(svc.store)
     forbidden = forbid_writes(monkeypatch, svc)
     monkeypatch.setattr(LibraryFileService, "open", forbidden)
+    monkeypatch.setattr(LibraryFileService, "reveal", forbidden)
     monkeypatch.setattr(LibraryFileService, "manage", forbidden)
     if status == "launch_requested":
         assert verify_owner_result(svc, "library_manage", args)["status"] == "launch_requested"

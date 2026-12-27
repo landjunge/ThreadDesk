@@ -90,7 +90,7 @@ class LibraryFileService:
         as the original owner does; historical receipts do not depend on today's
         object revision, visibility, standard application, or index availability.
         """
-        if isinstance(arguments, dict) and arguments.get("action") == "open":
+        if isinstance(arguments, dict) and arguments.get("action") in ("open", "reveal"):
             from threaddesk.services.library_files.opening import validate_open_request
             args = validate_open_request(arguments)
         else:
@@ -243,3 +243,8 @@ class LibraryFileService:
         from threaddesk.services.library_files.opening import open_file
         return open_file(self, record_id, operation_id=operation_id,
                          expected_revision=expected_revision)
+
+    def reveal(self, record_id: str, *, operation_id: str, expected_revision: int) -> dict:
+        from threaddesk.services.library_files.opening import reveal_file
+        return reveal_file(self, record_id, operation_id=operation_id,
+                           expected_revision=expected_revision)

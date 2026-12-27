@@ -278,6 +278,34 @@ button:not(:disabled),
   padding: 0;
 }
 
+/* Sync hints and forms need their full height even in a short window. */
+.detail.sync-detail {
+  grid-template-rows: auto auto;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.sync-detail .server-conflicts {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.server-conflicts .server-review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.server-conflicts .remote-choice {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+  padding-block: var(--space-3);
+}
+.remote-choice h4, .remote-choice .remote-actual { grid-column: 1 / -1; margin: 0; }
+.remote-choice pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+
 .desk-head {
   grid-area: head;
   min-width: 0;

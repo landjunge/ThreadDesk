@@ -9,6 +9,7 @@ from threaddesk.core.errors import ManagementError
 from threaddesk.services.entry_search import search_entries
 from threaddesk.services.mcp import McpBridge
 from threaddesk.services.search import LocalFileOwnerPolicy, SearchService
+from threaddesk.services.whiteboard_lifecycle import WhiteboardService
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.ui import cli
 
@@ -101,6 +102,79 @@ def test_cursor_survives_a_new_service_instance(tmp_path):
     second = search_entries(tmp_path, query="paging", limit=1, sort="newest", cursor=first["next_cursor"])
     assert second["hits"][0]["entry_id"] == "entryalpha001"
     assert second["generation"] == first["generation"]
+
+
+def test_scoped_search_uses_owner_lineage_before_pagination(tmp_path):
+    svc = ThreadService(JsonStore(tmp_path))
+    owner = WhiteboardService(svc)
+    board = owner.create("Board versions")["thread"]["id"]
+
+    def append(text, **fields):
+        return svc.append_whiteboard(
+            board, actor="Fixture", actor_type="human", entry_type="decision",
+            content=text, **fields,
+        )["entry"]
+
+    original = append("versionmarker original")
+    initial = search_entries(tmp_path, query="versionmarker")
+    assert [hit["entry_id"] for hit in initial["hits"]] == [original["id"]]
+    edit = owner.edit(board, entry_id=original["id"], content="versionmarker first edit")["entry"]
+    current = owner.edit(board, entry_id=original["id"], content="versionmarker final edit")["entry"]
+    legacy = append("versionmarker newer independent entry")
+    bridge = McpBridge(svc)
+    arguments = {"query": "versionmarker", "thread_id": board, "limit": 1, "sort": "newest"}
+    response = bridge.call("search_entries", {
+        **arguments, "version_scope": "current", "entry_type": "decision", "actor": "Fixture",
+    })
+    assert response["ok"], response
+    latest = response["result"]
+    assert latest["complete"] and latest["next_cursor"] is None
+    (hit,) = latest["hits"]
+    assert (hit["entry_id"], hit["ordinal"]) == (original["id"], original["ordinal"])
+    assert (hit["source_entry_id"], hit["version_scope"]) == (current["id"], "current")
+    assert (hit["entry_type"], hit["actor"], hit["created_at"]) == (
+        original["entry_type"], original["actor"], original["created_at"],
+    )
+    assert hit["snippet"] == current["content"]
+
+    old_args = {**arguments, "version_scope": "historical"}
+    first = search_entries(tmp_path, **old_args)
+    second = search_entries(tmp_path, **old_args, cursor=first["next_cursor"])
+    assert first["next_cursor"] and second["next_cursor"] is None
+    assert [p["hits"][0]["source_entry_id"] for p in (first, second)] == [edit["id"], original["id"]]
+    assert [p["hits"][0]["entry_id"] for p in (first, second)] == [original["id"]] * 2
+    assert [p["hits"][0]["snippet"] for p in (first, second)] == [edit["content"], original["content"]]
+    with pytest.raises(ManagementError) as error:
+        search_entries(tmp_path, **{**old_args, "version_scope": "current"},
+                       cursor=first["next_cursor"])
+    assert error.value.code == "cursor_expired"
+
+    raw = search_entries(tmp_path, **{**arguments, "limit": 10})["hits"]
+    assert [hit["entry_id"] for hit in raw] == [legacy["id"], current["id"], edit["id"], original["id"]]
+    assert not search_entries(tmp_path, query="independent", version_scope="historical")["hits"]
+
+
+def test_removed_original_does_not_transfer_identity_to_any_replacement(tmp_path):
+    svc = ThreadService(JsonStore(tmp_path))
+    owner = WhiteboardService(svc)
+    board = owner.create("Missing original")["thread"]["id"]
+
+    def append(text, **fields):
+        return svc.append_whiteboard(
+            board, actor="Fixture", actor_type="human", entry_type="decision",
+            content=text, **fields,
+        )["entry"]
+
+    original = append("missingmarker original")
+    correction = owner.edit(board, entry_id=original["id"], content="missingmarker edit")["entry"]
+    assert search_entries(tmp_path, query="missingmarker", version_scope="current")["hits"]
+    replacement = append("missingmarker independent replacement", supersedes=[original["id"]])
+    assert not search_entries(tmp_path, query="missingmarker", version_scope="current")["hits"]
+    assert not search_entries(tmp_path, query="missingmarker", version_scope="historical")["hits"]
+    raw = search_entries(tmp_path, query="missingmarker")["hits"]
+    assert [hit["entry_id"] for hit in raw] == [replacement["id"], correction["id"]]
+    assert raw[1]["version_status"] == "unavailable_history"
+    assert "version_scope" not in raw[0]
 
 
 def test_missing_fts_is_unavailable(tmp_path, monkeypatch):

@@ -20,6 +20,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from threaddesk.api.service import ThreadService
+from threaddesk.services.whiteboard import work_references
 from threaddesk.core.errors import InvalidState, ManagementError, NotFound, SecretRejected
 from threaddesk.core.models import Snapshot, new_id, new_thread, now_iso
 from threaddesk.core.secrets import reject_secrets
@@ -37,6 +38,10 @@ MAX_MANIFEST_BODY = 96 * 1024 * 1024
 def body_limit(path: str) -> int:
     if path.startswith('/api/projects/') and path.endswith('/manifest'):
         return MAX_MANIFEST_BODY
+    if path.startswith('/api/projects/') and path.endswith(('/metadata/sync', '/metadata/resolve')):
+        from threaddesk.server_sync.metadata import MAX_DOCUMENT_BYTES
+        # Sync sends base and document. Resolution sends current and chosen values.
+        return 2 * MAX_DOCUMENT_BYTES + MAX_BODY
     return 4 * 1024 * 1024 if '/metadata/' in path else MAX_BODY
 
 
@@ -402,7 +407,8 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
         with lock:
             from threaddesk.services.whiteboard_lifecycle import effective_entries
             history = core.whiteboard(pid)
-            return {"entries": [e.to_dict() for e in history],
+            refs = work_references(core.store, core.get(pid), history)
+            return {**refs, "entries": [e.to_dict() for e in history],
                     "effective_entries": [e.to_dict() for e in effective_entries(history)]}
 
     @app.post("/api/projects/{pid}/whiteboard")

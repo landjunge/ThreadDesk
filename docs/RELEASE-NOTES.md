@@ -1,7 +1,7 @@
 ThreadDesk als lokale Desktop-App für Intel-Mac, Apple Silicon und Windows.
 
 - Threads, Notizen, Zwischenstände, Wissenskarte und Whiteboards lokal bearbeiten.
-- Lokales LLM über Ollama optional verwenden; Modell selbst auswählen.
+- Der lokale Hausmeister entfällt. ThreadDesk zeigt die noch offene Übergabe an KirOS an.
 - Freigegebene Whiteboard-Einträge zwischen zwei lokalen Installationen synchronisieren.
 - Unter **Daten** eine Sicherung herunterladen und in einem getrennten Arbeitsbereich öffnen. Der ursprüngliche Stand bleibt erhalten; zwischen Arbeitsbereichen wechseln ist möglich.
 - UI-Bibliotheken sind mitgeliefert; der App-Start benötigt kein Terminal.

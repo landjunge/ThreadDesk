@@ -11,6 +11,11 @@ def specifications():
         return CommandSpec(identity, module, identity.replace(".", " "), schema, handler,
                            effect=effect, scope="workspace.read" if effect == "read" else "workspace.write",
                            revision_target=target, affects_index=identity == "whiteboard.append")
+    from threaddesk.services import family_github
+    yield command("github.status", obj({"id": ID}, ("id",)),
+                  lambda svc, a: family_github.status(svc.store.get_thread(a["id"])))
+    yield command("github.bind", obj({"id": ID, "repository": TEXT}, ("id", "repository")),
+                  family_github.bind, effect="data", target="id")
     yield command("command.operation", obj({"operation_id": ID}, ("operation_id",)), _operation)
     yield command("command.catalog", obj({"limit": {"type": "integer", "minimum": 1, "maximum": 25},
                                            "offset": PAGE["offset"]}), _catalog)

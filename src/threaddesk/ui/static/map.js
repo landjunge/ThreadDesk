@@ -179,7 +179,13 @@
   const overviewCamera = () => {
     const points = [...world.querySelectorAll(".map-node")]
       .filter(node => node.style.display !== "none")
-      .map(node => ({...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId)}));
+      .map(node => {
+        // Edges use a circumscribed radius. Centre the camera on actual
+        // outlines so wide cards do not shift the zoom anchor vertically.
+        const {width, height} = node.querySelector(".map-node-shape").getBBox();
+        return {...placed.get(node.dataset.nodeId), r: sizes.get(node.dataset.nodeId),
+          halfWidth: width / 2, halfHeight: height / 2};
+      });
     // Keep room for zooming into sparse, widely separated clusters.
     const inset = points.length <= 8 ? Math.max(56, Math.min(VIEW_W, VIEW_H) * 0.18) : 56;
     const frame = viewport.fit(points, VIEW_W, VIEW_H, inset);
@@ -190,6 +196,11 @@
     return {scale: frame.scale * scaleFactor,
       x: VIEW_W / 2 + (frame.x - VIEW_W / 2) * scaleFactor,
       y: VIEW_H / 2 + (frame.y - VIEW_H / 2) * scaleFactor};
+  };
+  const atOverview = () => {
+    const overview = overviewCamera();
+    return overview && Math.abs(scale - overview.scale) < 1e-6 &&
+      Math.abs(offsetX - overview.x) < 1e-6 && Math.abs(offsetY - overview.y) < 1e-6;
   };
   // Einpassen heißt einpassen: der ganze Graph muss sichtbar werden.
   const fit = () => {
@@ -244,7 +255,7 @@
     try {
       gpu = window.ThreadDeskGraphGPU.create(root, graph, placed, {
         fixed: id => fixedIds.has(id),
-        color: node => activeFilter.mode === "status" ? getComputedStyle(root).getPropertyValue(`--tone-${toneOf(node)}`).trim() : activity.color(node),
+        color: node => activeFilter.mode === "status" ? getComputedStyle(root).getPropertyValue(`--tone-${toneOf(node)}`).trim() : (activeFilter.mode === "work" && window.ThreadDeskIdentity.node(node)) || activity.color(node),
         select: node => { selectedFocusId = node.id; selectedNodeIds = new Set(gpu.selection()); showDetail(node); updateFocusControl(); if (activeFilter.hops) applyFilter(); },
         fallback: () => { gpuUnavailable = true; renderFallback(latestGraph); },
       });
@@ -311,12 +322,15 @@
     world.append(clusterLayer, edgeLayer, nodeLayer);
 
     const edges = [];
+    const byId = new Map(graph.nodes.map(node => [node.id, node]));
     graph.relations.forEach((relation) => {
       const from = placed.get(relation.source_id);
       const to = placed.get(relation.target_id);
       if (!from || !to) return;
       const {path, style} = drawEdge(
         relation, from, to, sizes.get(relation.source_id), sizes.get(relation.target_id));
+      const color = window.ThreadDeskIdentity.edge(relation, byId);
+      if (color) path.style.stroke = color;
       edgeLayer.appendChild(path);
       edges.push({path, relation, style});
     });
@@ -333,14 +347,12 @@
       activity.decorate(group, node);
       group.addEventListener("focus", () => updateLabels());
       group.addEventListener("blur", () => updateLabels());
-      group.addEventListener("pointerenter", () => { group.classList.add("is-hovered"); updateLabels(); });
-      group.addEventListener("pointerleave", () => { group.classList.remove("is-hovered"); updateLabels(); });
+      group.addEventListener("pointerenter", () => { group.classList.add("is-hovered"); trace(node.id); });
+      group.addEventListener("pointerleave", () => { group.classList.remove("is-hovered"); trace(null); });
 
       const select = (additive = false, userGesture = false) => {
         const opening = userGesture && root.querySelector('[data-map-inspector]').hidden;
-        const overview = opening && overviewCamera();
-        const retainOverview = overview && Math.abs(scale - overview.scale) < 1e-6 &&
-          Math.abs(offsetX - overview.x) < 1e-6 && Math.abs(offsetY - overview.y) < 1e-6;
+        const retainOverview = opening && atOverview();
         if (!additive) {
           nodeLayer.querySelectorAll(".is-selected")
             .forEach((item) => item.classList.remove("is-selected"));
@@ -400,6 +412,19 @@
           from, to, sizes.get(relation.source_id), sizes.get(relation.target_id)));
       });
     };
+
+    function trace(id) {
+      nodeLayer.classList.toggle("is-tracing", Boolean(id));
+      const adjacent = new Set([id]);
+      edges.forEach(({path, relation: {source_id, target_id}}) => {
+        const hit = source_id === id || target_id === id;
+        path.classList.toggle("is-traced", hit);
+        if (hit) { adjacent.add(source_id); adjacent.add(target_id); }
+      });
+      nodeLayer.querySelectorAll(".map-node").forEach(item =>
+        item.classList.toggle("is-traced", adjacent.has(item.dataset.nodeId)));
+      updateLabels();
+    }
 
     // Auswahl hebt ihre Verbindungen hervor und dämpft den Rest.
     const highlight = () => {
@@ -716,6 +741,13 @@
   else window.addEventListener("resize", resizeStage);
 
   // ---------------------------------------------------------------- Bedienung
+  // Opening the empty inspector manually also narrows the stage. Preserve
+  // deliberate pans and zooms, but keep the entire overview clickable.
+  root.querySelector("[data-map-inspector-toggle]")?.addEventListener("click", () => {
+    if (!gpu && !selectedNodeIds.size && !root.querySelector("[data-map-inspector]").hidden && atOverview()) {
+      resizeStage(); fit();
+    }
+  });
   root.querySelector("[data-map-zoom-in]").addEventListener("click", () => zoom(1.25));
   root.querySelector("[data-map-zoom-out]").addEventListener("click", () => zoom(1 / 1.25));
   root.querySelector("[data-map-reset]").addEventListener("click", fit);

@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from threaddesk.core.errors import InvalidState, ManagementError, NotFound
-from threaddesk.core.models import now_iso
+from threaddesk.core.models import FAMILY_SLOTS, now_iso
 from threaddesk.core.secrets import reject_secrets
 
 FIELDS = {
@@ -16,10 +16,11 @@ FIELDS = {
     "set_note": {"text", "append"},
     "add_file": {"path"}, "remove_file": {"path"},
     "organize": {"project_id", "parent_thread_id", "related_thread_ids"},
+    "family_mark": {"slot", "marked"},
     "archive": set(), "unarchive": set(), "delete": set(), "switch": set(),
     "snapshot": {"label"}, "restore_snapshot": {"snapshot_id"},
 }
-REQUIRED = {"create": {"title"}, "set_note": {"text"}, "add_file": {"path"}, "remove_file": {"path"}, "restore_snapshot": {"snapshot_id"}}
+REQUIRED = {"create": {"title"}, "set_note": {"text"}, "add_file": {"path"}, "remove_file": {"path"}, "restore_snapshot": {"snapshot_id"}, "family_mark": {"slot", "marked"}}
 ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 
 
@@ -55,9 +56,12 @@ def validate(arguments: dict[str, Any]) -> dict[str, Any]:
     if action in {"update", "organize"} and not data:
         _invalid("Mindestens ein Änderungsfeld ist erforderlich.")
     for key, value in data.items():
-        if key == "append":
+        if key == "slot":
+            if value not in FAMILY_SLOTS:
+                _invalid("Sammlung muss K1, K2 oder K3 sein.")
+        elif key in {"append", "marked"}:
             if type(value) is not bool:
-                _invalid("append muss ein boolescher Wert sein.")
+                _invalid(f"{key} muss ein boolescher Wert sein.")
         elif key == "related_thread_ids":
             if not isinstance(value, list) or len(value) > 100 or any(not isinstance(item, str) or not ID.fullmatch(item) for item in value) or len(set(value)) != len(value):
                 _invalid("related_thread_ids benötigt höchstens 100 unterschiedliche exakte IDs.")
@@ -135,6 +139,20 @@ def manage(svc, arguments: dict[str, Any]) -> dict[str, Any]:
                 thread = svc.remove_file(data["path"], thread.id)
             elif action == "organize":
                 thread = organize_in_transaction(svc, thread.id, data)
+            elif action == "family_mark":
+                if thread.status == "archived":
+                    _invalid("Archivierter Thread: erst td unarchive.")
+                slots = set(thread.family_slots)
+                if data["marked"]:
+                    slots.add(data["slot"])
+                else:
+                    slots.discard(data["slot"])
+                next_slots = tuple(slot for slot in FAMILY_SLOTS if slot in slots)
+                if next_slots != thread.family_slots:
+                    thread.family_slots = next_slots
+                    thread.updated_at = now_iso()
+                    store.save_thread(thread)
+                    svc.bus.emit("thread.updated", {"id": thread.id, "revision": thread.revision})
             elif action in {"archive", "unarchive", "switch"}:
                 thread = getattr(svc, action)(thread.id)
             elif action == "snapshot":

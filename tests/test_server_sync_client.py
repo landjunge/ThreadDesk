@@ -674,3 +674,20 @@ def test_lost_absent_begin_and_abort_reply_tombstone_can_restart_original_bytes(
             assert restarted.db.execute('SELECT COUNT(*) FROM uploads').fetchone()[0]==0
             assert path.read_bytes()==original
         finally:restarted.close()
+
+
+@pytest.mark.parametrize('offline', [False, True])
+def test_metadata_failure_is_not_reported_as_success(tmp_path, offline):
+    from threaddesk.server_sync.store import SyncError
+
+    class BlockedReplica:
+        def sync_once(self, *args):
+            raise SyncError("private content")
+
+    _, store, project, _, client = fixture(tmp_path)
+    store.set_offline(project, offline)
+    client.metadata_replica = BlockedReplica()
+    status = client.sync_once()
+    assert status['state'] == status['metadata_state'] == 'blocked'
+    assert status['error'] == 'metadata_sync_blocked'
+    assert 'private content' not in json.dumps(status)

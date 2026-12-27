@@ -3,6 +3,7 @@
 {% block page_styles %}<link rel="stylesheet" href="/static/project-memory.css" />{% endblock %}
 {% block body %}
 <main class="knowledge-page project-memory" aria-labelledby="project-memory-title">
+  {% include "partials/workspace_actions.html" %}
   <header class="knowledge-head">
     <div>
       <h1 id="project-memory-title">{{ t('project.memory.title') }}</h1>
@@ -26,7 +27,7 @@
   {% if not projects %}<p class="muted">{{ t('project.memory.no_projects') }}</p>{% endif %}
   {% if memory %}
   <section class="panel project-memory-summary" aria-labelledby="project-memory-project">
-    <h2 id="project-memory-project">{{ memory.project.title }}</h2>
+    <h2 id="project-memory-project" data-family-object="project" data-family-object-id="{{ memory.project_id }}">{{ memory.project.title }}</h2>
     <p class="project-memory-text">{{ memory.project.details }}</p>
     <p class="muted">{{ t('project.memory.count', shown=memory.threads|length, total=memory.total_threads) }}</p>
     {% if memory.truncated %}<p class="muted">{{ t('project.memory.excerpts') }}</p>{% endif %}
@@ -36,7 +37,7 @@
     {% for thread in memory.threads %}
     <article class="panel project-memory-thread" data-thread-id="{{ thread.id }}">
       <header class="panel-head">
-        <h2><a href="/?thread={{ thread.id }}">{{ thread.title }}</a></h2>
+        <h2><a href="/?thread={{ thread.id }}" data-family-object="thread" data-family-object-id="{{ thread.id }}">{{ thread.title }}</a></h2>
         <span class="status status-{{ thread.status }}">{{ t('status.' ~ thread.status) }}</span>
       </header>
       <p class="project-memory-text">{{ thread.description }}</p>

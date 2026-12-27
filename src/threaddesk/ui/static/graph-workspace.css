@@ -76,3 +76,26 @@
 .map-gpu { position:absolute; inset:0; background:#08131a; }
 .map-gpu canvas { position:absolute; inset:0; }
 .graph-list-open .map-gpu { visibility:hidden; }
+
+/* Keep the network behind its captions and reveal connections on demand. */
+.map-page .map-edge { filter:none; stroke-opacity:.7; vector-effect:non-scaling-stroke; }
+.map-page .map-edge:is(.is-linked,.is-traced) { stroke:#86d9ed; stroke-opacity:1; stroke-width:2px; }
+.map-page .map-label text { stroke:#0b141a; stroke-width:4px; stroke-linejoin:round; }
+.map-page .map-node-shape { fill:color-mix(in srgb,currentColor 12%,#08131a); stroke-width:1.5px; }
+.map-page .map-node-glyph { stroke-width:1.6px; opacity:1; }
+.map-page .map-node:is(.is-selected,.is-hovered,:focus-visible) .map-node-shape {
+  fill:#153848; stroke:#9ce7ff; stroke-width:2.5px;
+}
+.map-page .map-node:is(.is-selected,.is-hovered,:focus-visible) text { font-weight:650; }
+.map-page .is-tracing .map-node:not(.is-traced,.is-selected,:focus-visible) { opacity:.48; }
+.map-page.has-selection .map-node:not(.is-near,.is-traced) text { fill:#94a3af; }
+.map-page .map-activity-footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; border:0; padding:0; }
+.map-page .map-activity-footer p { margin:0; }
+.map-page .map-activity-footer .map-legend { background:transparent; }
+.map-page .map-cluster-backdrop { fill:#15272f; stroke:#49616d; }
+.map-page .map-cluster-label { fill:#c4d2da; }
+@media (max-width:1100px) {
+  .map-page .map-toolbar { grid-template-columns:1fr; gap:6px; }
+  .map-page .map-toolbar > div:first-child { display:flex; align-items:center; gap:12px; }
+  .map-page .map-toolbar .map-actions { justify-content:flex-start; }
+}

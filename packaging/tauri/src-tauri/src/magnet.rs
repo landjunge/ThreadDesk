@@ -367,6 +367,9 @@ pub mod host {
                                 magnet.set(next.clone());
                                 if toggled {
                                     let _ = window.emit("magnet-state", next.enabled);
+                                    // The local WebView has no general Tauri event permission.
+                                    // Prompt it to reread the same origin-checked state as on focus.
+                                    let _ = window.eval("window.dispatchEvent(new Event('td-magnet-change'))");
                                 }
                                 magnet.apply(&window);
                             }

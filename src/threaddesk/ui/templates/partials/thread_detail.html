@@ -1,5 +1,6 @@
 {% if current %}
 <article class="panel detail" tabindex="0" aria-label="{{ current.title }}">
+  {% include "partials/workspace_actions.html" %}
   <header class="desk-head" tabindex="0" aria-label="{{ t('detail.active_thread') }}" x-data="{ rename: false }">
     <div class="detail-head">
       <div class="title-block">
@@ -9,7 +10,30 @@
       </div>
       <span class="status status-{{ current.status }}">{{ current.status }}</span>
     </div>
+    {% if current.id in github_products %}
+    <section class="github-status" aria-live="polite" hx-get="/partials/github/{{ current.id }}"
+             hx-trigger="load" hx-swap="innerHTML">
+      {{ t('github.loading') }}
+    </section>
+    {% endif %}
     <p class="thread-description">{{ current.description or t('detail.description_placeholder') }}</p>
+    {% if current.status != "archived" %}
+    <div class="status-row" role="group" aria-label="{{ t('detail.family_collections') }}">
+      {% for slot in ("K1", "K2", "K3") %}
+      {% set marked = slot in current.family_slots %}
+      <form method="post" action="/threads/{{ current.id }}/family-mark"
+            hx-post="/threads/{{ current.id }}/family-mark" hx-target="#workspace" hx-swap="innerHTML">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
+        <input type="hidden" name="expected_revision" value="{{ current.revision }}" />
+        <input type="hidden" name="operation_id" value="{{ mutation_id() }}" />
+        <input type="hidden" name="slot" value="{{ slot }}" />
+        <input type="hidden" name="marked" value="{{ 'false' if marked else 'true' }}" />
+        <button id="family-mark-{{ current.id }}-{{ slot }}" type="submit" class="chip{% if marked %} is-on{% endif %}"
+                aria-pressed="{{ 'true' if marked else 'false' }}">{{ slot }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
     <a class="btn btn-ghost btn-compact" href="/threads/{{ current.id }}/server-sync">{{ t('sync.title') }}</a>
     <details class="np-disclosure thread-edit" data-disclosure="thread-edit">
       <summary>{{ t('ui.edit_thread') }}</summary>
@@ -114,7 +138,7 @@
     </details>
     <details class="np-disclosure tool-disclosure" data-disclosure="hausmeister">
       <summary>{{ t('hausmeister.title') }}</summary>
-      {% include "partials/hausmeister.html" %}
+      <p data-kiros-handoff="unavailable">{{ t('hausmeister.handoff_unavailable') }}</p>
     </details>
     <details class="np-disclosure tool-disclosure" data-disclosure="graph_links">
       <summary>{{ t('desk.links') }}</summary>
@@ -132,6 +156,7 @@
 </article>
 {% else %}
 <article class="panel detail empty-detail">
+  {% include "partials/workspace_actions.html" %}
   <p class="eyebrow">{{ t("detail.no_thread") }}</p>
   <h1>{{ t("detail.pick") }}</h1>
   <p class="muted">{{ t("detail.or_new") }}</p>

@@ -128,7 +128,7 @@ def test_no_hardcoded_text_in_templates(template: Path) -> None:
 # test_every_dropdown_value_has_a_label prueft dafuer jeden moeglichen Wert.
 DYNAMIC_PREFIXES = {"map.age.", "map.mode.", "kind.", "status.", "relation.", "prompt.target.",
                     "prompt.variant.", "register.", "whiteboard.entry.", "board.state.",
-                    "hausmeister.phase.", "room.state.", "room.role.", "return.review.", "sync.state.",
+                    "room.state.", "room.role.", "return.review.", "sync.state.",
                     "search.field."}
 
 
@@ -537,3 +537,24 @@ def test_cli_output_follows_the_locale(tmp_path, clean_locale, capsys) -> None:
     assert cli.main(["new", "Karte"]) == 0
     out = capsys.readouterr().out
     assert "created and active" in out
+
+
+@pytest.mark.parametrize("language", i18n.LANGUAGES)
+def test_graph_and_file_panel_receive_parseable_catalogs(client, language):
+    import json
+    from html.parser import HTMLParser
+
+    catalogs = []
+
+    class Reader(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            values = dict(attrs)
+            if "data-strings" in values:
+                catalogs.append(json.loads(values["data-strings"]))
+
+    Reader().feed(client.get(f"/map?lang={language}").text)
+    assert len(catalogs) >= 2
+    for catalog in catalogs:
+        assert catalog["head.state.contradicted_status"] == i18n.translate(
+            "head.state.contradicted_status", language
+        )

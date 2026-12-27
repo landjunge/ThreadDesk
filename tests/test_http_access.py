@@ -15,9 +15,6 @@ from threaddesk.ui.server import create_app
 def desk(tmp_path, monkeypatch):
     monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
     monkeypatch.setenv("THREADDESK_STORAGE", "json")
-    monkeypatch.setattr("threaddesk.ui.server._hausmeister_status", lambda *_: {
-        "enabled": False, "model": "", "models": [], "ollama_ok": False, "phase": "off"
-    })
     return ThreadService(JsonStore(tmp_path)), create_app()
 
 
@@ -200,9 +197,9 @@ def test_private_network_peer_contract_retains_invitation_and_token_checks(desk)
 
 
 @pytest.mark.parametrize("registry", ["absent", "existing", "removed_after_start"])
-def test_cross_site_get_never_initializes_registries_or_contacts_ollama(tmp_path, monkeypatch, registry):
+def test_cross_site_get_never_initializes_registries(tmp_path, monkeypatch, registry):
     from threaddesk.services.actors import ActorRegistry
-    from threaddesk.services.hausmeister import Hausmeister
+    from threaddesk.services.modules import ModuleManifest, ModuleRegistry
     from threaddesk.services.room_sync import RoomBook
 
     monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
@@ -211,22 +208,14 @@ def test_cross_site_get_never_initializes_registries_or_contacts_ollama(tmp_path
     thread = svc.create("Synthetic prepared workspace")
     if registry != "absent":
         RoomBook(svc.store).create_room("Existing room")
-        Hausmeister(svc.store).install()
-        Hausmeister(svc.store).registry.set_enabled("local-assistant", True)
+        modules = ModuleRegistry(svc.store)
+        modules.install(ModuleManifest(id="workshop", name="Workshop", version="1.0"))
+        modules.set_enabled("workshop", True)
     registered = {name: (svc.store.artifact_path(name).read_bytes(),
                          svc.store.artifact_path(name).stat().st_mtime_ns)
                   for name in ["actors.json", "modules.json"]
                   if svc.store.artifact_path(name).exists()}
-    calls = []
-
-    def discover(transport, timeout):
-        assert timeout == 0.4
-        calls.append("explicit startup")
-        return ["synthetic-startup-model"]
-
-    monkeypatch.setattr("threaddesk.services.hausmeister.list_models", discover)
     with raw(create_app()) as client:
-        assert calls == ["explicit startup"]
         for name, saved in registered.items():
             path = svc.store.artifact_path(name)
             assert (path.read_bytes(), path.stat().st_mtime_ns) == saved
@@ -235,24 +224,20 @@ def test_cross_site_get_never_initializes_registries_or_contacts_ollama(tmp_path
             svc.store.artifact_path("modules.json").unlink()
         before = {str(p.relative_to(tmp_path)): (p.read_bytes(), p.stat().st_mtime_ns)
                   for p in tmp_path.rglob("*") if p.is_file()}
-        monkeypatch.setattr("threaddesk.services.hausmeister.list_models",
-                            lambda *a, **kw: pytest.fail("GET contacted Ollama"))
-        monkeypatch.setattr(Hausmeister, "install", lambda *a: pytest.fail("GET installed a module"))
+        monkeypatch.setattr(ModuleRegistry, "install", lambda *a: pytest.fail("GET installed a module"))
         monkeypatch.setattr(ActorRegistry, "instance_id", lambda *a: pytest.fail("GET created an identity"))
         for path in ["/", f"/?thread={thread.id}", "/data", "/partials/main", "/partials/gate"]:
             response = client.get(path, headers={
                 "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
             })
             assert response.status_code == 200
-            if path == "/":
-                assert "synthetic-startup-model" in response.text
         after = {str(p.relative_to(tmp_path)): (p.read_bytes(), p.stat().st_mtime_ns)
                  for p in tmp_path.rglob("*") if p.is_file()}
         assert after == before
         assert svc.current().id == thread.id
 
 
-def test_restore_and_profile_switch_probe_only_the_selected_profile(tmp_path, monkeypatch):
+def test_restore_and_profile_switch_only_display_the_selected_profile(tmp_path, monkeypatch):
     from threaddesk.storage.portable_backup import download_backup, selected_profile
 
     root = tmp_path / "ui-profile"
@@ -263,13 +248,6 @@ def test_restore_and_profile_switch_probe_only_the_selected_profile(tmp_path, mo
     exported = ThreadService(JsonStore(tmp_path / "exported"))
     restored_thread = exported.create("Restored profile")
     body = download_backup(exported.store)
-    discoveries = []
-
-    def discover(transport, timeout):
-        discoveries.append(str(selected_profile(root)[0]))
-        return [f"synthetic-probe-{len(discoveries)}"]
-
-    monkeypatch.setattr("threaddesk.services.hausmeister.list_models", discover)
     app = create_app()
     with raw(app) as client:
         csrf = bootstrap(client)
@@ -279,80 +257,76 @@ def test_restore_and_profile_switch_probe_only_the_selected_profile(tmp_path, mo
         assert response.status_code == 303
         restored_root, _ = selected_profile(root)
         assert restored_root != root
-        assert discoveries == [str(root), str(restored_root)]
         before = {str(p.relative_to(restored_root)): (p.read_bytes(), p.stat().st_mtime_ns)
                   for p in restored_root.rglob("*") if p.is_file()}
         response = client.get("/", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"})
         assert response.status_code == 200
         assert 'value="Restored profile"' in response.text
-        assert "synthetic-probe-2" in response.text and "synthetic-probe-1" not in response.text
         assert (restored_root / "actors.json").exists()
-        assert (restored_root / "modules.json").exists()
+        assert not (restored_root / "modules.json").exists()
         assert before == {str(p.relative_to(restored_root)): (p.read_bytes(), p.stat().st_mtime_ns)
                           for p in restored_root.rglob("*") if p.is_file()}
         assert ThreadService(JsonStore(restored_root)).current().id == restored_thread.id
-        # A second restore is a different active profile, with an independent probe.
+        # Distinguish the two restores by changing a note only in the first profile.
+        ThreadService(JsonStore(restored_root)).set_note("First profile only", restored_thread.id)
         response = client.post("/data/restore", data={"confirm": "yes", "csrf_token": csrf},
                                files={"backup": ("synthetic.zip", body, "application/zip")},
                                follow_redirects=False)
         assert response.status_code == 303
         second_root, _ = selected_profile(root)
         assert second_root != restored_root
-        assert discoveries == [str(root), str(restored_root), str(second_root)]
         response = client.get("/")
-        assert "synthetic-probe-3" in response.text and "synthetic-probe-2" not in response.text
+        assert "First profile only" not in response.text
         response = client.post("/data/profile", data={"name": restored_root.name, "csrf_token": csrf},
                                follow_redirects=False)
         assert response.status_code == 303
-        assert discoveries == [str(root), str(restored_root), str(second_root), str(restored_root)]
         response = client.get("/")
-        assert "synthetic-probe-4" in response.text and "synthetic-probe-3" not in response.text
+        assert selected_profile(root)[0] == restored_root
+        assert "First profile only" in response.text
         response = client.post("/data/original", data={"csrf_token": csrf}, follow_redirects=False)
         assert response.status_code == 303
         assert selected_profile(root)[0] == root
-        assert discoveries == [str(root), str(restored_root), str(second_root), str(restored_root), str(root)]
         response = client.get("/")
         assert 'value="Initial profile"' in response.text
-        assert "synthetic-probe-5" in response.text and "synthetic-probe-4" not in response.text
 
 
-def test_get_expires_only_probe_status_without_network_or_cache_rewrite(tmp_path, monkeypatch):
-    from threaddesk.services.hausmeister import MODEL_STATUS_TTL_SECONDS
+def test_startup_and_get_ignore_legacy_settings_without_network_or_rewrite(tmp_path, monkeypatch):
+    import socket
 
+    attempts = []
+
+    def reject_connect(sock, address):
+        attempts.append(address)
+        raise AssertionError("Unexpected outgoing connection")
+
+    monkeypatch.setattr(socket.socket, "connect", reject_connect)
     monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
     monkeypatch.setenv("THREADDESK_STORAGE", "json")
     svc = ThreadService(JsonStore(tmp_path))
-    svc.create("Expiring observation")
-    svc.store.write_json_artifact("hausmeister.json", {"version": 1, "model": "saved-synthetic"})
-    monkeypatch.setattr("threaddesk.services.hausmeister.list_models", lambda *a, **kw: ["discovered-synthetic"])
-    app = create_app()
-    with raw(app) as client:
+    thread = svc.create("Legacy profile")
+    svc.store.write_json_artifact("hausmeister.json", {"version": 1, "enabled": True, "model": "saved-synthetic"})
+    path = svc.store.artifact_path("hausmeister.json")
+    before = path.read_bytes(), path.stat().st_mtime_ns
+    with raw(create_app()) as client:
+        csrf = bootstrap(client)
         response = client.get("/")
-        assert 'data-ollama="up"' in response.text and '<time datetime="' in response.text
-        key = str(svc.store.artifact_path("hausmeister.json"))
-        app.state.hausmeister_probes[key]["observed_monotonic"] -= MODEL_STATUS_TTL_SECONDS + 1
-        cache = {k: dict(v) for k, v in app.state.hausmeister_probes.items()}
-        before = {str(p.relative_to(tmp_path)): (p.read_bytes(), p.stat().st_mtime_ns)
-                  for p in tmp_path.rglob("*") if p.is_file()}
-        monkeypatch.setattr("threaddesk.services.hausmeister.list_models",
-                            lambda *a, **kw: pytest.fail("GET refreshed expired probe"))
-        response = client.get("/")
-        assert response.status_code == 200 and 'data-ollama="unknown"' in response.text
-        assert 'value="saved-synthetic" selected' in response.text
-        assert "discovered-synthetic" in response.text
-        assert app.state.hausmeister_probes == cache
-        assert before == {str(p.relative_to(tmp_path)): (p.read_bytes(), p.stat().st_mtime_ns)
-                          for p in tmp_path.rglob("*") if p.is_file()}
+        assert response.status_code == 200
+        assert 'data-kiros-handoff="unavailable"' in response.text
+        assert "saved-synthetic" not in response.text
+        assert "ollama" not in response.text.lower()
+        for route in ["/hausmeister/toggle", "/hausmeister/model", "/hausmeister/activity",
+                      f"/threads/{thread.id}/hausmeister"]:
+            assert client.post(route, data={"csrf_token": csrf, "enabled": "1", "model": "new"}).status_code == 404
+    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
+    assert not attempts
 
 
-def test_without_startup_probe_status_is_explicitly_unverified(tmp_path, monkeypatch):
+def test_without_startup_get_never_creates_registries(tmp_path, monkeypatch):
     monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
     monkeypatch.setenv("THREADDESK_STORAGE", "json")
     ThreadService(JsonStore(tmp_path)).create("No implicit startup")
-    monkeypatch.setattr("threaddesk.services.hausmeister.list_models",
-                        lambda *a, **kw: pytest.fail("GET discovered models"))
     response = raw(create_app()).get("/")  # No lifespan/startup was requested by this client.
     assert response.status_code == 200
-    assert 'data-ollama="unknown"' in response.text
+    assert 'data-kiros-handoff="unavailable"' in response.text
     assert not (tmp_path / "actors.json").exists()
     assert not (tmp_path / "modules.json").exists()

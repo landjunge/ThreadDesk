@@ -1,4 +1,9 @@
-# ThreadDesk 0.2.0 (Tauri, Intel macOS)
+# ThreadDesk 0.2.2 (Tauri, Intel macOS)
+
+For the Intel candidate, run **Desktop installers** on the checked commit with
+**Build only the Intel Tauri app** selected. The job packages the local server inside
+the native window, checks the packaged server and signs the app ad hoc. The DMG,
+ZIP and checksums are attached to the run. Publishing requires a separate release.
 
 This desktop build bundles the existing local-first ThreadDesk Python HTTP server with an independent Tauri WebKit window. It does **not** require a Python installation on target machines.
 
@@ -37,7 +42,7 @@ data-ownership checks remain in the Python backend.
 - Cleanup happens **before** the alert: on timeout, early exit, protocol error
   or a window/capability failure the host stops and reaps only its own spawned
   process group first, then writes the reason and shows the modal message.
-- Readiness is bounded to **30 s**. On timeout, or when the backend exits before
+- Readiness is bounded to **120 s**. On timeout, or when the backend exits before
   announcing its URL, the host stops **only its own spawned process group**
   (one-file bundles fork a child), reaps it, writes the reason plus the log path
   to the log, and shows a native alert with that log path. There is no automatic
@@ -68,7 +73,7 @@ Hinweis ab, statt in einen ungeschützten Pfad zu schreiben. Das Aufräumen
 passiert **vor** dem Hinweis: Bei Timeout, frühem Exit, Protokollfehler oder
 Fenster-/Capability-Fehler beendet und reapet der Host zuerst nur seine eigene
 Prozessgruppe, dann werden Grund geschrieben und der modale Hinweis gezeigt. Die
-Bereitschaft ist auf **30 s** begrenzt: Bei Timeout oder vorzeitigem Backend-Exit
+Bereitschaft ist auf **120 s** begrenzt: Bei Timeout oder vorzeitigem Backend-Exit
 beendet der Host **nur seine eigene Prozessgruppe** (Ein-Datei-Bundles forken ein
 Kind), reapet sie, schreibt Grund und Logpfad ins Log und zeigt einen nativen
 Hinweis mit Logpfad. Kein automatischer Retry. Der unbekannte erste

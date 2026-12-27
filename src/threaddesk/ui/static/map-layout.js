@@ -14,7 +14,13 @@
     if (points.size === nodes.length) return points;
     const byId = new Map(nodes.map(node => [node.id, node]));
     const neighbors = new Map(nodes.map(node => [node.id, new Set()]));
+    const weights = new Map(nodes.map(n => [n.id, new Map()]));
     relations.forEach(relation => {
+      const a = weights.get(relation.source_id), b = weights.get(relation.target_id);
+      if (a && b) {
+        a.set(relation.target_id, (a.get(relation.target_id) || 0) + 1);
+        b.set(relation.source_id, (b.get(relation.source_id) || 0) + 1);
+      }
       if (!byId.has(relation.source_id) || !byId.has(relation.target_id)) return;
       neighbors.get(relation.source_id).add(relation.target_id);
       neighbors.get(relation.target_id).add(relation.source_id);
@@ -98,7 +104,7 @@
     // so identical semantic graphs get identical layouts regardless of ids.
     const clusters = new Map();
     nodes.forEach(node => {
-      const key = membership.get(node.id) || "c:~loose";
+      const key = membership.get(node.id);
       if (!clusters.has(key)) clusters.set(key, []);
       clusters.get(key).push(node);
     });
@@ -106,11 +112,35 @@
       .sort((a, b) => (b.nodes.length - a.nodes.length)
         || named.get(a.key).localeCompare(named.get(b.key)));
     const placeOrder = [];
-    clusterList.forEach(cluster => {
-      cluster.nodes.slice().sort((a, b) =>
-        a.title.localeCompare(b.title) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))
-        .forEach(node => { if (!points.has(node.id)) placeOrder.push(node); });
-    });
+    // A region grid sized for the largest group wastes the viewport when
+    // there is only one substantial component or just isolated pairs.
+    // In that case share a grid, retaining group membership for backdrops.
+    const compact = clusterList.filter(group => group.nodes.length > 2).length < 2;
+    if (compact) {
+      const roots = [...nodes].sort((a, b) =>
+        Number(b.kind === "project") - Number(a.kind === "project") ||
+        neighbors.get(b.id).size - neighbors.get(a.id).size ||
+        a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+      const seen = new Set();
+      roots.forEach(root => {
+        if (seen.has(root.id)) return;
+        const queue = [root.id]; seen.add(root.id);
+        for (let index = 0; index < queue.length; index += 1) {
+          const id = queue[index];
+          if (!points.has(id)) placeOrder.push(byId.get(id));
+          [...neighbors.get(id)].sort((a, b) =>
+            byId.get(a).title.localeCompare(byId.get(b).title) || a.localeCompare(b)).forEach(next => {
+            if (!seen.has(next)) { seen.add(next); queue.push(next); }
+          });
+        }
+      });
+    } else {
+      clusterList.forEach(cluster => {
+        cluster.nodes.slice().sort((a, b) =>
+          a.title.localeCompare(b.title) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))
+          .forEach(node => { if (!points.has(node.id)) placeOrder.push(node); });
+      });
+    }
 
     // ------------------------------------------------------------- Placement
     const MEMBER_W = 246, MEMBER_H = 184;
@@ -128,6 +158,8 @@
         y: height / 2 + (row - (rows - 1) / 2) * CLUSTER_GAP,
       });
     });
+
+    if (compact) clusterCenters.set(null, {x: width / 2, y: height / 2});
 
     const occupied = new Map();
     const bucketKey = (x, y) => `${Math.floor(x / MEMBER_W)},${Math.floor(y / MEMBER_H)}`;
@@ -152,10 +184,15 @@
     const slotsFor = key => {
       if (!clusterSlots.has(key)) {
         const center = clusterCenters.get(key);
-        const count = clusters.get(key).length;
+        const count = compact ? nodes.length : clusters.get(key).length;
         // Aspect-aware columns leave room for readable two-line captions, so
         // labels stay separate instead of overlapping in a tall, tight block.
-        const localCols = Math.max(1, Math.ceil(Math.sqrt(count * width / height * MEMBER_H / MEMBER_W)));
+        const ideal = Math.sqrt(count * width / height * MEMBER_H / MEMBER_W);
+        // Keep space for two-line captions between rows at overview scale.
+        // On shallow canvases fill the available rows before adding another.
+        const captionRows = Math.max(1, Math.floor((height - 112) / 90));
+        const localCols = Math.max(1, Math.ceil(ideal),
+          compact ? Math.min(Math.ceil(ideal * 1.3), Math.ceil(count / captionRows)) : 1);
         const localRows = Math.max(1, Math.ceil(count / localCols));
         const slots = [];
         for (let row = 0; row < localRows; row += 1) {
@@ -166,6 +203,10 @@
             });
           }
         }
+        if (compact) {
+          const distance = slot => (slot.x - center.x) ** 2 + (slot.y - center.y) ** 2;
+          slots.sort((a, b) => distance(a) - distance(b) || a.y - b.y || a.x - b.x);
+        }
         clusterSlots.set(key, slots);
       }
       return clusterSlots.get(key);
@@ -173,7 +214,7 @@
 
     const slotIndexByKey = new Map();
     placeOrder.forEach(node => {
-      const key = membership.get(node.id) || "c:~loose";
+      const key = compact ? null : membership.get(node.id);
       const slots = slotsFor(key);
       let index = slotIndexByKey.get(key) || 0;
       let point = null;
@@ -193,10 +234,44 @@
       occupy(placed);
     });
 
+    // Improve the grid without moving restored or manually positioned nodes.
+    // Only incident edges change length on a swap. Cap work for dense graphs.
+    const cost = (id, slot, skip) => {
+      let total = 0;
+      for (const other of neighbors.get(id)) {
+        const target = points.get(other);
+        if (other !== skip && other !== id && target) {
+          total += weights.get(id).get(other) * (((target.x - slot.x) / MEMBER_W) ** 2 + ((target.y - slot.y) / MEMBER_H) ** 2);
+        }
+      }
+      return total;
+    };
+    if (nodes.length <= 256 && relations.length <= 1000) {
+      for (let pass = 0; pass < 5; pass++) {
+        let changed = false;
+        placeOrder.forEach(({id}, i) => {
+          for (let j = i + 1; j < placeOrder.length; j++) {
+            const other = placeOrder[j].id;
+            if (membership.get(id) !== membership.get(other)) continue;
+            const a = points.get(id), b = points.get(other);
+            if (cost(id, b, other) + cost(other, a, id) + .01 <
+                cost(id, a, other) + cost(other, b, id)) {
+              points.set(id, {...b, r: a.r});
+              points.set(other, {...a, r: b.r});
+              changed = true;
+            }
+          }
+        });
+        if (!changed) break;
+      }
+    }
+
     // Expose the derived regions (read-only side channel on the result Map) so
     // the renderer can draw a subtle backdrop per group. Iterating the Map is
     // unaffected by this custom property.
     const regions = [];
+    // Compact overview captions can occupy the space above the top row.
+    const topInset = compact ? 200 : 128;
     clusterList.forEach(cluster => {
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, count = 0;
       cluster.nodes.forEach(node => {
@@ -210,9 +285,9 @@
       regions.push({
         key: cluster.key,
         name: named.get(cluster.key) || cluster.key,
-        x: minX - 96, y: minY - 128,
+        x: minX - 96, y: minY - topInset,
         width: Math.max(0, maxX - minX) + 192,
-        height: Math.max(0, maxY - minY) + 256,
+        height: Math.max(0, maxY - minY) + topInset + 128,
         ids: cluster.nodes.map(node => node.id),
       });
     });

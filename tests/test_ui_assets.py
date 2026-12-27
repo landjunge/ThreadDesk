@@ -71,6 +71,7 @@ RADIUS = re.compile(r"border-radius:\s*([^;]+);")
 # "999px ist ok" jedem Knopf, wieder rund zu werden — genau das ist beim
 # Schreiben dieses Tests passiert und erst durch die Probe aufgefallen.
 SHAPE_EXCEPTIONS = {
+    ".td-family-row button": "Nur die sechs Produktnamen verwenden den Radius der nativen KiraBridge-Vorlage. Der Bildvergleich prüft exakt 5 px.",
     ".np-appbar-ring::before": "UI-01 verlangt genau einen runden Verbindungsring um das vorhandene App-Icon; kein gerundetes Bedienelement.",
     ".node-shape": "Kreis statt Ecke: die Form bedeutet auf der Karte die Knotenart.",
     ".map-legend .key-circle": "Zeigt dieselbe Kartenform in der Legende.",

@@ -105,7 +105,11 @@ Apps sind nach Abschnitt 16 zuletzt dran.
 - Nutzerziel: Prompt und Handoff vorbereiten und die Rückgabe als nicht ausgeführt erkennen, bis sie angenommen ist.
 - Status: Oberfläche vorhanden (`partials/prompt.html`, `partials/packet.html`). Browsernachweis offen. Kein echter Gnom- oder Grok-Lauf in diesem Umfang.
 
-## TD-HAUS-01 Hausmeister
+## TD-HAUS-01 KirOS-Hausmeister
+
+Seit Entscheidung #206 zeigt der Schreibtisch die offene Übergabe ohne lokale Modellwahl oder Ausführung. Die Prüfung in `tests/test_desk_browser.py::test_user_sees_unavailable_kiros_handoff` deckt Deutsch, Englisch und einen alten Modellpin ab.
+
+### Historischer Stand vor #206
 
 - Nutzerziel: einschalten, ausschalten, ein vorhandenes lokales Modell wählen, Ausfall und Abbruch sehen.
 - Status: Die leere Auswahl heißt „keins“ und bleibt gewählt, solange kein Modell gespeichert ist. „Modell übernehmen“ auf dieser leeren Auswahl löscht die Wahl und ruft dafür kein Modell auf. Nachweis im Chrome-Lauf und in `test_blank_model_clears_the_choice_without_calling_ollama`. Einschalten, Ausschalten, leerer Auftrag, fehlendes Modell und „Später erledigen“ sind auf diesem Mac im vorderen Chrome nachgewiesen, `test_user_switches_the_housekeeper_without_a_model`, 26,38 Sekunden, 2026-10-03. Leeres „Jetzt ausführen“ zeigt „Auftrag nicht ausgeführt“ und hängt nichts an. Ein ausgefüllter Auftrag ohne gespeichertes Modell zeigt „Kein lokales Modell gewählt“. „Später erledigen“ schreibt den Text in die lokale Warteschlange und meldet „Auftrag wartet“. Eine Abbruch-Schaltfläche gibt es in der Oberfläche nicht. Zusätzlich ein echter Auftrag an das bereits installierte `llama3.2:1b`, vorderes Chrome, 38,46 Sekunden, nur wenn `THREADDESK_HAUSMEISTER_LIVE=1`. Die normale Suite setzt die Variable nicht und ruft Ollama dafür nicht auf. Es wurde kein Modell heruntergeladen. Die Meldung ist „Auftrag angehängt“, der Verlauf enthält einen Eintrag des lokalen Hausmeisters. Der gespeicherte Text ist die Modellantwort. Das beweist keine brauchbare Zusammenfassung. Zusätzlich `test_user_reads_housekeeper_phases_in_english`, Chrome vorn, 32,98 Sekunden, 2026-10-03. Die Sätze lauten „Housekeeper“, „Ollama is reachable on this machine“, „none“, „No local model selected“, „Turn on“, „Turn off“, „Use model“, „What should be tidied?“, „Run now“, „Do later“, „Job was not run“, „Job is waiting“ und „Waiting for a job“. „Waiting for a job“ steht, nachdem ein bereits gelistetes Modell gespeichert und eingeschaltet ist, bevor ein Auftrag abgeschickt wird. Danach ist die Wahl wieder leer. „Waiting for a quiet moment“, „Working“ und „Paused. Someone is active.“ waren nicht sichtbar. Es wurde kein Modell gestartet und nichts angehängt. Die deutschen Sätze dazu fehlen. Ohne erreichbares Ollama oder ohne gelistetes Modell prüft derselbe Test nur den Satz, der wirklich steht, und verlangt die vier Auftragssätze nicht.
@@ -361,10 +365,6 @@ Quell-/Umfangsbericht: [TD-D01-R01](../evidence/seven-tools-20261018/TD-D01-R01.
 ### Grenzen / English
 
 No real ChatGPT end-to-end delivery, live user installation, native launch, live
-Ollama quality or Internet-team acceptance is claimed. The existing optional real
-model probe remains explicit under `tests/manual/housekeeper_probe.py`; it was not
-run or counted as passed. It is not an automatically skipped CI acceptance case.
-Use only an explicitly permitted existing local model with
-`THREADDESK_HAUSMEISTER_LIVE=1` and invoke that file directly via pytest.
+Ollama quality or Internet-team acceptance is claimed. The historical local model probe was removed in #206.
 The normal source/PR pipeline and integration remain coordinator-owned; no manual
 second build or workflow change. Historical screenshots/records stay unchanged.

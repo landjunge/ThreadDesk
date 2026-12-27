@@ -27,6 +27,12 @@ def main() -> int:
         return pdf_main(sys.argv[2]) or 0
     if "--self-test" in sys.argv:
         return self_test()
+    from threaddesk.server_sync.desktop import single_binding
+    try:
+        single_binding()
+    except Exception:
+        print("Single binding startup refused", file=sys.stderr)
+        return 78
     with desktop_listener(JsonStore(base_root())) as listener:
         with running_server(listener) as url:
             print("THREADDESK_URL " + url, flush=True)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,6 +14,7 @@ from threaddesk.services.commands.model import workspace_identity
 from threaddesk.services.commands.validation import command_request_digest, encode, envelope, invalid, validate
 
 RESULT_BUDGET = 24000
+WORKPLAN_STATUS_COMMAND = "whiteboard.workplan_status"
 
 
 @dataclass(frozen=True)
@@ -33,9 +35,14 @@ class CommandApplication:
         return workspace_identity(self.store)
 
     def catalog(self, *, limit=10, offset=0):
+        return self._catalog_page(None, limit=limit, offset=offset)
+
+    def _catalog_page(self, catalog, *, limit=10, offset=0):
         if type(limit) is not int or not 1 <= limit <= 25 or type(offset) is not int or not 0 <= offset <= 100000:
             invalid("Invalid catalogue page")
-        rows = self.registry.records(self.scopes, self.transport)
+        if catalog is None:
+            catalog = self.registry.catalog(self.scopes, self.transport)
+        rows = catalog.rows
         selected, size = [], 0
         for row in rows[offset:offset + limit]:
             count = len(encode(row).encode())
@@ -45,7 +52,7 @@ class CommandApplication:
             size += count
         following = offset + len(selected)
         return {"schema": "threaddesk.command-catalog.v1", "version": 1,
-                "workspace_id": self.workspace_id, "revision": self.registry.revision(self.scopes, self.transport),
+                "workspace_id": self.workspace_id, "revision": catalog.revision,
                 "commands": selected, "total": len(rows), "offset": offset,
                 "next_offset": following if following < len(rows) else None,
                 "transport_note": "KiraBridge native contracts remain external; authorized visible CLI uses the same commands."}
@@ -66,25 +73,38 @@ class CommandApplication:
                 "safe_to_retry": not saved or saved.get("state") == "rejected"}
 
     def call(self, request, *, read_only=False):
+        return self._dispatch(request, read_only=read_only)
+
+    def _dispatch(self, request, *, read_only, catalog=None):
         from threaddesk.services.commands.errors import normalized
         try:
-            return self._call(request, read_only=read_only)
+            command = request.get("command") if isinstance(request, dict) else None
+            with self.command_read_context(command):
+                return self._call(request, read_only=read_only, catalog=catalog)
         except Exception as exc:
             error = normalized(exc)
             if error is exc:
                 raise
             raise error from exc
 
-    def _prepare(self, request, *, read_only=False, check_catalog=True):
+    def command_read_context(self, command):
+        from threaddesk.storage.json_store import JsonStore
+        if command == WORKPLAN_STATUS_COMMAND and isinstance(self.store, JsonStore):
+            # Catalog validation reads registry artifacts before invoking the handler.
+            return self.store.whiteboard_read_snapshot()
+        return nullcontext()
+
+    def _prepare(self, request, *, read_only=False, check_catalog=True, catalog=None):
         req = envelope(request)
         if req["workspace_id"] != self.workspace_id:
             raise ManagementError("workspace_mismatch", "Command belongs to another workspace")
-        spec = self.registry.get(req["command"])
-        availability = self.registry.availability(spec, self.scopes, self.transport)
+        if catalog is None:
+            catalog = self.registry.catalog(self.scopes, self.transport)
+        spec = self.registry.resolve(catalog.specs, req["command"])
+        availability = next(row["availability"] for row in catalog.rows if row["id"] == spec.id)
         if availability != "available":
             raise ManagementError(availability, "Command is not currently available")
-        current_revision = self.registry.revision(self.scopes, self.transport)
-        if check_catalog and "catalog_revision" in req and req["catalog_revision"] != current_revision:
+        if check_catalog and "catalog_revision" in req and req["catalog_revision"] != catalog.revision:
             raise ManagementError("catalog_conflict", "Refresh the command catalogue before invoking")
         if read_only and spec.effect != "read":
             raise ManagementError("read_only_required", "This adapter only accepts read commands")
@@ -115,12 +135,13 @@ class CommandApplication:
         if spec.id == "server_sync.configure":
             from threaddesk.services.commands.operations import _configure_authority
             _configure_authority(self.service, args, command_transport=self.transport)
-        return req, spec, args, current_revision
+        return req, spec, args, catalog
 
-    def _call(self, request, *, read_only=False):
-        req, spec, args, current_revision = self._prepare(request, read_only=read_only)
+    def _call(self, request, *, read_only=False, catalog=None):
+        req, spec, args, catalog = self._prepare(request, read_only=read_only, catalog=catalog)
+        current_revision = catalog.revision
         if spec.effect == "read":
-            result = (self.catalog(**args) if spec.id == "command.catalog"
+            result = (self._catalog_page(catalog, **args) if spec.id == "command.catalog"
                       else self.operation(args["operation_id"]) if spec.id == "command.operation"
                       else self._execute(spec, args))
             return self._response(result, req, current_revision)
@@ -180,7 +201,7 @@ class CommandApplication:
 
     def reconcile(self, original_request):
         """Adopt a proven owner receipt without ever repeating its effect."""
-        req, spec, args, _revision = self._prepare(original_request, check_catalog=False)
+        req, spec, args, _ = self._prepare(original_request, check_catalog=False)
         if spec.effect == "read" or spec.id == "command.reconcile":
             invalid("Only an original domain mutation can be reconciled")
         key, digest = self._operation_key(req["operation_id"]), self._digest(req, spec, args)

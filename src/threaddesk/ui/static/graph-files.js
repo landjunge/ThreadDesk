@@ -9,7 +9,7 @@
   const dialog = find("file-preview"), message = find("file-message");
   const pendingKey = "threaddesk:library:pending";
   let node = null, selected = null, next = null, listTicket = 0, previewTicket = 0;
-  let activeSearch = "", browseFolder = null, canOpen = false, busy = false, pending = null, graphNodes = [];
+  let activeSearch = "", browseFolder = null, canOpen = false, canReveal = false, busy = false, pending = null, graphNodes = [];
   try {
     const saved = JSON.parse(sessionStorage.getItem(pendingKey) || "null");
     if (saved && typeof saved === "object" && typeof saved.operation_id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(saved.operation_id)) pending = saved;
@@ -47,6 +47,11 @@
   function option(select, value, label) {
     const item = document.createElement("option"); item.value = value; item.textContent = label; select.append(item);
   }
+  function preserveTarget(select, id) {
+    if (id && ![...select.options].some(item => item.value === id))
+      option(select, id, t("unavailable_node"));
+    select.value = id || "";
+  }
   function choices() {
     const project = find("files-project"), assignment = find("file-project"), target = find("file-node");
     const keep = [project.value, assignment.value, target.value];
@@ -62,7 +67,7 @@
     if (selected?.thread_id && ![...assignment.options].some(item => item.value === selected.thread_id))
       option(assignment, selected.thread_id, selected.thread_title || t("current_project"));
     [project, assignment, target].forEach((select, i) => { select.value = keep[i]; });
-    if (!target.value && selected?.node_ids?.length) target.value = selected.node_ids[0];
+    preserveTarget(target, keep[2]);
   }
   async function refreshChoices() {
     try {
@@ -137,7 +142,7 @@
       }
       if (request !== listTicket) return;
       const rows = result.hits || result.records || []; render(rows, result.folders);
-      document.querySelector("[data-graph-endpoint]")?.dispatchEvent(new CustomEvent("threaddesk:files-listed", {
+      document.querySelector("[data-graph-endpoint],[data-graph3d-endpoint]")?.dispatchEvent(new CustomEvent("threaddesk:files-listed", {
         detail: {node_id: node?.id || null, total: result.total ?? rows.length},
       }));
       next = result.next_offset ?? (rows.length === 50 ? offset + 50 : null);
@@ -150,7 +155,7 @@
     panel.querySelectorAll("[data-file-action]").forEach(element => {
       const action = element.dataset.fileAction;
       element.hidden = action === "restore" ? !selected?.trashed : Boolean(selected?.trashed);
-      element.disabled = !selected || busy || Boolean(pending) || (action === "open" && !canOpen);
+      element.disabled = !selected || busy || Boolean(pending) || (action === "open" && !canOpen) || (action === "reveal" && !canReveal);
     });
     ["file-name", "file-folder", "file-project", "file-node"].forEach(name => {
       find(name).disabled = busy || Boolean(pending);
@@ -174,25 +179,15 @@
       find("file-title").textContent = selected.filename; find("file-name").value = selected.filename;
       const path = selected.logical_path || selected.origin_path || "";
       find("file-folder").value = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-      find("file-node").value = selected.node_ids?.[0] || selected.node_id || "";
+      preserveTarget(find("file-node"), selected.node_ids?.[0] || selected.node_id);
       const assigned = selected.node_ids || (selected.node_id ? [selected.node_id] : []);
       find("file-assignments").textContent = `${t("current_nodes")}: ${assigned.length ? assigned.map(id => graphNodes.find(item => item.id === id)?.title || t("unavailable_node")).join(", ") : t("no_node")}`;
       const project = find("file-project");
       if (selected.thread_id && ![...project.options].some(item => item.value === selected.thread_id))
         option(project, selected.thread_id, selected.thread_title || t("current_project"));
       project.value = selected.thread_id || "";
-      const body = find("file-body"); body.replaceChildren();
-      if (result.kind === "text") { const pre = document.createElement("pre"); pre.textContent = result.text || ""; body.append(pre); }
-      else if (["image", "audio", "video"].includes(result.kind)) {
-        const media = document.createElement(result.kind === "image" ? "img" : result.kind);
-        media.addEventListener("error", () => {
-          if (ticket !== previewTicket) return;
-          body.textContent = t("metadata_only"); message.textContent = t("preview_failed");
-        }, {once: true});
-        media.src = `/api/library/content/${encodeURIComponent(id)}`;
-        if (result.kind === "image") media.alt = selected.filename;
-        else { media.controls = true; media.preload = "metadata"; } body.append(media);
-      } else body.textContent = t("metadata_only");
+      canReveal = Boolean(result.can_reveal);
+      window.ThreadDeskFileViewer(result, find, t, button);
       find("file-information").textContent = `${selected.size} B · ${selected.media_type} · SHA-256 ${selected.sha256}${result.truncated ? ` · ${t("truncated")}` : ""}`;
       find("file-information").textContent += `\n${t("folder")}: ${selected.logical_path || selected.origin_path}\n${t("version")}: ${selected.version || 1}${selected.current_version === false ? ` · ${t("historical")}` : ""}\n${selected.origin_path || ""}`;
       canOpen = Boolean(result.can_open); actionState(); if (!dialog.open) dialog.showModal();
@@ -203,19 +198,19 @@
     if (previewTicket === ticket && selected?.id === args.id) {
       message.textContent = receiptMessage(result);
       if (args.action === "trash") { ++previewTicket; dialog.close(); }
-      else if (args.action !== "open" && result.record) {
+      else if (!["open", "reveal"].includes(args.action) && result.record) {
         await preview(result.record.id);
         if (selected?.id === result.record.id) message.textContent = receiptMessage(result);
       }
     }
-    if (args.action !== "open") {
-      document.querySelector("[data-graph-endpoint]")?.dispatchEvent(new CustomEvent("threaddesk:library-changed", {detail: {record_id: result.record?.id || args.id}}));
+    if (!["open", "reveal"].includes(args.action)) {
+      document.querySelector("[data-graph-endpoint],[data-graph3d-endpoint]")?.dispatchEvent(new CustomEvent("threaddesk:library-changed", {detail: {record_id: result.record?.id || args.id}}));
       await refreshChoices();
     }
     await load();
   }
   async function perform(action) {
-    if (!selected || busy || pending || (action === "open" && !canOpen)) return;
+    if (!selected || busy || pending || (action === "open" && !canOpen) || (action === "reveal" && !canReveal)) return;
     const data = {};
     if (["rename", "copy"].includes(action)) data.filename = find("file-name").value;
     if (action === "move") data.folder = find("file-folder").value;
@@ -227,7 +222,7 @@
       if (find("file-project").value) data.thread_id = find("file-project").value;
     }
     const args = {action, id: selected.id, expected_revision: selected.revision, operation_id: operation()};
-    if (action !== "open") args.data = data;
+    if (!["open", "reveal"].includes(action)) args.data = data;
     const ticket = previewTicket; remember(args); busy = true; actionState();
     try { await finish(args, await write(args), ticket); }
     catch (error) {
@@ -245,7 +240,21 @@
     } catch (_) { message.textContent = t("uncertain"); }
     finally { busy = false; actionState(); }
   });
+  find("file-expand").addEventListener("click", event => {
+    event.currentTarget.setAttribute("aria-pressed", String(dialog.classList.toggle("expanded")));
+  });
+  dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    find("file-body").querySelectorAll("video,audio").forEach(media => media.pause());
+    find("file-body").replaceChildren();
+    find("file-tools").replaceChildren();
+  });
   find("file-close").addEventListener("click", () => { ++previewTicket; dialog.close(); });
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault(); event.stopPropagation();
+    ++previewTicket; dialog.close();
+  });
   dialog.addEventListener("cancel", () => { ++previewTicket; });
   panel.querySelectorAll("[data-file-action]").forEach(element => element.addEventListener("click", () => perform(element.dataset.fileAction)));
   panel.querySelector("[data-file-search]").addEventListener("submit", event => {
@@ -256,10 +265,10 @@
   find("files-sort").addEventListener("change", () => load());
   find("files-trash").addEventListener("change", () => load());
   find("files-more").addEventListener("click", () => next !== null && load(next));
-  document.querySelector("[data-graph-endpoint]")?.addEventListener("threaddesk:node-selected", event => {
+  document.querySelector("[data-graph-endpoint],[data-graph3d-endpoint]")?.addEventListener("threaddesk:node-selected", event => {
     node = event.detail; activeSearch = ""; browseFolder = null; find("files-folder").value = ""; load();
   });
-  document.querySelector("[data-graph-endpoint]")?.addEventListener("threaddesk:graph-live-updated", async () => {
+  document.querySelector("[data-graph-endpoint],[data-graph3d-endpoint]")?.addEventListener("threaddesk:graph-live-updated", async () => {
     if (busy || dialog.open) return;
     await refreshChoices();
     if (node || activeSearch || browseFolder !== null) await load();

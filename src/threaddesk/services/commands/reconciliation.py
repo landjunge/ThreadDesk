@@ -13,7 +13,7 @@ import json
 from threaddesk.core.errors import ManagementError
 from threaddesk.core.models import Thread
 
-FILE_ACTIONS = frozenset({"rename", "copy", "move", "assign", "trash", "restore", "open"})
+FILE_ACTIONS = frozenset({"rename", "copy", "move", "assign", "trash", "restore", "open", "reveal"})
 TRASH_ACTIONS = {"trash.move": "move", "trash.restore": "restore", "trash.purge": "purge",
                  "trash.resolve_sync_conflict": "resolve_sync_conflict"}
 
@@ -72,7 +72,7 @@ def _library(svc, command, arguments):
     result = _confirmed(command, readback.get("result"))
     if result.get("action") != arguments["action"] or result.get("operation_id") != arguments["operation_id"]:
         _unverifiable(command)
-    if arguments["action"] == "open":
+    if arguments["action"] in {"open", "reveal"}:
         if result.get("status") != "launch_requested" or result.get("record_id") != arguments["id"]:
             _unverifiable(command, status=result.get("status"))
     elif not isinstance(result.get("record"), dict):

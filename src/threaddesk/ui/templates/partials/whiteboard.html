@@ -23,6 +23,8 @@
       <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
     <input type="hidden" name="actor_type" value="human" />
     <textarea
+      id="board-draft-{{ current.id }}"
+      {% if request.url.path.endswith('/family-mark') %}hx-preserve{% endif %}
       name="content"
       rows="2"
       required
@@ -78,13 +80,15 @@
     <li
       class="whiteboard-entry{% if mark %} tone-{{ mark.color_token }}{% endif %}{% if mark and mark.ai %} is-ai{% endif %}"
       data-whiteboard-entry
+      id="wb-{{ entry.id }}"
       data-entry-id="{{ entry.id }}"
-      {% if entry.actor_type == "local-assistant" %}data-hausmeister-entry="1"{% endif %}
       {% if mark %}data-actor-kind="{{ mark.kind }}" data-color-token="{{ mark.color_token }}" data-ai="{{ '1' if mark.ai else '0' }}"{% endif %}
     >
       <p class="whiteboard-meta">
         <time datetime="{{ entry.created_at }}">{{ entry.created_at[:16].replace('T', ' ') }}</time>
-        {{ entry.actor }}
+        <span {% if entry.actor_type not in ('human', 'system') or (mark and mark.ai) %}data-family-object="agent"
+          data-family-object-id="{{ entry.actor_id or entry.actor }}" data-family-cli="{{ (mark.agent_type if mark else none) or entry.metadata.get('cli') or entry.actor_type }}"
+          data-color-token="{{ mark.color_token if mark else '' }}"{% endif %}>{{ entry.actor }}</span>
         {% if mark and mark.ai %}<span class="ai-mark">{{ t("whiteboard.ai_mark") }}</span>{% endif %}
         <span>{{ t('whiteboard.entry.' ~ entry.entry_type) }}</span>
       </p>

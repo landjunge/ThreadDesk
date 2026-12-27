@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import hashlib
 import json
 
-from threaddesk.core.errors import ManagementError, NotFound
+from threaddesk.core.errors import ManagementError
 from threaddesk.services.module_contracts import LOCAL_ID, MAX_COMMANDS, validate_declarations
 from threaddesk.services.commands.model import CommandSpec
 from threaddesk.services.commands.schemas import ID, TEXT, REV, PAGE, obj, page, choice
@@ -78,12 +78,8 @@ def _permitted(installed, declaration):
     return "available"
 
 
-def availability(store, spec):
-    """Recheck live enablement/rights; a cached command never grants itself."""
-    from threaddesk.services.modules import ModuleRegistry
-    try:
-        installed = ModuleRegistry(store).get(spec.module_id)
-    except NotFound:
+def availability(installed, spec):
+    if installed is None:
         return "unavailable"
     local_id = spec.id.removeprefix(f"module.{spec.module_id}.")
     declaration = next((item for item in installed.manifest.commands if item["id"] == local_id), None)
@@ -92,9 +88,8 @@ def availability(store, spec):
     return _permitted(installed, declaration)
 
 
-def specifications(store):
-    from threaddesk.services.modules import ModuleRegistry
-    for installed in ModuleRegistry(store).list():
+def specifications(modules):
+    for installed in modules:
         manifest = installed.manifest
         for declaration in manifest.commands:
             declared = deepcopy(declaration)

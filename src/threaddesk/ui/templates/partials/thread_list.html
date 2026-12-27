@@ -37,7 +37,7 @@
       <button
         type="button"
         class="thread-item{% if t.id == current_id %} is-current{% endif %}"
-        data-thread-id="{{ t.id }}"
+        data-thread-id="{{ t.id }}" data-family-object="thread" data-family-object-id="{{ t.id }}" data-family-color="{{ t.context.extra.get('color') or '' }}"
         data-thread-index="{{ loop.index }}"
         hx-post="/threads/{{ t.id }}/switch"
         hx-vals='{{ {"operation_id": mutation_id(), "expected_revision": t.revision}|tojson }}'

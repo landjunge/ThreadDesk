@@ -175,6 +175,9 @@ class SearchDatabase:
                 elif column == "date_to":
                     clauses.append("substr(d.updated_at,1,10)<=?")
                     params.append(value[:10])
+                elif column == "current_version":
+                    clauses.append("json_type(d.payload,'$.current_version')=?")
+                    params.append(value)
                 elif column == "kind":
                     clauses.append(
                         "(d.format=? OR json_extract(d.payload,'$.family')=? OR json_extract(d.payload,'$.suffix')=?)"

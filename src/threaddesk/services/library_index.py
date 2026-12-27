@@ -24,6 +24,7 @@ from threaddesk.services.library_search.projections import (
 )
 
 MAX_EXCERPT = 32 * 1024
+VERSION_SCOPES = ("current", "historical")
 
 
 class LibrarySearchError(ValueError):
@@ -237,6 +238,7 @@ class LibraryIndex:
         include_trashed=False,
         offset=0,
         entity_type="file",
+        version_scope=None,
     ) -> list[dict]:
         query = terms(text)
         if not query:
@@ -249,6 +251,10 @@ class LibraryIndex:
         ):
             raise LibrarySearchError("invalid_search_limit")
         if type(include_trashed) is not bool:
+            raise LibrarySearchError("invalid_search_filter")
+        if version_scope is not None and (
+            version_scope not in VERSION_SCOPES or entity_type not in ("file", "all")
+        ):
             raise LibrarySearchError("invalid_search_filter")
         document = self._read()
         if not document:
@@ -280,6 +286,9 @@ class LibraryIndex:
                 raise LibrarySearchError("invalid_search_filter")
             filters["entity_type"] = entity_type
         if document.get("backend") != "sqlite":
+            if version_scope is not None:
+                # Legacy manifests do not verify version receipts in their generation.
+                raise LibrarySearchError("index_stale")
             found = [
                 item
                 for item in document.get("documents", [])
@@ -294,6 +303,9 @@ class LibraryIndex:
                 )
             ]
             return found[offset : offset + limit]
+        if version_scope is not None:
+            filters["entity_type"] = "file"
+            filters["current_version"] = "true" if version_scope == "current" else "false"
         try:
             found = self.database.query(query, filters, limit, offset)
         except (sqlite3.Error, OSError, ValueError) as exc:

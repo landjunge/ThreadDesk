@@ -2,6 +2,7 @@
 {% block body %}
 <script src="/static/library-command.js" defer></script>
 <main class="panel migration-center library-import" tabindex="0" aria-label="{{ t('library.title') }}" data-testid="library-import">
+  {% include "partials/workspace_actions.html" %}
   <h1>{{ t("library.title") }}</h1>
   <p>{{ t("library.intro") }}</p>
   <p class="muted">{{ t("library.no_api") }}</p>

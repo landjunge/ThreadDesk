@@ -22,7 +22,7 @@ class LibraryOperationBinding:
     @staticmethod
     def fingerprint(arguments):
         canonical = dict(arguments)
-        if canonical.get("action") not in {"open", "resume", "refresh_sources"}:
+        if canonical.get("action") not in {"open", "reveal", "resume", "refresh_sources"}:
             canonical.setdefault("data", {})
         return hashlib.sha256(json.dumps(canonical, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 

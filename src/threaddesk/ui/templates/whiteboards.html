@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block body %}
 <main class="panel migration-center" data-whiteboards-page>
+  {% include "partials/workspace_actions.html" %}
   <header class="panel-head"><div><h1>{{ t('board.boards') }}</h1><p>{{ t('board.shared_thread') }}</p></div></header>
   <form class="inline-form" method="post" action="/whiteboards" data-whiteboard-create>
     <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
@@ -12,8 +13,11 @@
   <ul class="thread-items">
   {% for board in boards %}
     <li data-whiteboard-id="{{ board.id }}" data-whiteboard-status="{{ board.status }}">
-      <a href="{{ board.ui_path }}">{{ board.title }}</a>
+      <a href="{{ board.ui_path }}" data-family-object="thread" data-family-object-id="{{ board.id }}">{{ board.title }}</a>
       <span>{{ t('board.state.' ~ board.status) }}</span>
+      {% if board.family_slots %}
+      <span aria-label="{{ t('detail.family_collections') }} {{ board.family_slots | join(', ') }}">{{ board.family_slots | join(' · ') }}</span>
+      {% endif %}
       <form method="post" action="/threads/{{ board.id }}/whiteboard/{{ 'unarchive' if board.status == 'archived' else 'open' }}" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}" />
         <input type="hidden" name="operation_id" value="{{ mutation_id() }}" />

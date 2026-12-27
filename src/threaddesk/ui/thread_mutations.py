@@ -19,6 +19,7 @@ ROUTES = (
     ("/threads/{thread_id}/describe", "update", "ui.description_saved", {"description": "text"}),
     ("/threads/{thread_id}/status", "update", "ui.status_saved", {"status": "status"}),
     ("/threads/{thread_id}/rename", "update", "ui.renamed", {"title": "title"}),
+    ("/threads/{thread_id}/family-mark", "family_mark", "ui.family_mark_saved", {"slot": "slot", "marked": "marked"}),
     ("/threads/{thread_id}/files", "add_file", "ui.file_added", {"path": "path"}),
     ("/threads/{thread_id}/files/remove", "remove_file", "ui.file_removed", {"path": "path"}),
     ("/threads/{thread_id}/archive", "archive", "ui.archived", {}),
@@ -61,6 +62,10 @@ def install(app, service_factory, workspace, language):
             data = {name: str(form.get(source, "")) for name, source in fields.items()}
             if "append" in data:
                 data["append"] = data["append"] in {"1", "on", "true"}
+            if "marked" in data:
+                if data["marked"] not in {"true", "false"}:
+                    raise ManagementError("validation_error", "Ungültiger Markierungszustand.")
+                data["marked"] = data["marked"] == "true"
             svc = service_factory()
             args = {"operation_id": operation_id, "action": action,
                     "expected_revision": expected_revision, "data": data}

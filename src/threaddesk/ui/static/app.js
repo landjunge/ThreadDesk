@@ -93,22 +93,6 @@ const uiText = (key, values = {}) => {
   return text;
 };
 
-// Expire only the displayed observation. No polling, model discovery or writes.
-const observationTimers = new WeakSet();
-function expireModelObservations(root = document) {
-  root.querySelectorAll("[data-hausmeister]").forEach(section => {
-    if (observationTimers.has(section) || section.dataset.ollama === "unknown") return;
-    observationTimers.add(section);
-    const remaining = Math.max(0, Number(section.dataset.observationRemaining) || 0);
-    window.setTimeout(() => {
-      if (!section.isConnected) return;
-      section.dataset.ollama = "unknown";
-      section.querySelector("[data-ollama-observation]").textContent = section.dataset.unverified;
-    }, remaining * 1000);
-  });
-}
-expireModelObservations();
-
 function typingTarget(el) {
   if (!el) return false;
   const tag = el.tagName;
@@ -275,61 +259,9 @@ document.addEventListener("click", (event) => {
 
 document.body.addEventListener("htmx:afterSwap", (event) => {
   const root = event.detail && event.detail.target;
-  if (root) expireModelObservations(root);
   if (root && window.Alpine) {
     window.Alpine.initTree(root);
   }
-});
-
-// One ping per quiet gap, plus one trailing ping if more input arrived.
-const ACTIVITY_GAP_MS = 15000;
-const activityState = { lastSent: 0, timer: 0, waitingKind: "" };
-
-function activityKind(event) {
-  const type = event.type;
-  if (type === "keydown") return "key";
-  if (type === "wheel" || type === "scroll") return "scroll";
-  if (type === "touchstart" || type === "touchmove") return "touch";
-  if (type === "pointerdown" || type === "mousedown" || type === "click") return "click";
-  if (type === "pointermove" || type === "mousemove") return "pointer";
-  return "";
-}
-
-function sendActivity(kind) {
-  // no-store responses are not automatically drained by Chromium. Consume the
-  // small acknowledgement so the request completes, including during navigation.
-  window.threadDeskWrite("/hausmeister/activity", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind }),
-    keepalive: true,
-  }).then(response => response.arrayBuffer()).catch(() => {});
-}
-
-function reportActivity(event) {
-  const kind = activityKind(event);
-  if (!kind) return;
-  const now = Date.now();
-  if (now - activityState.lastSent >= ACTIVITY_GAP_MS) {
-    activityState.lastSent = now;
-    activityState.waitingKind = "";
-    sendActivity(kind);
-    return;
-  }
-  activityState.waitingKind = kind;
-  if (activityState.timer) return;
-  activityState.timer = window.setTimeout(() => {
-    activityState.timer = 0;
-    const queued = activityState.waitingKind;
-    activityState.waitingKind = "";
-    if (!queued) return;
-    activityState.lastSent = Date.now();
-    sendActivity(queued);
-  }, ACTIVITY_GAP_MS - (now - activityState.lastSent));
-}
-
-["pointermove", "mousemove", "pointerdown", "mousedown", "click", "keydown", "wheel", "scroll", "touchstart", "touchmove"].forEach((name) => {
-  document.addEventListener(name, reportActivity, { passive: true });
 });
 
 function requestState(key, error = false) {
@@ -481,3 +413,14 @@ window.notesMic = notesMic;
 document.addEventListener("alpine:init", () => {
   if (window.Alpine) window.Alpine.data("notesMic", notesMic);
 });
+
+// Let WebKit finish laying out the nested desk and whiteboard scroll areas.
+window.addEventListener("load", () => {
+  const entry = new URLSearchParams(location.search).get("entry");
+  if (!entry || location.pathname !== "/") return;
+  const target = document.getElementById("wb-" + entry);
+  if (!target?.matches("[data-whiteboard-entry]")) return;
+  target.tabIndex = -1;
+  target.focus({preventScroll: true});
+  target.scrollIntoView({block: "center", behavior: "instant"});
+}, {once: true});

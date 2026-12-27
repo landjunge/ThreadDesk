@@ -83,6 +83,32 @@ Deaktivierung, Rechteentzug und Deinstallation wirken unmittelbar auf Discovery
 und auf schon bekannte Werkzeugnamen. Der stdio-Server meldet Änderungen auch
 bei ruhender Eingabe mit `notifications/tools/list_changed`.
 
+### Workplan-Status einer CLI-Sitzung
+
+`whiteboard.workplan_status` (`td_whiteboard__workplan_ustatus`) liest mit
+`workspace.read` und dem Workspace aus dem Owner-Katalog. Die Argumente sind
+`id` für das exakte Whiteboard sowie `thread_id`, `session_id` und `turn_id`
+für den CLI-Turn. Der Rückgabewert unter `result` trägt das Schema
+`threaddesk.whiteboard-workplan-status.v1` und enthält das tatsächlich geöffnete
+`backend`, die Whiteboard-ID in `thread_id`, dessen `revision`, den
+Lebenszyklus `status` und `metadata_entries`. Jeder Eintrag enthält `id`,
+`thread_id`, `created_at` und `value` aus `metadata.workplan_loop`. Version 1
+umfasst genau `version`, `thread_id`, `session_id`, `turn_id` und `state`
+(`open`, `blocked` oder `completed`).
+
+JSON-Lesungen bilden unter der Workspace-Sperre einen Snapshot. SQLite nutzt
+eine Lesetransaktion. Der Befehl projiziert nur die zum angegebenen Turn
+passenden Statusmetadaten und ändert weder den Boardinhalt noch die Revision.
+Abgelaufene Einträge bleiben gespeichert und werden aus der Projektion
+ausgeschlossen. Mehrere Treffer erscheinen gemeinsam. Für geschlossene oder
+archivierte Boards bleibt die Trefferliste leer. Ein mehrdeutig gebundener
+fehlerhafter Status, ein unlesbarer Snapshot oder mehr als 4096 zu prüfende
+Einträge führen zu einem Fehler. `complete: true` bestätigt den vollständigen
+fachlichen Snapshot. Große Antworten können über die vorhandene
+`result_digest`/`result_offset`-Paginierung übertragen werden.
+Eine ausstehende JSON-Journalwiederherstellung oder Revisionskorrektur
+meldet der Befehl als nicht verfügbaren Snapshot.
+
 ```json
 {
   "name": "td_whiteboard__create",

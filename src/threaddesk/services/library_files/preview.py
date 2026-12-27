@@ -25,10 +25,11 @@ def format_info(record):
 
 
 def preview(service, record_id):
+    from threaddesk.services.library_files.location import file_manager_available
     record = service.info(record_id, include_trashed=True)
     if record.get("trashed"):
         return {"record": record, "kind": "metadata", "formats": format_info(record),
-                "can_open": False, "content_url": None, "text": "", "truncated": False,
+                "can_open": False, "can_reveal": False, "content_url": None, "text": "", "truncated": False,
                 "integrity": "not_checked", "message": "Datei liegt im Papierkorb. Wiederherstellung ist möglich."}
     blob, _verified = service.importer.open_record(record_id)
     formats = format_info(record)
@@ -38,6 +39,7 @@ def preview(service, record_id):
         kind = "metadata"
     result = {"record": record, "kind": kind, "formats": formats,
               "can_open": bool(formats.get("external_open")),
+              "can_reveal": file_manager_available(),
               "content_url": "/api/library/content/" + record_id,
               "text": "", "truncated": False,
               "integrity": "verified", "message": ""}
