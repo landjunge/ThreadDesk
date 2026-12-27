@@ -72,7 +72,7 @@
 .topbar-language { display:flex; align-items:center; gap:12px; }
 .td-toolbar { position:relative; display:flex; flex:none; justify-content:flex-end; gap:4px; padding:4px 16px; }
 .td-toolbar:empty { display:none; }
-.td-toolbar .td-magnet-toggle { position:absolute; left:50%; transform:translateX(-50%); }
+.td-toolbar .td-magnet-toggle { position:absolute; left:0; transform:translateX(calc(50vw - 50%)); }
 .td-side-toggle, .td-magnet-toggle { width:28px; height:28px; display:grid; place-items:center; padding:0; border:1px solid var(--np-control-border,#626a76); border-radius:0; background:transparent; color:var(--np-muted,#9aa3b2); cursor:pointer; }
 .td-magnet-toggle[aria-pressed="true"] { color:#4fe08e; border-color:#4fe08e; }
 .td-magnet-toggle:hover { background:var(--np-hover,#25282e); }
