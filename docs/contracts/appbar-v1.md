@@ -32,6 +32,32 @@ Fehler/unklare JSON-Antworten sind kein Erfolg, kein Navigieren oder Blind-Repla
 Der bisherige HTTP-Adapter bleibt für ausdrücklich konfigurierte Browserziele
 bestehen; er belegt keinen nativen Fenstermodus.
 
+### Installed Family registration / Installierte Family-Registrierung
+
+A working header click does not guarantee broker admission. A rejected switch
+with `family_registry_invalid` may affect **every** peer at once while local
+controls (including Magnet) still work. The native ThreadDesk adapter deliberately
+reports a known rejection as `failed`; it must not retry or fall back to opening
+unregistered apps. Read-only diagnosis uses the installed broker:
+
+```text
+kirabridge --principal local family path-check TARGET
+kirabridge --principal local family registration
+```
+
+The latter only prints a disabled registration template. Compare with the existing
+owner-managed `family-windows.json` (regular file, mode 0600) at the active config
+path. A policy file change during an install/config migration changes the hash
+bound into registration even when the automatic grants, roots, principal and
+registered app identities have not changed. Before declaring an update complete,
+verify the paths/IDs, exact current policy and unchanged admission semantics;
+if only the validated policy hash changed, the owner can explicitly refresh the
+existing registration with a backup. Never silently widen grants, select a
+duplicate app copy, enable an absent registration, or reuse a stale hash. An
+unreviewed or changed permission/identity remains denied. Recheck each target
+and then perform real source-app clicks; a green path-check alone does not prove
+window focus, geometry, launch or a peer connection.
+
 Native Fünferintegration und installierte Laufzeit sind separat abzunehmen.
 
 ## Öffnungsfrist und ursprünglicher Versuch (1.2.2)

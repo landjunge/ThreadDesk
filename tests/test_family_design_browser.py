@@ -212,6 +212,34 @@ def test_family_switch_shares_pending_and_unknown_results(design_browser):
         page.close()
 
 
+def test_every_peer_header_control_routes_exact_catalog_id(design_browser):
+    """The real DOM invokes the native boundary once via each product control.
+
+    This is a synthetic receipt at the IPC boundary, not a macOS launch claim.
+    """
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 1360, "height": 780})
+    try:
+        page.add_init_script("""
+            window.calls = [];
+            window.__THREADDESK_FAMILY__ = {
+                switchTarget: async id => { window.calls.push(id); return 'focused'; },
+            };
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        peers = ["kirabridge", "4allpass", "tollgate", "agent-authority", "kiros"]
+        for selector in ('[data-app-id="{}"]', '[data-family-id="{}"]'):
+            for app in peers:
+                before = page.evaluate("window.calls.length")
+                page.locator(selector.format(app)).click()
+                page.wait_for_function("count => window.calls.length === count + 1", arg=before)
+                expect(page.locator("[data-family-switch-status]")).to_be_hidden()
+        assert page.evaluate("window.calls") == peers + peers
+        assert page.url == url + "/"
+    finally:
+        page.close()
+
+
 def test_family_header_matches_native_reference(design_browser):
     """Fixed dark KiraBridge RC89 render, 940 pt at 2x, cropped at physical y=1."""
     reference_path = Path(__file__).parent / "fixtures/kirabridge-cbd0f3a8-header.png"
