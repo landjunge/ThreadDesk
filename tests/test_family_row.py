@@ -34,7 +34,7 @@ def page():
             if path == "/":
                 request.fulfill(body=PAGE, content_type="text/html")
             elif path.startswith("/static/") and (STATIC / path[8:]).is_file():
-                ctype = "image/svg+xml" if path.endswith(".svg") else "text/javascript"
+                ctype = "image/svg+xml" if path.endswith(".svg") else "image/png" if path.endswith(".png") else "text/javascript"
                 request.fulfill(path=str(STATIC / path[8:]), content_type=ctype)
             else:
                 request.fulfill(status=404, body="")

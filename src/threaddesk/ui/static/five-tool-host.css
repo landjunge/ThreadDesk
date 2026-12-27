@@ -1,12 +1,22 @@
 /* ThreadDesk family host; shared renderer stays byte-identical across products. */
-.np-ui { --family-side-width:292px; --np-divider:rgba(180,190,205,.16); --border:var(--np-divider); }
+/* RC102 a49234968063, FamilyLayout / FamilyHeaderView / CompactActionButton.
+ * Host-only geometry: match native logical points (CSS px), not a 2x screenshot.
+ * Keep the portable appbar bytes and verified peer state signals unchanged. */
+.np-ui {
+  --family-side-width:292px; --np-divider:rgba(180,190,205,.16); --border:var(--np-divider);
+  --family-header-height:100px; --family-header-gap:12px; --family-header-pad:16px;
+  --family-icon-target:44px; --family-icon-art:32px; --family-icon-gap:4px;
+  --family-name-width:110px; --family-name-height:25px;
+  --family-wordmark-size:28px; --family-wordmark-line:34px;
+  --family-toolbar-height:36px;
+}
 .shell.np-desktop { min-width:0; min-height:0; height:100dvh; }
 .topbar { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:0 12px; min-height:0; padding:8px 16px 0; }
 .topbar .brand { grid-column:1; grid-row:1; min-width:0; }
 /* Native Family wordmark, confined to this label. */
-.brand-name { --np-title:28px; font-size:var(--np-title); line-height:31px; font-weight:700; color:#fff; }
+.brand-name { --np-title:var(--family-wordmark-size); font-size:var(--np-title); line-height:var(--family-wordmark-line); font-weight:700; color:#fff; }
 .brand-thread { color:#b99cff; }
-.td-window-bar { position:relative; flex:none; min-height:36px; }
+.td-window-bar { position:relative; flex:none; min-height:var(--family-toolbar-height); }
 .topbar .brand-build { margin:1px 0 0; font:400 11px/14px system-ui,sans-serif; color:var(--np-muted); }
 .np-appbar-host { grid-column:2; grid-row:1; justify-self:center; }
 .topbar-actions.td-workspace-actions { flex:0 0 auto; flex-wrap:wrap; padding:4px 0; border-bottom:1px solid var(--border); }
@@ -38,12 +48,13 @@
 @media (min-width:761px) {
   .shell .topbar {
     box-sizing:border-box;
-    height:100px;
-    grid-template-rows:44px 25px;
-    gap:12px;
-    padding:12px 16px 0;
+    height:var(--family-header-height);
+    grid-template-rows:var(--family-icon-target) var(--family-name-height);
+    gap:var(--family-header-gap);
+    padding:var(--family-header-gap) var(--family-header-pad) 0;
+    background:var(--np-canvas);
   }
-  .topbar .brand { grid-row:1; align-self:center; }
+  .topbar .brand { grid-row:1; align-self:start; margin-top:calc((var(--family-icon-target) - var(--family-wordmark-line))/2); }
   .topbar .td-family-row { padding:0; }
 }
 @media (max-width:760px) {
@@ -56,15 +67,18 @@
 }
 
 /* Family name row (design d08b73529010, #810): six product names below the six icons. */
-.td-family-row { grid-column:1 / -1; grid-row:2; justify-self:center; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(680px,100%); gap:4px; padding-block:6px 0; }
-.td-family-row button { min-width:0; height:25px; border:1px solid #818995; border-radius:5px; background:#25282d; color:#edf0f4; padding:0 3px; font-size:var(--np-meta); font-weight:500; cursor:pointer; }
-.td-family-row button:hover { background:#363a42; }
+.td-family-row { grid-column:1 / -1; grid-row:2; justify-self:center; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); width:min(calc(6 * var(--family-name-width) + 5 * var(--family-icon-gap)),100%); gap:var(--family-icon-gap); padding-block:6px 0; }
+.td-family-row button { min-width:0; height:var(--family-name-height); border:1px solid #808996; border-radius:5px; background:#25282e; color:#edf0f4; padding:0 3px; font-size:var(--np-meta); font-weight:500; cursor:pointer; }
+.td-family-row button:hover { background:#353940; }
 .td-family-row button[aria-current="page"] { border-color:var(--tool-accent); }
 .td-family-row button:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
-.td-kiros-icon { display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; background:transparent; cursor:pointer; }
+.td-kiros-icon { display:grid; place-items:center; width:var(--family-icon-target); height:var(--family-icon-target); padding:0; border:0; background:transparent; cursor:pointer; }
 .td-kiros-icon:hover { background:var(--np-hover,#25282e); }
 .td-kiros-icon:focus-visible { outline:2px solid var(--np-focus,#edf0f4); outline-offset:1px; }
-.np-appbar-host { display:flex; align-items:center; gap:4px; }
+.np-appbar-host { display:flex; align-items:center; gap:var(--family-icon-gap); }
+.np-appbar-host .np-appbar { gap:var(--family-icon-gap); }
+.np-appbar-host .np-appbar-button { width:var(--family-icon-target); height:var(--family-icon-target); }
+.td-kiros-icon img { display:block; width:var(--family-icon-art); height:var(--family-icon-art); object-fit:contain; }
 
 @media (max-width:760px) { .td-family-row { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 
@@ -153,9 +167,10 @@ html[data-side-right="hidden"] .main .detail:not(.empty-detail) {
   --td-accent:#b49af4;
   --td-selected:#3b324f;
 }
-.td-mac .td-window-bar { height:36px; }
-.td-mac .td-toolbar { align-items:center; padding:4px 16px 4px 84px; gap:8px; }
+.td-mac .td-window-bar { height:var(--family-toolbar-height); }
+.td-mac .td-toolbar { align-items:center; background:var(--np-canvas); padding:4px 16px 4px 84px; gap:8px; }
 .td-mac .td-magnet-toggle svg { transform:scaleY(-1); }
+.td-mac .td-magnet-toggle[aria-pressed="true"] { color:var(--np-green); }
 .td-mac .td-toolbar :is(.td-magnet-toggle,.td-side-toggle,.preferences > summary) {
   display:grid; place-items:center; height:28px; min-height:28px; width:28px;
   padding:0; border:0; border-radius:var(--np-radius); background:transparent;
@@ -176,7 +191,7 @@ html[data-side-right="hidden"] .main .detail:not(.empty-detail) {
 .td-mac .shell :is(.btn,.chip,.np-button,.td-family-row button):is([aria-current="page"],[aria-current="true"],.btn-primary) { border-color:var(--td-accent); }
 .td-mac .shell :is(.btn,.chip,.np-button):disabled { opacity:.45; }
 .td-mac .shell .btn-danger { color:var(--np-danger); }
-.td-mac .shell .td-family-row button { height:25px; min-height:25px; padding:0 3px; }
+.td-mac .shell .td-family-row button { height:var(--family-name-height); min-height:var(--family-name-height); padding:0 3px; }
 .td-mac .shell :is(select,input:not([type=hidden],[type=checkbox],[type=radio],[type=range],[type=file],[type=color])) {
   height:25px; min-height:25px; padding-block:0; border-radius:var(--np-radius); font-size:var(--np-meta);
 }
@@ -218,6 +233,14 @@ html[data-side-right="hidden"] .main .detail:not(.empty-detail) {
 .td-mac .shell .lang-switch .btn.is-active {
   color:var(--np-text); background:var(--td-selected);
   border:1px solid var(--td-accent); box-shadow:none; font-weight:600;
+}
+/* Match native CompactActionButton's medium title and 18% accent over its base.
+ * Do not change the active state of any workspace control. */
+.td-mac .shell .td-family-row button[aria-current="page"] {
+  font-weight:500; background:color-mix(in srgb,var(--td-accent) 18%,var(--td-normal));
+}
+.td-mac .shell .td-family-row button[aria-current="page"]:hover {
+  background:color-mix(in srgb,var(--td-accent) 18%,var(--td-hover));
 }
 .td-mac .shell .thread-item.is-current .thread-title { color:var(--td-accent); font-weight:600; }
 .td-mac .thread-meta { flex-direction:row; }

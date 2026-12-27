@@ -28,7 +28,7 @@ export function mountFamilyRow({row, host, selfId = "threaddesk", locale = "de",
   const icon = doc.createElement("button"); icon.type = "button"; icon.className = "td-kiros-icon";
   icon.setAttribute("aria-label", "KirOS"); icon.dataset.appId = "kiros";
   const image = doc.createElement("img"); image.alt = ""; image.width = image.height = 32;
-  image.src = "/static/kiros-product-icon.svg"; icon.append(image);
+  image.src = "/static/kiros-product-icon.png"; icon.append(image);
   icon.addEventListener("click", () => open("kiros", "KirOS"));
   host.append(icon);
   row.setAttribute("aria-label", de ? "Produkte der Familie" : "Family products");
