@@ -812,6 +812,7 @@ private struct ShowboxNews: View {
 }
 
 private struct ShowboxExtras: View {
+    @Environment(\.scenePhase) private var phase
     var sidebar = false
     private struct Weather: Decodable {
         let current: Reading
@@ -854,6 +855,7 @@ private struct ShowboxExtras: View {
             if ShowboxLibrary.isolated { Text("Quelle · Open-Meteo") }
             else { Link("Quelle · Open-Meteo",destination:URL(string:"https://open-meteo.com/")!) }
         }.onDisappear { player?.pause() }
+        .onChange(of: phase) { if sidebar && $0 != .active { player?.pause() } }
     }
 }
 

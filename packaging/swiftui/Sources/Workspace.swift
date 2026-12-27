@@ -37,14 +37,23 @@ private func dateText(_ row: Fields) -> String {
     String(row.str("created_at").prefix(16)).replacingOccurrences(of: "T", with: " ")
 }
 
+// AppStorage would otherwise persist test clicks in the real app preferences.
+enum SidebarSettings {
+    static let store: UserDefaults = {
+        guard ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] != nil else { return .standard }
+        return UserDefaults(suiteName: "ThreadDesk.test." + UUID().uuidString)!
+    }()
+}
+
 struct Workspace: View {
+    @Environment(\.scenePhase) private var phase
     @ObservedObject var desk: Desk
     let showLeft: Bool
     let showRight: Bool
-    @AppStorage("showbox.left.visible") private var leftEnabled = true
-    @AppStorage("showbox.right.visible") private var rightEnabled = true
-    @AppStorage("showbox.left.selected") private var leftPlayer = false
-    @AppStorage("showbox.right.selected") private var rightPlayer = false
+    @AppStorage("showbox.left.visible", store: SidebarSettings.store) private var leftEnabled = true
+    @AppStorage("showbox.right.visible", store: SidebarSettings.store) private var rightEnabled = true
+    @AppStorage("showbox.left.selected", store: SidebarSettings.store) private var leftPlayer = false
+    @AppStorage("showbox.right.selected", store: SidebarSettings.store) private var rightPlayer = false
     @State private var left = "Threads"
     @State private var right = "Stand"
     @State private var query = ""
@@ -104,6 +113,7 @@ struct Workspace: View {
             if leftEnabled && leftPlayer {
                 Divider()
                 Showbox(section: "story", sidebar: true).buttonStyle(.automatic)
+                    .environment(\.scenePhase, desk.form == nil ? phase : .inactive)
             } else {
                 threadList
             }
@@ -245,6 +255,7 @@ struct Workspace: View {
             Divider()
             if rightEnabled && rightPlayer {
                 Showbox(section: "films", sidebar: true).buttonStyle(.automatic)
+                    .environment(\.scenePhase, desk.form == nil ? phase : .inactive)
             } else if !desk.id.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {

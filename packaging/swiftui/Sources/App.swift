@@ -30,8 +30,8 @@ private final class Reachability: NSObject, URLSessionTaskDelegate {
 struct RootView: View {
     @ObservedObject var desk: Desk
     @State private var server: Bool?
-    @AppStorage("showbox.left.visible") private var leftEnabled = true
-    @AppStorage("showbox.right.visible") private var rightEnabled = true
+    @AppStorage("showbox.left.visible", store: SidebarSettings.store) private var leftEnabled = true
+    @AppStorage("showbox.right.visible", store: SidebarSettings.store) private var rightEnabled = true
     @State private var showLeft = true
     @State private var showRight = true
     @Environment(\.scenePhase) private var phase
