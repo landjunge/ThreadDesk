@@ -169,7 +169,8 @@ class SQLiteStore(SQLiteLifecycleStore, MigratedOwnerDocuments):
                 self.save_thread(thread)
             return
         row = self.connection.execute("SELECT payload FROM threads WHERE id=?", (thread.id,)).fetchone()
-        actual = int(self._load(row).get("revision") or 0) if row else 0
+        previous = Thread.from_dict(self._load(row)) if row else None
+        actual = previous.revision if previous else 0
         if row is not None and thread.revision != actual:
             raise ManagementError("revision_conflict", "Thread wurde zwischenzeitlich geändert.", expected_revision=thread.revision, actual_revision=actual)
         thread.revision = actual + 1 if row is not None else max(1, thread.revision)
@@ -180,6 +181,8 @@ class SQLiteStore(SQLiteLifecycleStore, MigratedOwnerDocuments):
             (thread.id, thread.status, thread.updated_at, payload),
         )
         self.search_adapter().changed(thread.id)
+        from threaddesk.services.thread_insights import record_changes
+        record_changes(self, previous, thread)
 
     def list_issued_handoffs(self):
         return [self._load(row) for row in self.connection.execute("SELECT payload FROM issued_handoffs ORDER BY id")]

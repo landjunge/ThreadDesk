@@ -29,6 +29,8 @@ def main(argv=None):
     serve.add_argument("--public-origin", required=True)
     serve.add_argument("--allow-http-loopback", action="store_true")
     serve.add_argument("--trusted-proxy", default="127.0.0.1", help="IP or CIDR of TLS reverse proxy; never '*'")
+    serve.add_argument("--handoff-rpc", action="store_true",
+                       help="Enable the opt-in project handoff HTTP adapter (docs/contracts/server-handoff-http-v1.md)")
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
@@ -48,7 +50,8 @@ def main(argv=None):
             parser.error("HTTP development mode must bind loopback")
         from threaddesk.server_sync.app import create_app
         import uvicorn
-        app = create_app(args.data_dir, public_origin=args.public_origin, allow_http_loopback=args.allow_http_loopback)
+        app = create_app(args.data_dir, public_origin=args.public_origin, allow_http_loopback=args.allow_http_loopback,
+                         handoff_rpc=args.handoff_rpc)
         uvicorn.run(app, host=args.host, port=args.port, workers=1, proxy_headers=True,
                     forwarded_allow_ips=args.trusted_proxy, access_log=False, timeout_graceful_shutdown=10)
         return 0

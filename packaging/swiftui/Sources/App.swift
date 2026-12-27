@@ -1,29 +1,11 @@
 import SwiftUI
 
-private final class Reachability: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-    static func check(_ backend: Backend, id: String) async -> Bool? {
-        guard !id.isEmpty, ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil,
-              let settings = try? await backend.read("/api/threads/\(escaped(id))/server-sync") as? Fields,
-              settings["configured"] as? Bool == true, settings["automatic"] as? Bool == true,
-              let url = URL(string: settings.str("url")), url.scheme == "https", url.host != nil,
-              url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
-              url.path.isEmpty || url.path == "/" else { return nil }
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        let session = URLSession(configuration: config, delegate: Reachability(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: url, timeoutInterval: 5)
-        request.httpMethod = "HEAD"
-        do {
-            let (_, response) = try await session.data(for: request)
-            return (response as? HTTPURLResponse).map { $0.statusCode < 500 }
-        } catch { return false }
+private enum Reachability {
+    static func check(_ backend: Backend) async -> Bool? {
+        guard ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil,
+              let info = try? await backend.read("/api/desktop/replica-overview?probe=true") as? Fields,
+              !info.rows("servers").isEmpty else { return nil }
+        return info.rows("servers").allSatisfy { $0["authenticated"] as? Bool == true }
     }
 }
 
@@ -70,7 +52,10 @@ struct RootView: View {
             } else if desk.loading {
                 ProgressView("Lokaler Dienst wird gestartet …").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Button("Dienst erneut starten") { desk.refresh() }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack {
+                    Button("Dienst erneut starten") { desk.refresh() }
+                    WorkspaceChoice()
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             HStack(spacing: 8) {
@@ -103,13 +88,14 @@ struct RootView: View {
         }
         .sheet(item: $desk.form, onDismiss: { desk.finishTools() }) { route in
             if route.path.hasPrefix("/showbox?") { Showbox(section: "story") }
+            else if route.path == "/insights" { ThreadReview(desk: desk) }
             else { NativeTools(desk: desk, route: route) }
         }
-        .task(id: "\(desk.id)/\(desk.generation)/\(phase)") {
+        .task(id: "\(desk.generation)/\(phase)") {
             server = nil
             guard phase == .active else { return }
             while !Task.isCancelled {
-                let value = await Reachability.check(desk.backend, id: desk.id)
+                let value = await Reachability.check(desk.backend)
                 if Task.isCancelled { break }
                 server = value
                 try? await Task.sleep(nanoseconds: 60_000_000_000)

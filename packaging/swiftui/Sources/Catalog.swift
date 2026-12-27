@@ -13,6 +13,13 @@ struct Catalog: View {
     @State private var selected = ""
     @State private var sort = "priority"
     @State private var thread = ""
+    @State private var filters = [String:String]()
+    private var parameters: String {
+        filters.keys.sorted().compactMap { key in
+            guard let text = filters[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return "&" + key + "=" + escaped(text)
+        }.joined()
+    }
     private var dataPath: String { "/" + String(describing: page) }
     private var visible: [Fields] {
         if page == .search { return rows }
@@ -56,18 +63,22 @@ struct Catalog: View {
                 }
             }.padding()
             Divider()
+            if page == .search {
+                HStack {
+                    ForEach(["project_id","agent","priority","status","since","until"], id: \.self) { key in
+                        let titles = ["project_id":"Projekt-ID","agent":"Agent","priority":"Priorität","status":"Status","since":"Ab JJJJ-MM-TT","until":"Bis JJJJ-MM-TT"]
+                        TextField(titles[key] ?? key, text: Binding(get: { filters[key] ?? "" }, set: {
+                            filters[key] = $0; suffix = ""
+                        })).textFieldStyle(.roundedBorder)
+                    }
+                    Button("Zurücksetzen") { filters = [:]; thread = ""; sort = "priority"; suffix = "" }
+                }.padding(.horizontal).padding(.vertical, 8)
+            }
             if page == .data {
-                VStack(alignment: .leading, spacing: 16) {
-                    Label("Lokaler Arbeitsbereich", systemImage: "internaldrive").font(.title3.bold())
-                    Text("\(desk.threads.count) aktive Threads").foregroundStyle(.secondary)
-                    Button("Sichern, wiederherstellen und Profile verwalten") { desk.show("/data") }
-                    Divider()
-                    Label("Family-Konto", systemImage: "person.crop.circle")
-                    Text(desk.paired ? "Zuordnung von KiraBridge bestätigt" : "Keine bestätigte Zuordnung").foregroundStyle(.secondary)
-                }.surface().frame(maxWidth: 540).padding(28)
-                Spacer()
+                ReplicaOverview(desk: desk)
             } else if visible.isEmpty {
                 EmptyPanel(title: pending ? "Wird geladen …" : message.isEmpty ? "Keine Treffer" : message, icon: page.symbol)
+                if !more.isEmpty { Button("Weitere Treffer") { suffix = more }.disabled(pending).padding() }
             } else {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 7) {
@@ -79,6 +90,11 @@ struct Catalog: View {
                                         Spacer()
                                         Text(row.str("kind") + " " + row.str("actor")).foregroundStyle(.secondary)
                                         Image(systemName: "chevron.right").foregroundStyle(lilac)
+                                    }
+                                    if page == .search {
+                                        Text([row.str("project_id"), row.str("priority"), row.str("status"),
+                                              String(row.str("updated_at").prefix(10)), row.int("match_count") > 1 ? "\(row.int("match_count")) Treffer" : ""]
+                                            .filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                                     }
                                     let detail = row.str(page == .search ? "snippet" : page == .trash ? "deleted_at" : "details")
                                     if !detail.isEmpty { Text(detail).lineLimit(selected == row.selfID && !selected.isEmpty ? nil : 4).foregroundStyle(.secondary) }
@@ -103,7 +119,7 @@ struct Catalog: View {
         }.buttonStyle(Outline())
         .onChange(of: sort) { _ in suffix = "" }
         .onChange(of: thread) { _ in suffix = "" }
-        .task(id: "\(sort)|\(thread)|\(desk.generation)|\(page == .search ? query : "")|\(suffix)") { await fetch() }
+        .task(id: "\(parameters)|\(sort)|\(thread)|\(desk.generation)|\(page == .search ? query : "")|\(suffix)") { await fetch() }
     }
 
     private func open(_ row: Fields) {
@@ -130,11 +146,15 @@ struct Catalog: View {
                     message = "Suchbegriff oder Titel und Beitragsnummer eingeben"; return
                 }
                 try await Task.sleep(nanoseconds: 270_000_000)
-                let path = "/api/desktop" + (suffix.isEmpty ? "/search?q=" + escaped(query) + "&sort=" + sort + "&thread=" + escaped(thread) : suffix)
+                let path = "/api/desktop" + (suffix.isEmpty ? "/search?q=" + escaped(query) + "&sort=" + sort + "&thread=" + escaped(thread) + parameters : suffix)
                 guard let response = try await desk.backend.read(path) as? Fields else { throw URLError(.cannotParseResponse) }
-                result = response.rows("entries") + response.rows("threads")
+                result = response["groups"] != nil ? response.rows("groups") : response.rows("entries") + response.rows("threads")
+                if response["complete"] as? Bool == false {
+                    let reasons = response["reasons"] as? [String] ?? []
+                    hint = reasons.contains("validation_error") ? "Filter oder Datumsformat prüfen." : "Teilstand · " + (reasons.isEmpty ? "Weitere Treffer möglich" : reasons.joined(separator: ", "))
+                }
                 next = response.str("more")
-                if response["rebuilding"] as? Bool == true { hint = "Der Suchindex wird aktualisiert." }
+                if response["rebuilding"] as? Bool == true { hint = "Der Suchindex wird aktualisiert. " + hint }
             case .knowledge, .projects:
                 guard let graph = try await desk.backend.read("/api/graph" + (page == .projects ? "?kind=project" : "")) as? Fields
                 else { throw URLError(.cannotParseResponse) }
@@ -147,7 +167,11 @@ struct Catalog: View {
             default: break
             }
             try Task.checkCancellation()
-            rows.append(contentsOf: result); more = next; message = hint
+            if page == .search {
+                var known = Set(rows.map { $0.str("thread_id") })
+                rows.append(contentsOf: result.filter { known.insert($0.str("thread_id")).inserted })
+            } else { rows.append(contentsOf: result) }
+            more = next; message = hint
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
     }
 }

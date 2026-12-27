@@ -104,6 +104,9 @@ class EntryIndex:
         for statement in (_META, _MANIFEST, _DOCS, _DOC_THREAD, _VERSIONS):
             self._db.execute(statement)
         self._fts = self._prepare_fts()
+        self._latest = {}
+        self._pending = None
+        self._sweep_ids = None
 
     def close(self):
         if self._db is not None:
@@ -134,7 +137,9 @@ class EntryIndex:
         on_disk = set(self._thread_ids())
         stored = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
         swept = dict(manifests or {})
-        for thread_id in sorted(on_disk | stored):
+        order = sorted(on_disk | stored, key=lambda key: (
+            key in on_disk, -self._latest.get(key, 0) if manifests is not None else 0, key))
+        for thread_id in order:
             if deadline is not None and monotonic() >= deadline:
                 return {**self.status(), "rebuilding": True}
             if thread_id not in on_disk:
@@ -155,7 +160,8 @@ class EntryIndex:
     def coverage(self):
         """How much of the workspace the index has actually seen."""
         total = len(self._thread_ids())
-        scanned = self._db.execute("SELECT COUNT(*) FROM thread_manifest").fetchone()[0]
+        scanned = (total - len(self._pending) if self._pending is not None else
+                   self._db.execute("SELECT COUNT(*) FROM thread_manifest").fetchone()[0])
         complete = bool(self._fts and self._meta_get("complete") == "1")
         return {
             "scanned_boards": min(scanned, total),
@@ -172,12 +178,27 @@ class EntryIndex:
         stored = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
         return [thread_id for thread_id in self._thread_ids() if thread_id not in stored]
 
-    def manifests(self):
+    def manifests(self, *, reuse_ids=False):
         """One sweep of the workspace: thread ids with their manifest, no repeats."""
-        return {thread_id: self._manifest(thread_id) for thread_id in self._thread_ids()}
+        self._sweep_ids = None
+        ids = self._thread_ids()
+        if reuse_ids:
+            self._sweep_ids = ids
+        return {thread_id: self._manifest(thread_id) for thread_id in ids}
+
+    def exclude_stale(self, manifests):
+        """Keep obsolete postings out of FTS while a bounded rebuild is incomplete."""
+        problems = self.check(manifests)
+        self._pending = sorted(
+            (item["thread_id"] for item in problems if item["problem"] in ("missing", "mismatch")),
+            key=lambda key: (-self._latest.get(key, 0), key),
+        )
+        self._db.execute("CREATE TEMP TABLE IF NOT EXISTS stale_board(id TEXT PRIMARY KEY)")
+        self._db.execute("DELETE FROM stale_board")
+        self._db.executemany("INSERT INTO stale_board VALUES(?)", ((item["thread_id"],) for item in problems))
 
     def direct_hits(self, text, *, limit=20, deadline=None, thread_id=None, actor=None,
-                    entry_type=None, since=None, until=None, include_archived=False, visible=False):
+                    entry_type=None, since=None, until=None, include_archived=False, visible=False, entries_only=False):
         """Match boards the index has not seen yet, straight from the canonical files.
 
         The index is derived data, so while it is still being built a real entry can be
@@ -188,7 +209,7 @@ class EntryIndex:
         if not self._fts or not isinstance(text, str) or not text.strip():
             return []
         terms = [term.casefold() for term in text.split()]
-        if any(len(term) < 3 for term in terms):
+        if all(len(term) < 3 for term in terms):
             return []
         wanted = self._direct_targets(thread_id)
         out = []
@@ -200,6 +221,8 @@ class EntryIndex:
             # Records carry no status; it belongs to the thread, as in _write_thread.
             board_status = self._status_of(self.root / "threads" / f"{board}.json")
             for record in self._records(board):
+                if entries_only and not record["entry_id"]:
+                    continue
                 folded = record["text"].casefold()
                 if not all(term in folded for term in terms):
                     continue
@@ -232,6 +255,8 @@ class EntryIndex:
         return out
 
     def _direct_targets(self, thread_id):
+        if self._pending is not None:
+            return self._pending if thread_id is None else ([thread_id] if thread_id in self._pending else [])
         if thread_id is not None:
             known = {row[0] for row in self._db.execute("SELECT thread_id FROM thread_manifest")}
             return [thread_id] if thread_id not in known else []
@@ -239,7 +264,7 @@ class EntryIndex:
 
     def query(self, text, *, limit=20, cursor=None, thread_id=None, actor=None,
               entry_type=None, since=None, until=None, include_archived=False, sort="rank",
-              version_scope=None):
+              version_scope=None, entries_only=False):
         self._arguments(text, limit, thread_id, actor, entry_type, since, until, include_archived, sort)
         if version_scope not in (None, "visible", *VERSION_SCOPES):
             raise SearchError("invalid_search_query")
@@ -247,10 +272,11 @@ class EntryIndex:
             return EntryPage(hits=[], mode="fts_unavailable", complete=False,
                              reasons=["fts_unavailable"], generation=self._generation())
         terms = text.split()
-        if any(len(term.casefold()) < 3 for term in terms):
+        anchors = [term for term in terms if len(term.casefold()) >= 3]
+        if not anchors:
             return EntryPage(hits=[], mode="fts5", complete=False, reasons=["query_too_short"],
                              generation=self._generation())
-        match = " AND ".join('"' + term.casefold().replace('"', '""') + '"' for term in terms)
+        match = " AND ".join('"' + term.casefold().replace('"', '""') + '"' for term in anchors)
         generation = self._generation()
         if version_scope in ("current", "visible"):
             actor_column, type_column, date_column = (
@@ -273,6 +299,10 @@ class EntryIndex:
             "WHERE search_body MATCH ?"
         )
         params = [match]
+        if self._pending is not None:
+            sql += " AND entry_doc.thread_id NOT IN (SELECT id FROM stale_board)"
+        if entries_only:
+            sql += " AND entry_doc.entry_id!=''"
         if version_scope == "visible":
             # Ordinary entries and thread fields have no version row. Exclude
             # superseded text before pagination so hidden hits cannot fill a page.
@@ -318,7 +348,10 @@ class EntryIndex:
         hits = []
         titles = {}
         for row in chosen:
-            snippet, start, end = self._snippet(row[1], row[9], row[4], terms)
+            snippet, start, end = self._snippet(row[1], row[9], row[4], terms,
+                                                verify=len(anchors) != len(terms))
+            if snippet is None:
+                continue
             if row[1] not in titles:
                 titles[row[1]] = self._title(row[1])
             entry_id, ordinal = (row[11], row[12]) if version_scope and row[11] else (row[2], row[3])
@@ -439,6 +472,8 @@ class EntryIndex:
         return gone
 
     def _thread_ids(self):
+        if self._sweep_ids is not None:
+            return self._sweep_ids
         folder = self.root / "threads"
         if not folder.is_dir() or folder.is_symlink():
             return []
@@ -469,11 +504,14 @@ class EntryIndex:
             for entry in os.scandir(board):
                 if not entry.name.endswith(".json") or entry.name.startswith("."):
                     continue
-                if not _regular(entry.path):
+                try:
+                    stat_info = entry.stat(follow_symlinks=False)
+                except FileNotFoundError:
                     continue
-                info = self._file_info(Path(entry.path))
-                if info is not None:
-                    parts.append(info)
+                if stat.S_ISREG(stat_info.st_mode):
+                    parts.append((f"whiteboard/{thread_id}/{entry.name}", stat_info.st_size,
+                                  max(stat_info.st_mtime_ns, stat_info.st_ctime_ns)))
+        self._latest[thread_id] = max(part[2] for part in parts)
         parts.sort()
         digest = hashlib.sha256()
         digest.update(b"entry-manifest-v3\n")
@@ -648,7 +686,7 @@ class EntryIndex:
             "source_rel": source_rel,
         }
 
-    def _snippet(self, thread_id, source_rel, field, terms):
+    def _snippet(self, thread_id, source_rel, field, terms, *, verify=False):
         path = self._inside(source_rel)
         data = self._json(path) if path is not None else None
         text = ""
@@ -665,6 +703,8 @@ class EntryIndex:
         if not isinstance(text, str):
             text = ""
         folded = text.casefold()
+        if verify and not all(term.casefold() in folded for term in terms):
+            return None, 0, 0
         at = 0
         for term in terms:
             found = folded.find(term.casefold())
@@ -715,7 +755,7 @@ class EntryIndex:
         if not stat.S_ISREG(info.st_mode):
             return None
         rel = path.relative_to(self.root).as_posix()
-        return (rel, info.st_size, info.st_mtime_ns)
+        return (rel, info.st_size, max(info.st_mtime_ns, info.st_ctime_ns))
 
     def _arguments(self, text, limit, thread_id, actor, entry_type, since, until, include_archived, sort):
         too_long = len(text.encode()) > 512 or len(text.split()) > 16

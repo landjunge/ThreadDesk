@@ -319,7 +319,8 @@ def _numbered_entries(title: str, ordinal: int, thread: str | None):
         for entry in effective_entries(service.whiteboard(board.id)):
             if entry.ordinal == ordinal:
                 rows.append(dict(thread_id=board.id, title=board.title, entry_id=entry.id,
-                                 ordinal=ordinal, snippet=entry.content[:240]))
+                                 ordinal=ordinal, snippet=entry.content[:240], actor=entry.actor,
+                                 created_at=entry.created_at, entry_type=entry.entry_type))
     return rows
 
 
@@ -1404,10 +1405,18 @@ def create_app() -> FastAPI:
         reference = re.fullmatch(r"(.+?)\s+#([1-9][0-9]{0,11})", query)
         if reference and query == raw and root is not None:
             choices = _numbered_entries(reference[1], int(reference[2]), thread)
+            if native and any(request.query_params.get(k) for k in ("project_id","agent","priority","status","since","until")):
+                from threaddesk.ui.search_desktop import desktop_choices
+                return JSONResponse(desktop_choices(_svc().store, query, request.query_params, choices),
+                                    headers={"Cache-Control": "no-store"})
             if len(choices) == 1 and not native:
                 result = choices[0]
                 parameters = urlencode({"thread": result["thread_id"], "entry": result["entry_id"]})
                 return RedirectResponse(f"/?{parameters}#wb-{result['entry_id']}", status_code=303)
+        elif native and query and root is not None:
+            from threaddesk.ui.search_desktop import desktop_search
+            return JSONResponse(desktop_search(_svc().store, query, request.query_params),
+                                headers={"Cache-Control": "no-store"})
         elif query and root is not None:
             store = None
             if (backend or os.environ.get("THREADDESK_STORAGE")) == "sqlite":

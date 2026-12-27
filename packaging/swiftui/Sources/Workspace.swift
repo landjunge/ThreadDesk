@@ -228,6 +228,7 @@ struct Workspace: View {
                     Text("\(desk.id)  ·  \(desk.entries.count) Beiträge").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
+                Button("Kontext") { desk.show("/insights") }.help("Verlauf, Bezüge, Übergabe und Arbeitsabläufe")
                 Button("Bearbeiten") { desk.show("/edit") }
             }.padding(15)
             Divider()

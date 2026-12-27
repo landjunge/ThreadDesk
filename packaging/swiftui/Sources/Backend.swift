@@ -4,6 +4,21 @@ import Foundation
 
 /// One owned ThreadDeskServer. The command service remains the only writer.
 final class Backend {
+    static let operatorKey = "useKiraBridgeWorkspace"
+    static var operatorRoot: URL? {
+        guard ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil else { return nil }
+        let root = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".local/share/threaddesk/kirabridge-operator")
+        var info = stat()
+        guard root.resolvingSymlinksInPath().standardizedFileURL.path == root.standardizedFileURL.path,
+              lstat(root.path, &info) == 0, info.st_uid == geteuid(),
+              info.st_mode & S_IFMT == S_IFDIR, info.st_mode & 0o077 == 0,
+              FileManager.default.fileExists(atPath: root.appendingPathComponent("threads").path) else { return nil }
+        return root
+    }
+    static let usingOperator = ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil
+        && UserDefaults.standard.bool(forKey: operatorKey)
+
     private struct Failure: LocalizedError {
         let message: String
         init(_ text: String) { message = text }
@@ -48,7 +63,12 @@ final class Backend {
                 environment = ["HOME": test, "THREADDESK_HOME": test, "TMPDIR": NSTemporaryDirectory(),
                                "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "de_DE.UTF-8"]
             }
-            // In normal mode the packaged backend resolves its own existing default_root().
+            if Backend.usingOperator {
+                guard let root = Backend.operatorRoot else {
+                    throw Failure("KiraBridge-Arbeitsbereich nicht verfügbar. Lokales Profil unter Daten wählen.")
+                }
+                environment["THREADDESK_HOME"] = root.path
+            }
             environment["THREADDESK_STORAGE"] = "json"
             process.environment = environment
             process.executableURL = binary

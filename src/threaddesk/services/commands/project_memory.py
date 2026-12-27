@@ -53,3 +53,16 @@ def specifications():
         revision_target="create",
         affects_index=True,
     )
+
+    from threaddesk.services import workflow_actions
+    from threaddesk.services.commands.schemas import ID, obj
+    from threaddesk.services.thread_insights import thread_insights
+
+    yield CommandSpec("thread.insights", "project", "Read sourced history, links, conflicts and compact handoff.",
+                      obj({"thread_id": ID}, ("thread_id",)),
+                      lambda service, args: thread_insights(service, args["thread_id"]))
+    yield CommandSpec("workflow.read", "project", "Read task dependencies, topic groups, evidence and templates.",
+                      workflow_actions.READ_SCHEMA, workflow_actions.read)
+    yield CommandSpec("workflow.apply", "project", "Revise workflow tasks and prepare handoffs. Never starts an agent.",
+                      workflow_actions.WRITE_SCHEMA, workflow_actions.apply, effect="data",
+                      scope="workspace.write", revision_target="thread_id", affects_index=True)

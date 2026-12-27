@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import sys
+from functools import lru_cache
 
 from threaddesk.core.errors import ManagementError
 from threaddesk.server_sync.identity import validate_device_id
@@ -23,11 +25,37 @@ def _identity(value):
     return value
 
 
+@lru_cache(maxsize=1)
+def _data_volume():
+    import plistlib
+    import subprocess
+    path = "/System/Volumes/Data"
+    try:
+        info = plistlib.loads(subprocess.check_output(
+            ["/usr/sbin/diskutil", "info", "-plist", path], timeout=5))
+        if not isinstance(info, dict):
+            raise ValueError()
+    except (OSError, ValueError, subprocess.SubprocessError, plistlib.InvalidFileException):
+        raise ManagementError("sync_checkpoint_unverified", "Volume identity unavailable") from None
+    uuid = info.get("VolumeUUID", "")
+    if not isinstance(uuid, str) or not re.fullmatch(r"[a-fA-F0-9-]{36}", uuid):
+        raise ManagementError("sync_checkpoint_unverified", "No stable volume identity")
+    return os.stat(path).st_dev, "volume:" + uuid.lower()
+
+
 def root_identity(configuration):
     root = Path(configuration["root"])
     if root.resolve() != root or not root.is_dir():
         raise ManagementError("sync_checkpoint_unverified", "Saved project root is unavailable")
     info = root.stat()
+    # macOS assigns transient device numbers on boot. A new anchor on
+    # the system data volume must survive renumbering, not a volume swap.
+    # Older integer anchors are upgraded only by explicit owner migration.
+    old = configuration.get("_checkpoint", {}).get("root_identity")
+    if sys.platform == "darwin" and (not old or isinstance(old[0], str)):
+        device, volume = _data_volume()
+        if info.st_dev == device:
+            return [volume, info.st_ino]
     return [info.st_dev, info.st_ino]
 
 
@@ -60,7 +88,8 @@ def read_checkpoint(book, old, namespace):
         )
         if validate_device_id(device) != old["device_id"]:
             raise ValueError("device changed")
-        document = validate_document(json.loads(base))
+        from threaddesk.server_sync.metadata import _checkpoint_base
+        document = _checkpoint_base(base)
     except (ValueError, KeyError, sqlite3.Error, SyncError):
         raise ManagementError("sync_checkpoint_unverified", "Saved binding checkpoint does not match") from None
     return {"namespace": namespace, "metadata_id": _identity(metadata_id),

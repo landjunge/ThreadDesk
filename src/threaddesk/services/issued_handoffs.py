@@ -185,12 +185,13 @@ class IssuedHandoffs:
 
     def register(self, payload, thread, *, operation_id=None, request_hash=None):
         # New issued payloads only; durable older receipts are never rewritten.
-        knowledge, knowledge_hash = capture_handoff_knowledge(self.svc, thread.id)
+        knowledge, knowledge_hash, compact = capture_handoff_knowledge(self.svc, thread.id, thread=thread)
         payload = {
             **payload,
             "context": {
                 **payload["context"],
                 "knowledge": knowledge,
+                "compact_handoff": compact,
             },
         }
         snapshot = Snapshot(

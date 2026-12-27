@@ -358,3 +358,23 @@ aus einem sauberen Checkout ein lokal signiertes App-Paket. Die Prüfungen in
 prüfen Header, Backend, Graph, Daten, Sync, Showbox und den Schreibtisch in zwei Fensterbreiten.
 [Suchtests](../tests/test_ui_search.py) prüfen Treffer und Papierkorbausschluss.
 Der Build ändert weder die installierte App noch die Verteilung von Releases.
+
+### Kontext, Suche und Synchronisation
+
+Im Thread öffnet „Kontext“ die belegten Änderungen, Querverweise, Hinweise
+auf Widersprüche und mögliche Dubletten. Aus Text gewonnene Vorschläge
+sind keine bestätigten Beschlüsse. Die Historie beginnt mit der Erfassung
+und enthält höchstens 64 Änderungen je Thread. Unbekannte Autoren bleiben
+unbekannt. Workflow-Entwürfe, Agentenvorschläge und Abnahmen bleiben lokal.
+Eine Vorlage übergibt keinen Auftrag automatisch an KirOS.
+
+Die Suche gruppiert Fundstellen nach Thread. Bei unvollständiger Abdeckung
+bleibt der Hinweis sichtbar. Die Fortsetzung verwendet dieselben Filter.
+Die Websuche auf Debian umfasst nur die Projekte des angemeldeten Kontos.
+Sie schließt temporäre Whiteboard-Beiträge aus.
+
+Unter „Daten“ wählt der Besitzer das Profil für den nächsten Start.
+KiraBridge und das lokale Profil behalten ihre Ordner und Zugangsdaten.
+Der Serverstatus verwendet authentifizierte Abfragen über gespeicherte
+automatische HTTPS-Bindungen. Ein unbekannter Build bleibt überprüfbar.
+Für den [Standvergleich](DEPLOYMENT-CHECK.md) ist kein Datenabgleich nötig.

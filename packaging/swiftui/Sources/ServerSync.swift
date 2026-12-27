@@ -144,6 +144,7 @@ struct SyncSnapshot {
         let code = status["error"] as? String ?? ""
         if status["http_status"] as? Int == 401 { return "Serverzugriff abgelehnt (HTTP 401). Projektzugang prüfen." }
         switch code {
+        case "sync_checkpoint_unverified": return "Ordner oder letzter Abgleich nicht bestätigt. Bitte die Projektbindung prüfen."
         case "sync_credentials_missing": return "Zugangsschlüssel fehlt. Bitte für dieses Projekt eintragen."
         case "metadata_notes_too_large": return "Die Notizen überschreiten 1.000.000 Zeichen. Es wurde nichts gekürzt."
         case "metadata_too_large": return "Die Metadaten überschreiten 8 MiB. Es wurde nichts gekürzt."

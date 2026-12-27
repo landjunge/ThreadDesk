@@ -79,7 +79,8 @@ class CommandApplication:
         from threaddesk.services.commands.errors import normalized
         try:
             command = request.get("command") if isinstance(request, dict) else None
-            with self.command_read_context(command):
+            from threaddesk.services.thread_insights import insight_actor
+            with insight_actor(self.transport), self.command_read_context(command):
                 return self._call(request, read_only=read_only, catalog=catalog)
         except Exception as exc:
             error = normalized(exc)

@@ -28,6 +28,10 @@ class SearchDocument:
     project_id: Optional[str]
     status: str
     source_bytes: int
+    updated_at: str = ""
+    created_at: str = ""
+    priority: str = ""
+    agent: str = ""
 
 
 @dataclass(frozen=True)

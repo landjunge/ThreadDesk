@@ -141,7 +141,16 @@ class ThreadService:
         except NotFound:
             self.get_node(node_id)
             return ()
-        return NODE_TRANSITIONS.get(node.kind, {}).get(node.status, ())
+        allowed = NODE_TRANSITIONS.get(node.kind, {}).get(node.status, ())
+        return tuple(target for target in allowed if self._order_allows(node, target))
+
+    @staticmethod
+    def _order_allows(node: KnowledgeNode, target: str) -> bool:
+        if node.kind != "task" or node.metadata.get("order") is None:
+            return True
+        from threaddesk.services.workflow_actions import allow_transition
+
+        return allow_transition(node, target)
 
     def _record_graph_event(
         self,
@@ -183,6 +192,10 @@ class ThreadService:
             raise InvalidState(
                 f"Ungültiger Statuswechsel: {node.kind} {node.status} → {status}; "
                 f"erlaubt: {choices}."
+            )
+        if not self._order_allows(node, status):
+            raise InvalidState(
+                "Auftragsrückmeldung und Abnahme erfordern workflow.apply."
             )
         previous_status = node.status
         node.status = status
