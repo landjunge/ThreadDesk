@@ -44,6 +44,16 @@ def design_browser(tmp_path_factory):
         desk.stop()
 
 
+def _show_workspace_tools(page):
+    # The approved Showbox opens first; navigate via the actual tabs.
+    for side in ("links", "rechts"):
+        tab = page.locator(f"#thread-tools-{side}-tab")
+        expect(tab).to_be_visible()
+        tab.click()
+        expect(tab).to_have_attribute("aria-selected", "true")
+        expect(page.locator(f"#thread-tools-{side}-pane")).to_be_visible()
+
+
 def assert_layout(page, control_height=40):
     result = page.evaluate("""height => {
       const visible = e => e.checkVisibility() && e.getClientRects().length && e.getBoundingClientRect().width > 0;
@@ -86,6 +96,7 @@ def test_hidden_scrollbars_keep_keyboard_access_and_dialog_focus(design_browser)
     page = browser.new_page(viewport={"width":1440,"height":800})
     try:
         page.goto(url + "/", wait_until="networkidle")
+        _show_workspace_tools(page)
         for name in ["files", "snapshots", "prompt", "hausmeister", "graph_links", "packet", "notes"]:
             _open_section(page, name)
         for selector in [".sidebar", ".desk-side", ".desk-notes", ".whiteboard-log"]:
@@ -154,10 +165,12 @@ def test_disclosed_tools_remain_usable(design_browser, width):
     try:
         page.goto(url, wait_until="networkidle")
         expect(page.locator('.btn-primary:visible')).to_have_count(1)
+        _show_workspace_tools(page)
         for name in ["thread-edit", "stand", "notes", "files", "snapshots", "prompt", "hausmeister", "graph_links", "packet", "room", "preferences"]:
             _open_section(page, name)
             assert_layout(page)
         page.reload(wait_until="networkidle")
+        _show_workspace_tools(page)
         expect(page.locator('details[data-disclosure="snapshots"]')).to_have_attribute("open", "")
         page.locator('[data-whiteboard-content]').fill("Die neue Ordnung bleibt nach dem Speichern benutzbar.")
         page.locator('[data-whiteboard-submit]').click()
@@ -210,6 +223,7 @@ def test_smaller_viewport_keeps_desktop_order_and_access(design_browser):
         # 1180x760 minimum; all three columns and keyboard access stay intact.
         assert sizes["width"] == 1024 and sizes["height"] == 700, sizes
         assert sizes["columns"] and sizes["scrollable"] == "auto", sizes
+        _show_workspace_tools(page)
         _open_section(page, "packet")
         page.locator('details[data-disclosure="packet"] .btn').last.focus()
         assert page.locator('details[data-disclosure="packet"] .btn').last.evaluate(

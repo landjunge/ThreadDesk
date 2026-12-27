@@ -43,6 +43,8 @@ class Desk:
     def start(self):
         env = os.environ.copy()
         env.update(THREADDESK_HOME=str(self.home), THREADDESK_STORAGE=self.storage,
+                   # Room fixtures verify offline isolation; Showbox has its own browser tests.
+                   THREADDESK_SHOWBOX_BASE_URL="",
                    THREADDESK_LANG="de", NO_PROXY="127.0.0.1,localhost",
                    PYTHONPATH=str(ROOT / "src"))
         with self.log.open("a", encoding="utf-8") as output:

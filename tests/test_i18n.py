@@ -118,7 +118,12 @@ def test_no_hardcoded_text_in_templates(template: Path) -> None:
     Schlägt dieser Test fehl, wurde ein Text hart verdrahtet. Lege einen
     Schlüssel in threaddesk/core/i18n.py an und rufe ihn mit t(...) auf.
     """
-    leftovers = _unexpected(_human_text(template.read_text(encoding="utf-8")))
+    markup = template.read_text(encoding="utf-8")
+    if template == TEMPLATES / "base.html":
+        # Exactly the universal version prefix on the product build label.
+        markup = re.sub(r'(<p class="brand-build"[^>]*>)v(\{\{ product_version \}\}</p>)',
+                        r"\1\2", markup, count=1)
+    leftovers = _unexpected(_human_text(markup))
     assert not leftovers, (
         f"{template.name} verdrahtet sichtbaren Text: {leftovers}")
 
