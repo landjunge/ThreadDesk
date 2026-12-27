@@ -112,7 +112,7 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 ## Installation
 
-**SwiftUI preview for Intel Macs running macOS 13 or later.** The [separate development build](docs/UI-SCHEMA.md) brings the KiraBridge header, workspace, search and map into a native window. Advanced forms still use the local web view. The published DMG does not yet include this preview.
+**SwiftUI preview for Intel Macs running macOS 13 or later.** The [separate development build](docs/UI-SCHEMA.md) brings the KiraBridge header, workspace, search and map into a native window. Project planning, server sync, the library, backups and Showbox open directly in SwiftUI. The published DMG does not yet include this preview.
 
 1. Download the DMG from the official release and compare the SHA-256 checksum. On an Intel Mac running macOS 11 or later, open the DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
 2. If macOS blocks the ad-hoc-signed app on first launch, choose **System Settings → Privacy & Security → Open Anyway** for this app. [Apple instructions](https://support.apple.com/en-us/102445)
@@ -177,7 +177,7 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ### Installation
 
-**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Erweiterte Formulare verwenden weiterhin die lokale Webansicht. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
+**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
 
 1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
 2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)

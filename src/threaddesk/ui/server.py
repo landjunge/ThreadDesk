@@ -802,6 +802,14 @@ def create_app() -> FastAPI:
             request, "library_import.html", _ctx(request, {"library": catalog, **extra}),
         )
 
+    @app.get("/api/desktop/library")
+    def native_library() -> JSONResponse:
+        return JSONResponse(LibraryImporter(_svc().store).catalog(), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/desktop/rooms")
+    def native_rooms() -> JSONResponse:
+        return JSONResponse(RoomBook(_svc().store).view(), headers={"Cache-Control": "no-store"})
+
     @app.get("/library", response_class=HTMLResponse)
     def library_view(request: Request) -> HTMLResponse:
         return library_page(request)
@@ -882,7 +890,8 @@ def create_app() -> FastAPI:
         return _library_summary(request, summary)
 
     @app.post("/library/command", response_class=HTMLResponse)
-    def library_command(request: Request, command: str = Form(...)) -> HTMLResponse:
+    @app.post("/api/desktop/library/command", response_class=JSONResponse)
+    def library_command(request: Request, command: str = Form(...)) -> Response:
         importer = LibraryImporter(_svc().store)
         from threaddesk.services.library_index import LibraryIndex
         index = LibraryIndex(importer.root)
@@ -893,6 +902,8 @@ def create_app() -> FastAPI:
             return LibraryIndex(importer.root).search(text)
 
         result = execute_library_command(command, search=search, reassign=importer.reassign)
+        if request.url.path == "/api/desktop/library/command":
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
         record_id = str(result.get("record_id") or "")
         if (
             result.get("ok")

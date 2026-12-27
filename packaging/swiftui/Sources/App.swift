@@ -66,6 +66,9 @@ struct RootView: View {
                 Circle().fill(desk.online ? Color.green : Color.secondary).frame(width: 6, height: 6)
                 Text(desk.loading ? "Wird geladen …" : desk.online ? "Lokal verbunden" : "Lokal getrennt")
                 Spacer()
+                Button("Showbox") { desk.show("/showbox?id=story") }
+                    .buttonStyle(.plain).foregroundStyle(lilac).disabled(desk.loading)
+                Divider().frame(height: 11)
                 Text("\(desk.threads.count) Threads")
                 Divider().frame(height: 11)
                 Text(desk.paired ? "Family verbunden" : "Family nicht bestätigt")
@@ -73,15 +76,9 @@ struct RootView: View {
         }.frame(minWidth: 950, minHeight: 610)
         .background(Color(red: 26/255, green: 28/255, blue: 32/255))
         .preferredColorScheme(.dark)
-        .sheet(item: $desk.form, onDismiss: { desk.refresh() }) { route in
-            VStack(spacing: 0) {
-                HStack {
-                    Text("ThreadDesk").font(.headline)
-                    Spacer()
-                    Button("Schließen") { desk.form = nil }.keyboardShortcut(.cancelAction)
-                }.padding(10)
-                LocalForms(backend: desk.backend, path: route.path)
-            }.frame(minWidth: 900, idealWidth: 1100, minHeight: 520, idealHeight: 680)
+        .sheet(item: $desk.form, onDismiss: { desk.finishTools() }) { route in
+            if route.path.hasPrefix("/showbox?") { Showbox(section: "story") }
+            else { NativeTools(desk: desk, route: route) }
         }
         .task(id: "\(desk.id)/\(desk.generation)/\(phase)") {
             server = nil

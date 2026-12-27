@@ -313,16 +313,34 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   Die Suche nutzt die bestehende Indizierung und die Seitennavigation über
   GET /api/desktop/search. Schreibzugriffe laufen über den bestehenden
   Befehlsdienst mit Arbeitsbereich, Revision und Vorgangskennung.
-- Erweiterte Formulare, darunter Projektbearbeitung, Server-Sync, Datensicherung
-  und Wiederherstellung, öffnen sich in einem [lokalen Blatt](../packaging/swiftui/Sources/LocalForms.swift)
-  mit flüchtigem WebKit-Speicher und ohne zweiten Produktkopf. Die native
-  Oberfläche ist deutsch. Die Sprachwahl der Formulare gilt für die Webansichten.
-  Die Tauri-spezifische Filmsteuerung ist im Swift-Build noch nicht portiert.
+- [Native Fachansichten](../packaging/swiftui/Sources/NativeTools.swift)
+  ersetzen die bisherige WebKit-Einbettung. „Bearbeiten“ öffnet die
+  Thread-Stammdaten, „Werkzeuge“ beginnt mit Dateiverweisen. Weitere
+  Register bieten Zwischenstände, Whiteboard-Korrekturen, Prompts,
+  lokale Übergabepakete, Räume und Gate. Die Beitragsoptionen erlauben
+  Autor und nächsten Schritt. Die Freigabe für einen ausgewählten Raum
+  gilt nur für den nächsten Beitrag. Vor dem Schreiben werden Raum und
+  Rolle erneut gelesen.
+- [Projektplanung und Wissenspool](../packaging/swiftui/Sources/ProjectTools.swift)
+  verwenden die Befehle für Vorschau, Projektstart, Planrevisionen,
+  Knotenstatus und Beziehungen. Der Papierkorb bestätigt die
+  Wiederherstellung durch erneutes Lesen des Eintrags.
+- [Daten](../packaging/swiftui/Sources/DataTools.swift) bietet Sicherung,
+  Wiederherstellung, Profile und [Bibliotheksimport](../packaging/swiftui/Sources/LibraryTools.swift).
+  Die Dateiauswahl läuft über macOS. Der lokale Dienst stellt Katalog,
+  Bibliotheksbefehle und Raumstatus als JSON bereit. Der
+  [Server-Abgleich](../packaging/swiftui/Sources/ServerSync.swift)
+  verwendet weiterhin die bestehenden Sitzungs- und Konfliktprüfungen.
+- [Showbox](../packaging/swiftui/Sources/Showbox.swift) in der Fußleiste
+  öffnet Story, Programm, Filme, Hilfe, News und Extras. Die lokalen
+  Zeichenprogramme verwenden JavaScriptCore und Core Graphics.
+  AVKit spielt gewählte Medien. Die native Oberfläche ist deutsch.
+  Der bisherige Browser-Client bleibt separat verfügbar.
 
 Auf einem Intel-Mac mit den Desktop-Abhängigkeiten und PyInstaller in einer
 aktiven Python-Umgebung erzeugt `packaging/swiftui/build.sh "$HOME/td-build-$(date +%s)" --test`
 aus einem sauberen Checkout ein lokal signiertes App-Paket. Die Prüfungen in
 [Tests](../packaging/swiftui/Tests/) verwenden eigene temporäre Verzeichnisse,
-prüfen Header, Backend, Graph und den Schreibtisch in zwei Fensterbreiten.
+prüfen Header, Backend, Graph, Daten, Sync, Showbox und den Schreibtisch in zwei Fensterbreiten.
 [Suchtests](../tests/test_ui_search.py) prüfen Treffer und Papierkorbausschluss.
 Der Build ändert weder die installierte App noch die Verteilung von Releases.

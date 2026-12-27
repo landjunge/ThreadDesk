@@ -278,7 +278,7 @@ struct TDGraphView: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { search = String(search.prefix(200)); change { $0.query = search } }
             Button { search = ""; change { $0 = TDGraphFilter() } } label: { Image(systemName: "xmark.circle") }
-                .help("Alle Filter aufheben")
+                .accessibilityLabel("Alle Filter aufheben").help("Alle Filter aufheben")
             Menu {
                 Picker("Typ", selection: Binding(get: { filter.kind }, set: { value in change { $0.kind = value } })) {
                     Text("Alle Typen").tag("")
@@ -304,9 +304,9 @@ struct TDGraphView: View {
                               ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
             .fixedSize()
             Button { list.toggle() } label: { Image(systemName: list ? "point.3.connected.trianglepath.dotted" : "list.bullet") }
-                .help(list ? "Graph anzeigen" : "Knoten als Liste anzeigen")
+                .accessibilityLabel(list ? "Graph anzeigen" : "Knoten als Liste anzeigen").help(list ? "Graph anzeigen" : "Knoten als Liste anzeigen")
             Button { reloadID = UUID() } label: { Image(systemName: "arrow.clockwise") }
-                .help("Graph aktualisieren").disabled(loading)
+                .accessibilityLabel("Graph aktualisieren").help("Graph aktualisieren").disabled(loading)
         }
     }
 
@@ -445,12 +445,12 @@ struct TDGraphView: View {
             }
             Text(modes[filter.mode] ?? "").foregroundStyle(.secondary).lineLimit(1)
             if !list {
-                Button { zoom(0.8, middle) } label: { Image(systemName: "minus") }.help("Verkleinern")
+                Button { zoom(0.8, middle) } label: { Image(systemName: "minus") }.accessibilityLabel("Verkleinern").help("Verkleinern")
                 Text("\(Int((camera.scale * 100).rounded())) %").monospacedDigit()
-                Button { zoom(1.25, middle) } label: { Image(systemName: "plus") }.help("Vergrößern")
-                Button { fit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.help("Alles einpassen")
+                Button { zoom(1.25, middle) } label: { Image(systemName: "plus") }.accessibilityLabel("Vergrößern").help("Vergrößern")
+                Button { fit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Alles einpassen").help("Alles einpassen")
                 Button { positions = page.positions(); fit() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
-                    .help("Neu anordnen")
+                    .accessibilityLabel("Neu anordnen").help("Neu anordnen")
             }
         }.font(.caption)
     }

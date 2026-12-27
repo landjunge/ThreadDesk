@@ -6,7 +6,7 @@ import unicodedata
 
 
 def folded(value: str, *, german=True) -> str:
-    value = value.casefold()
+    value = unicodedata.normalize("NFC", value).casefold()
     if german:
         value = value.translate(str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"}))
     value = "".join(

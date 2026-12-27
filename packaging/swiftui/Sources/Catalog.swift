@@ -11,6 +11,8 @@ struct Catalog: View {
     @State private var suffix = ""
     @State private var kind = "Alle"
     @State private var selected = ""
+    @State private var sort = "priority"
+    @State private var thread = ""
     private var dataPath: String { "/" + String(describing: page) }
     private var visible: [Fields] {
         if page == .search { return rows }
@@ -37,9 +39,19 @@ struct Catalog: View {
                 }
                 Spacer()
                 if pending { ProgressView().controlSize(.small) }
-                if page != .data {
-                    Button(page == .trash ? "Wiederherstellung" : "Alle Werkzeuge") {
-                        desk.show(dataPath + (page == .search ? "?q=" + escaped(query) : ""))
+                if page == .search {
+                    Picker("Sortierung", selection:$sort) {
+                        Text("Priorität").tag("priority")
+                        Text("Relevanz").tag("relevance")
+                        Text("Neueste").tag("newest")
+                    }.labelsHidden().frame(width:135)
+                    Picker("Thread",selection:$thread) {
+                        Text("Alle Threads").tag("")
+                        ForEach(desk.threads,id:\.selfID) { Text($0.str("title")).tag($0.selfID) }
+                    }.labelsHidden().frame(width:190)
+                } else if page != .data {
+                    Button(page == .trash ? "Wiederherstellung" : page == .projects ? "Neues Projekt" : "Wissenspool verwalten") {
+                        desk.show(dataPath)
                     }
                 }
             }.padding()
@@ -79,7 +91,7 @@ struct Catalog: View {
                                     if let id = row.dict("metadata")["thread_id"] as? String {
                                         Button("Thread öffnen") { desk.select(id) }
                                     }
-                                    Button("Wissenspool verwalten") { desk.show("/knowledge") }
+                                    Button("Wissenspool verwalten") { desk.show("/knowledge?id=" + escaped(row.selfID)) }
                                 }.padding(.horizontal)
                             }
                         }
@@ -89,15 +101,18 @@ struct Catalog: View {
                 }
             }
         }.buttonStyle(Outline())
-        .task(id: "\(desk.generation)|\(page == .search ? query : "")|\(suffix)") { await fetch() }
+        .onChange(of: sort) { _ in suffix = "" }
+        .onChange(of: thread) { _ in suffix = "" }
+        .task(id: "\(sort)|\(thread)|\(desk.generation)|\(page == .search ? query : "")|\(suffix)") { await fetch() }
     }
 
     private func open(_ row: Fields) {
         switch page {
         case .search: desk.select(row.str("thread_id"), entry: row.str("entry_id"))
-        case .projects: desk.show("/projects?project_id=" + escaped(row.selfID))
+        case .projects: desk.show("/projects?id=" + escaped(row.selfID))
         case .knowledge: selected = selected == row.selfID ? "" : row.selfID
-        default: desk.show(dataPath)
+        case .trash: desk.show("/trash?id=" + escaped(row.trashKey))
+        default: break
         }
     }
 
@@ -115,7 +130,7 @@ struct Catalog: View {
                     message = "Suchbegriff oder Titel und Beitragsnummer eingeben"; return
                 }
                 try await Task.sleep(nanoseconds: 270_000_000)
-                let path = "/api/desktop" + (suffix.isEmpty ? "/search?q=" + escaped(query) : suffix)
+                let path = "/api/desktop" + (suffix.isEmpty ? "/search?q=" + escaped(query) + "&sort=" + sort + "&thread=" + escaped(thread) : suffix)
                 guard let response = try await desk.backend.read(path) as? Fields else { throw URLError(.cannotParseResponse) }
                 result = response.rows("entries") + response.rows("threads")
                 next = response.str("more")

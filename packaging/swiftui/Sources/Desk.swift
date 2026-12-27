@@ -44,6 +44,9 @@ struct FormRoute: Identifiable {
     @Published var entries: [Fields] = []
     @Published var snapshots: [Fields] = []
     @Published var drafts: [String:String] = [:]
+    @Published var author = "Ich"
+    @Published var nextSteps: [String:String] = [:]
+    @Published var sharedRoom: [String:String] = [:]
     @Published var kinds: [String:String] = [:]
     @Published var noteEdits: [String:String] = [:]
     private var noteRevisions: [String:Int] = [:]
@@ -105,6 +108,7 @@ struct FormRoute: Identifiable {
                     self.threads = []; self.thread = [:]; self.entries = []; self.snapshots = []; self.stand = [:]
                     self.drafts = [:]; self.kinds = [:]; self.pending = [:]
                     self.noteEdits = [:]; self.noteRevisions = [:]
+                    self.sharedRoom = [:]; self.nextSteps = [:]; self.author = "Ich"
                     self.section = .threads
                 }
                 try await self.reload(self.id)
@@ -196,14 +200,46 @@ struct FormRoute: Identifiable {
     func post() {
         let key = id, text = drafts[id] ?? "", kind = kinds[id] ?? "note", rev = revision
         guard !key.isEmpty, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let room = sharedRoom[key] ?? "", step = nextSteps[key] ?? ""
+        let actor = author.trimmingCharacters(in: .whitespacesAndNewlines)
         perform {
-            _ = try await self.write("whiteboard.append", [
-                "id":key, "actor":"Ich",
-                "actor_type":"human", "entry_type":kind, "content":text, "expected_revision":rev], key:"board-" + key)
+            var args: Fields = ["id":key, "actor":actor.isEmpty ? "Ich" : actor,
+                                "actor_type":"human", "entry_type":kind, "content":text, "expected_revision":rev]
+            if !step.isEmpty { args["metadata"] = ["next_step":step] }
+            if !room.isEmpty {
+                guard let current = try await self.backend.read("/api/desktop/rooms") as? Fields,
+                      current.dict("current").selfID == room, ["owner","member"].contains(current.str("role")) else {
+                    throw NSError(domain:"ThreadDesk", code:1, userInfo:[NSLocalizedDescriptionKey:"Raum oder Rolle geändert. Bitte die Freigabe erneut prüfen."])
+                }
+                args["room_id"] = room
+            }
+            _ = try await self.write("whiteboard.append", args, key:"board-" + key)
+            if self.nextSteps[key] == step { self.nextSteps[key] = nil }
+            self.sharedRoom[key] = nil
             if self.drafts[key] == text { self.drafts[key] = nil }
             try await self.reload(key)
         }
     }
 
-    func show(_ path: String) { form = FormRoute(path: path) }
+    private var requestedThread: String?
+    func openAfterDismiss(_ id: String) {
+        requestedThread = id
+        form = nil
+    }
+    func finishTools() {
+        guard let id = requestedThread else { refresh(); return }
+        requestedThread = nil
+        perform {
+            try await self.reload(id)
+            if self.id == id {
+                _ = try await self.backend.call("thread_manage", ["action":"switch", "id":id,
+                    "expected_revision":self.revision, "data":Fields()])
+                self.section = .threads
+            }
+        }
+    }
+    func show(_ path: String) {
+        guard !loading else { return }
+        form = FormRoute(path: path)
+    }
 }

@@ -43,6 +43,8 @@ struct Workspace: View {
     @State private var right = "Stand"
     @State private var query = ""
     @State private var adding = false
+    @State private var options = false
+    @State private var room: Fields = [:]
     @State private var title = ""
     @State private var child = false
 
@@ -131,7 +133,7 @@ struct Workspace: View {
                     Text("\(desk.id)  ·  \(desk.entries.count) Beiträge").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
-                Button("Bearbeiten") { desk.show(desk.path) }
+                Button("Bearbeiten") { desk.show("/edit") }
             }.padding(15)
             Divider()
             ScrollViewReader { proxy in
@@ -175,6 +177,27 @@ struct Workspace: View {
                     ForEach(["note","task","decision","progress","result","problem","question"], id: \.self) { Text(types[$0]!).tag($0) }
                 }.labelsHidden().frame(width: 132)
                 Spacer()
+                Button {
+                    options = true
+                } label: {
+                    Image(systemName: desk.sharedRoom[id] == nil ? "slider.horizontal.3" : "person.2.fill")
+                }.accessibilityLabel("Beitragsoptionen").help("Autor, nächster Schritt und Raum")
+                    .popover(isPresented:$options) {
+                        VStack(alignment:.leading,spacing:10) {
+                            TextField("Autor",text:$desk.author)
+                            TextField("Nächster Schritt",text:Binding(get:{ desk.nextSteps[id] ?? "" },set:{ desk.nextSteps[id] = $0 }))
+                            if !room.dict("current").selfID.isEmpty && ["owner","member"].contains(room.str("role")) {
+                                Toggle("Teilen in " + room.dict("current").str("name"),isOn:Binding(
+                                    get:{ desk.sharedRoom[id] == room.dict("current").selfID },
+                                    set:{ desk.sharedRoom[id] = $0 ? room.dict("current").selfID : nil }))
+                            } else if desk.sharedRoom[id] != nil {
+                                Button("Raumfreigabe zurücknehmen") { desk.sharedRoom[id] = nil }
+                            }
+                            Button("Fertig") { options = false }
+                        }.padding().frame(width:300).task {
+                            room = (try? await desk.backend.read("/api/desktop/rooms")) as? Fields ?? [:]
+                        }
+                    }
                 Text("\(text.count) / 8000").font(.caption).foregroundStyle(.secondary)
                 Button("Eintragen") { desk.post() }.keyboardShortcut(.return, modifiers: .command)
                     .disabled(desk.loading || text.count > 8000 || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -212,8 +235,8 @@ struct Workspace: View {
                 }
                 Divider()
                 HStack {
-                    Button("Server-Sync") { desk.show("/threads/\(escaped(desk.id))/server-sync") }
-                    Button("Werkzeuge") { desk.show(desk.path) }
+                    Button("Server-Sync") { desk.show("/sync") }
+                    Button("Werkzeuge") { desk.show("/tools") }
                 }.padding(11)
             } else { Spacer() }
         }

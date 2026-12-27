@@ -67,6 +67,12 @@ import SwiftUI
                 view.cacheDisplay(in: view.bounds, to: bitmap)
                 try bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: home + "/desk-\(width).png"))
             }
+            let tools = ToolSession(desk.backend)
+            for name in ["handoff","gnom","grok"] {
+                let packet = try await tools.save("export_" + name,["id":desk.id],revision:desk.revision)
+                let path = packet.str("path")
+                guard !path.isEmpty, FileManager.default.fileExists(atPath:path) else { throw Failure("Übergabepaket " + name) }
+            }
             desk.backend.stop()
             print("Desk OK – create, parent, drafts, entries, indexed search, switch and two window sizes")
         } catch {

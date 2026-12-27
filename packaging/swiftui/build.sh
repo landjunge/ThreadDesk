@@ -12,6 +12,9 @@ res="$app/Contents/Resources"
 mkdir -p "$res/bin" "$app/Contents/MacOS"
 python -m PyInstaller --noconfirm --distpath "$res/bin" --workpath "$out/work" packaging/tauri/backend/ThreadDeskServer.spec
 cp -R "$ui/Assets" "$res/ProductHeader"
+static=src/threaddesk/ui/static
+mkdir "$res/Showbox"
+cp "$static"/{family-story.mjs,showbox.mjs,showbox-ablaeufe.mjs,showbox-drahtgitter.mjs,showbox-gefechte.mjs,family-news.json,hilfe/threaddesk.json} "$res/Showbox/"
 cp LICENSE packaging/tauri/src-tauri/icons/icon.icns "$res/"
 python - "$app" <<'PY'
 from pathlib import Path
@@ -39,14 +42,20 @@ if [[ "${2:-}" == --test ]]; then
     mkdir "$out/bin"
     cp "$res/bin/ThreadDeskServer" "$out/bin/"
     cp -R "$res/ProductHeader" "$out/"
+    cp -R "$res/Showbox" "$out/"
     compile "$ui"/Sources/{FamilyHeader,FamilyMagnet}.swift "$ui/Tests/HeaderTest.swift" -o "$out/HeaderTest"
     TD_SWIFT_TEST_HOME="$out" "$out/HeaderTest"
     compile "$ui"/Sources/{Backend,GraphView}.swift "$ui/Tests/GraphChecks.swift" -o "$out/GraphChecks"
     "$out/GraphChecks"
     compile "$ui/Sources/Backend.swift" "$ui/Tests/BackendTests.swift" -o "$out/BackendTests"
+    compile "$ui/Sources/Backend.swift" "$ui/Tests/DataTests.swift" -o "$out/DataTests"
+    compile "$ui"/Sources/{Backend,ServerSync}.swift "$ui/Tests/SyncTests.swift" -o "$out/SyncTests"
+    "$out/SyncTests"
+    compile "$ui/Sources/Showbox.swift" "$ui/Tests/ShowboxTests.swift" -o "$out/ShowboxTests"
+    TD_SWIFT_TEST_HOME="$out" "$out/ShowboxTests" "$out/Showbox"
     compile -D DESK_TEST "$ui"/Sources/*.swift "$ui/Tests/DeskTests.swift" -o "$out/DeskTests"
-    for suite in BackendTests DeskTests; do
-        if [[ "$suite" == BackendTests ]]; then name=backend; else name=desk; fi
+    for suite in BackendTests DataTests DeskTests; do
+        name=$(echo "${suite%Tests}" | tr "[:upper:]" "[:lower:]")
         folder=$(mktemp -d "/private/tmp/td-swift-$name.XXXXXXXX")
         echo "Test directory $folder"
         TD_SWIFT_TEST_HOME="$folder" "$out/$suite"

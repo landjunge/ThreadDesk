@@ -227,19 +227,77 @@ final class Backend {
         return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
     }
 
-    func call(_ name: String, _ args: [String: Any]) async throws -> Any {
-        var value = try current()
+    private func writable() async throws -> Connection {
+        let value = try current()
         if Date().timeIntervalSince(value.established) > 7 * 3600 {
             try await establish(value.server, value.origin, expected: value.workspace)
-            value = try current()
+            return try current()
         }
+        return value
+    }
+
+    private func post(_ path: String, on connection: Connection, type: String) throws -> URLRequest {
+        guard connection.server.process.isRunning else { throw Failure("ThreadDeskServer ist beendet.") }
+        var request = URLRequest(url: try connection.url(path))
+        request.httpMethod = "POST"
+        request.setValue(type, forHTTPHeaderField: "Content-Type")
+        request.setValue(connection.origin.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue(connection.token, forHTTPHeaderField: "X-ThreadDesk-CSRF")
+        return request
+    }
+
+    /// The URLSession delegate rejects automatic redirects. Follow only one local
+    /// POST → 303 → GET; neither the body nor CSRF header is forwarded.
+    private func formResult(_ result: (Data, URLResponse), request: URLRequest,
+                            connection: Connection) async throws -> Data {
+        let (data, response) = result
+        guard connection.server.process.isRunning, let http = response as? HTTPURLResponse,
+              http.url == request.url else { throw Failure("Lokale Verbindung wurde beendet.") }
+        if http.statusCode == 303, let location = http.value(forHTTPHeaderField: "Location") {
+            let url = try connection.url(location)
+            guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+                throw Failure("Ungültige Weiterleitung.")
+            }
+            components.fragment = nil
+            guard let target = components.url else { throw Failure("Ungültige Weiterleitung.") }
+            return try await connection.server.request(target)
+        }
+        guard (200...299).contains(http.statusCode) else {
+            let failure = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw Failure(failure?["error"] as? String ?? failure?["detail"] as? String
+                          ?? "ThreadDesk hat die Anfrage abgelehnt (HTTP \(http.statusCode)).")
+        }
+        return data
+    }
+
+    @discardableResult
+    func submit(_ path: String, fields: [String: String]) async throws -> Data {
+        let connection = try await writable()
+        var request = try post(path, on: connection, type: "application/x-www-form-urlencoded; charset=utf-8")
+        let safe = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        func encode(_ text: String) throws -> String {
+            guard let value = text.addingPercentEncoding(withAllowedCharacters: safe) else {
+                throw Failure("Ungültiger Formularwert.")
+            }
+            return value
+        }
+        let pairs = try fields.sorted(by: { $0.key < $1.key }).map { key, value in
+            try encode(key) + "=" + encode(value)
+        }
+        request.httpBody = Data(pairs.joined(separator: "&").utf8)
+        let result = try await connection.server.session.data(for: request)
+        return try await formResult(result, request: request, connection: connection)
+    }
+
+    func call(_ name: String, _ args: [String: Any]) async throws -> Any {
+        let value = try await writable()
         let endpoint = try value.url("/api/commands")
         var arguments = args
         var body: [String: Any] = ["version": 1, "workspace_id": value.workspace, "command": name]
         if let revision = arguments.removeValue(forKey: "expected_revision") {
             body["expected_revision"] = revision
             body["operation_id"] = arguments.removeValue(forKey: "operation_id") ?? UUID().uuidString
-        } else if name != "command.operation" && name != "thread_operation_status",
+        } else if !["command.operation", "thread_operation_status", "trash.operation", "library_query"].contains(name),
                   let id = arguments.removeValue(forKey: "operation_id") {
             body["operation_id"] = id
         }
@@ -283,5 +341,104 @@ final class Backend {
             body["result_offset"] = offset
         }
         throw Failure("Antwort überschreitet das Seitenlimit.")
+    }
+}
+
+extension Backend {
+    /// Stream to a private temporary file, validate and only then publish to the
+    /// location approved by the save panel. A broken response preserves old backups.
+    func download(to target: URL, record: String? = nil, sha256: String? = nil) async throws {
+        let connection = try await writable()
+        var request: URLRequest
+        if let record {
+            guard record.range(of: "^[0-9a-f]{12}$", options: .regularExpression) != nil else {
+                throw Failure("Ungültige Dateikennung.")
+            }
+            request = URLRequest(url: try connection.url("/library/files/" + record))
+        } else {
+            request = try post("/data/download", on: connection, type: "application/x-www-form-urlencoded")
+        }
+        request.timeoutInterval = 1800
+        let (file, response) = try await connection.server.session.download(for: request)
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: file) }
+        guard connection.server.process.isRunning, let http = response as? HTTPURLResponse,
+              http.url == request.url, http.statusCode == 200,
+              http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true,
+              record != nil || http.mimeType == "application/zip" else {
+            throw Failure("Download fehlgeschlagen. Die Zieldatei blieb unverändert.")
+        }
+        let folder = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                appropriateFor: target, create: true)
+        defer { try? fm.removeItem(at: folder) }
+        let staged = folder.appendingPathComponent("download")
+        try fm.moveItem(at: file, to: staged)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
+        if let sha256, try Self.fileHash(staged) != sha256 {
+            throw Failure("Die Prüfsumme der Bibliotheksdatei stimmt nicht überein.")
+        }
+        if record == nil { _ = try await verifyBackup(staged) }
+        try Task.checkCancellation()
+        if fm.fileExists(atPath: target.path) {
+            guard try target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                throw Failure("Ungültige Zieldatei.")
+            }
+            _ = try fm.replaceItemAt(target, withItemAt: staged)
+        } else {
+            try fm.moveItem(at: staged, to: target)
+        }
+    }
+
+    static func fileHash(_ file: URL, copyingTo output: FileHandle? = nil) throws -> String {
+        guard file.isFileURL, try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw Failure("Eine reguläre Datei ist erforderlich.")
+        }
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        var hash = SHA256()
+        while let chunk = try input.read(upToCount: 1024 * 1024), !chunk.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data: chunk)
+            try output?.write(contentsOf: chunk)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    func verifyBackup(_ file: URL) async throws -> (digest: String, files: Int) {
+        guard let report = try await call("backup.verify", ["path": file.path]) as? [String: Any],
+              report["verified"] as? Bool == true, let count = report["files"] as? Int,
+              let hash = report["sha256"] as? String, hash.count == 64 else {
+            throw Failure("Die Sicherung konnte nicht geprüft werden.")
+        }
+        return (hash, count)
+    }
+
+    /// Keep the desktop restore handler's new-profile activation and bootstrap.
+    /// Stage the confirmed archive in chunks; the source can exceed available RAM.
+    func restoreBackup(_ file: URL, expectedDigest: String) async throws {
+        let connection = try await writable()
+        let boundary = "TD-" + UUID().uuidString
+        var request = try post("/data/restore", on: connection, type: "multipart/form-data; boundary=" + boundary)
+        request.timeoutInterval = 1800
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: directory) }
+        let body = directory.appendingPathComponent("restore")
+        let start = "--\(boundary)\r\nContent-Disposition: form-data; name=\"confirm\"\r\n\r\nyes\r\n"
+            + "--\(boundary)\r\nContent-Disposition: form-data; name=\"backup\"; filename=\"backup.zip\"\r\n"
+            + "Content-Type: application/zip\r\n\r\n"
+        try Data(start.utf8).write(to: body, options: .withoutOverwriting)
+        let output = try FileHandle(forWritingTo: body)
+        defer { try? output.close() }
+        try output.seekToEnd()
+        guard try Self.fileHash(file, copyingTo: output) == expectedDigest else {
+            throw Failure("Die Sicherung wurde nach der Prüfung geändert.")
+        }
+        try output.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
+        try output.close()
+        try Task.checkCancellation()
+        let result = try await connection.server.session.upload(for: request, fromFile: body)
+        _ = try await formResult(result, request: request, connection: connection)
     }
 }

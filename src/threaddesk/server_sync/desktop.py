@@ -686,6 +686,15 @@ def install_routes(app, service_factory, render):
                     if exc.code != 'sync_busy':
                         raise
                     remote, code = {'message': 'sync.remote.busy'}, 409
+                if form.get('native') == '1':
+                    # The desktop needs the checked choices, never the private binding.
+                    from fastapi.responses import JSONResponse
+                    from threaddesk.core.i18n import translate
+                    payload = {'remote_review': remote, 'thread_id': thread_id,
+                               'config_id': form.get('config_id')}
+                    if code != 200:
+                        payload['error'] = translate(remote['message'], 'de')
+                    return JSONResponse(payload, status_code=code, headers={'Cache-Control': 'no-store'})
                 response = render(request, {'sync_binding': manager.view(core, thread_id),
                                             'remote_review': remote,
                                             'lifecycle_operation_id': secrets.token_hex(16)})
