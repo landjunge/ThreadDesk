@@ -109,7 +109,8 @@ struct Workspace: View {
 
     private func handle(direction: CGFloat, base: CGFloat, available: CGFloat, count: Int) -> some View {
         func resize(_ delta: CGFloat) {
-            preferredWidth = SidebarLayout.width(available: available, preferred: base + delta, count: count)
+            let width = SidebarLayout.width(available: available, preferred: base + delta, count: count)
+            if width != base { preferredWidth = width }
         }
         return Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
             .padding(.horizontal, 4).contentShape(Rectangle())
@@ -120,7 +121,7 @@ struct Workspace: View {
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
             .accessibilityLabel("Breite der Seitenleisten")
-            .accessibilityValue("\(Int(base + adjustment)) Punkte")
+            .accessibilityValue("\(Int(SidebarLayout.width(available: available, preferred: base + adjustment, count: count))) Punkte")
             .accessibilityAdjustableAction { resize($0 == .increment ? 10 : -10) }
             .offset(x: -4 * direction)
     }
