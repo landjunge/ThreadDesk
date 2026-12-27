@@ -112,6 +112,8 @@ The historical [0.1.1rc1 release](https://github.com/landjunge/ThreadDesk/releas
 
 ## Installation
 
+**SwiftUI preview for Intel Macs running macOS 13 or later.** The [separate development build](docs/UI-SCHEMA.md) brings the KiraBridge header, workspace, search and map into a native window. Advanced forms still use the local web view. The published DMG does not yet include this preview.
+
 1. Download the DMG from the official release and compare the SHA-256 checksum. On an Intel Mac running macOS 11 or later, open the DMG and drag `ThreadDesk.app` to **Applications**. The app includes its local server.
 2. If macOS blocks the ad-hoc-signed app on first launch, choose **System Settings → Privacy & Security → Open Anyway** for this app. [Apple instructions](https://support.apple.com/en-us/102445)
 3. Create a thread and add a note or import files. Back up your workspace before replacing the app. In the development version, new Mac installations use `~/Documents/KiraBridge Family/ThreadDesk/` for working files and `~/Library/Application Support/KiraBridge Family/ThreadDesk/` for internal data. Existing `~/.threaddesk` workspaces and configured `THREADDESK_HOME` paths stay in place.
@@ -174,6 +176,8 @@ Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Mi
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
 
 ### Installation
+
+**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Erweiterte Formulare verwenden weiterhin die lokale Webansicht. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
 
 1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
 2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
