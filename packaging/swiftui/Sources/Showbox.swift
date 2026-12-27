@@ -110,12 +110,13 @@ final class ShowboxLibrary: ObservableObject {
     }
     """
 
-    func frame(_ film: Film, time: Double) -> CGImage? {
-        guard let context = CGContext(data:nil,width:512,height:512,bitsPerComponent:8,bytesPerRow:2048,
+    func frame(_ film: Film, time: Double, pixels: Int = 512) -> CGImage? {
+        guard let context = CGContext(data:nil,width:pixels,height:pixels,bitsPerComponent:8,bytesPerRow:4*pixels,
                                       space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
-        context.translateBy(x:0,y:512)
-        context.scaleBy(x:1,y:-1)
+        let ratio = CGFloat(pixels) / 512
+        context.translateBy(x:0,y:CGFloat(pixels))
+        context.scaleBy(x:ratio,y:-ratio)
         draw(film,time:time,in:context)
         return context.makeImage()
     }
@@ -291,18 +292,20 @@ private struct FilmFrame: NSViewRepresentable {
     let library: ShowboxLibrary
     let film: ShowboxLibrary.Film
     let time: Double
+    var pixels = 512
 
     final class Screen: NSView {
         var pending: FilmFrame?
         private var rendering = false
         private var image: CGImage?
+        var lastFrame: FilmFrame?
 
         func drawNextFrame() {
             guard !rendering, let frame = pending else { return }
             pending = nil
             rendering = true
             DispatchQueue.global(qos:.userInitiated).async { [weak self] in
-                let bitmap = frame.library.frame(frame.film, time:frame.time)
+                let bitmap = frame.library.frame(frame.film, time:frame.time, pixels:frame.pixels)
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.image = bitmap
@@ -321,6 +324,9 @@ private struct FilmFrame: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Screen { Screen() }
     func updateNSView(_ view: Screen, context: Context) {
+        if let last = view.lastFrame, last.library === library, last.film.stil == film.stil,
+           last.time == time && last.pixels == pixels { return }
+        view.lastFrame = self
         view.pending = self
         view.drawNextFrame()
     }
@@ -352,11 +358,17 @@ struct Showbox: View {
     @State private var order: [Int] = []
     @State private var hasContinuation = false
     @State private var supplementary: [ShowboxLibrary.Topic] = []
-    @State private var previousTick = ProcessInfo.processInfo.systemUptime
+    private let sidebar: Bool
+    private let programSide: String
     private let names = ["KiraBridge", "ThreadDesk", "KirOS", "TollGate", "4AllPass",
                          "Agent Authority", "BlockDesign", "Kira Audio MIDI Studio", "KirasShowbox"]
 
-    init(section: String) { _section = State(initialValue: ShowboxSection(section)) }
+    init(section: String, sidebar: Bool = false) {
+        let start = ShowboxSection(section)
+        self.sidebar = sidebar
+        programSide = sidebar && start == .films ? "rechts" : "links"
+        _section = State(initialValue: start)
+    }
 
     private var topics: [ShowboxLibrary.Topic] {
         guard library.chapters.indices.contains(chapter) else { return [] }
@@ -388,7 +400,9 @@ struct Showbox: View {
 
     private func nextQuestion(automatic: Bool) {
         if question+1 < pairs.count { question += 1; storyTime = 0; return }
-        if chapter == 1 && topic == 0 && !ShowboxLibrary.isolated {
+        // Only the full player owns the cross-app handoff. Two embedded
+        // players may finish the same chapter independently.
+        if !sidebar && chapter == 1 && topic == 0 && !ShowboxLibrary.isolated {
             try? FileManager.default.createDirectory(at: storyRoot, withIntermediateDirectories: true)
             try? Data(UUID().uuidString.utf8).write(to: storyRoot.appendingPathComponent("kiros"), options: .atomic)
         }
@@ -491,7 +505,112 @@ struct Showbox: View {
         } else { Text("Keine Filme verfügbar.") }
     }
 
-    var body: some View {
+    private var compact: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Text("Showbox").font(.headline)
+                Picker("Bereich", selection: $section) {
+                    ForEach(ShowboxSection.allCases, id:\.self) { Text($0.rawValue).tag($0) }
+                }.labelsHidden().pickerStyle(.menu)
+                if section == .story || section == .films {
+                    let playing = section == .story ? storyRunning : filmRunning
+                    Button {
+                        if section == .films { filmRunning.toggle() }
+                        else {
+                            if storyTime >= duration { question = 0; storyTime = 0 }
+                            storyRunning.toggle()
+                        }
+                    } label: {
+                        Label(playing ? "Pause" : "Start", systemImage: playing ? "pause.fill" : "play.fill")
+                    }
+                    .labelStyle(.iconOnly).help(playing ? "Pause" : "Start")
+                    .disabled(section == .story ? pairs.isEmpty : order.isEmpty)
+                }
+            }
+            Divider()
+            switch section {
+            case .help: ShowboxHelp(sidebar: true)
+            case .news: ShowboxNews()
+            default:
+                ScrollView {
+                    VStack(spacing: 8) {
+                        switch section {
+                        case .story: compactStory
+                        case .films: compactFilm
+                        case .extras: ShowboxExtras(sidebar: true)
+                        case .program: ShowboxProgram(sidebar: true, initialSide: programSide)
+                        default: EmptyView()
+                        }
+                    }.frame(maxWidth: .infinity).padding(.horizontal, 2)
+                }.id(section)
+            }
+        }
+        .controlSize(.small).padding(8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder private var compactStory: some View {
+        Menu {
+            ForEach(names.indices, id:\.self) { i in
+                Button(names[i]) { chapter = i; topic = 0; question = 0; storyTime = 0 }
+            }
+        } label: { Text(names[chapter]).lineLimit(1) }.help("Kapitel")
+        if topics.indices.contains(topic) {
+            Menu {
+                ForEach(topics.indices, id:\.self) { i in
+                    Button(topics[i].title) { topic = i; question = 0; storyTime = 0 }
+                }
+            } label: { Text(topics[topic].title).lineLimit(1) }.help("Thema")
+        }
+        if pairs.isEmpty { Text("Story nicht verfügbar.") }
+        else {
+            VStack(spacing: 10) {
+                Text(verbatim: pair[0]).font(.headline)
+                Divider().overlay(Color.mint.opacity(0.7))
+                Text(verbatim: pair[1]).opacity(reduced || !storyRunning || storyTime >= 2.85 ? 1 : 0)
+                ProgressView(value: min(storyTime, duration), total: duration).tint(.mint)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(.white).multilineTextAlignment(.center).padding(12)
+            .frame(maxWidth: .infinity, minHeight: 140)
+            .background(LinearGradient(colors: [.indigo.opacity(0.8), .black], startPoint: .topLeading,
+                                       endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 10))
+            HStack {
+                Button { question -= 1; storyTime = 0 } label: { Label("Vorherige Frage", systemImage: "backward.end") }
+                    .disabled(question == 0)
+                Text("\(question + 1) / \(pairs.count)").monospacedDigit()
+                Button { nextQuestion(automatic: false) } label: { Label("Nächste Frage", systemImage: "forward.end") }
+                    .disabled(storyTime >= duration)
+                Button(action: nextTopic) { Label("Nächstes Thema", systemImage: "forward.end.alt") }
+                    .help("Nächstes Thema")
+            }.labelStyle(.iconOnly)
+            HStack {
+                Toggle("Shuffle", isOn: $shuffle)
+                Toggle("Autoplay", isOn: $autoplay)
+            }
+            if chapter == 1 && hasContinuation { Text("Fortsetzung").foregroundStyle(.secondary) }
+        }
+    }
+
+    @ViewBuilder private var compactFilm: some View {
+        if order.indices.contains(filmPosition) {
+            let film = library.films[order[filmPosition]]
+            FilmFrame(library: library, film: film, time: reduced ? -1 : filmTime.truncatingRemainder(dividingBy: 6)/6,
+                      pixels: 352)
+                .aspectRatio(1, contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 10))
+            ProgressView(value: min(60, filmTime), total: 60)
+            HStack {
+                Button { skipFilm(-1) } label: { Label("Vorheriger Film", systemImage: "backward.end") }
+                Text("\(filmPosition + 1) / \(order.count)").monospacedDigit()
+                Button { skipFilm(1) } label: { Label("Nächster Film", systemImage: "forward.end") }
+            }.labelStyle(.iconOnly)
+            Text(film.titel).font(.headline).multilineTextAlignment(.center)
+            Text(film.text).fixedSize(horizontal: false, vertical: true)
+            Text(film.produkt).font(.caption).foregroundStyle(.secondary)
+        } else { Text("Keine Filme verfügbar.") }
+    }
+
+    private var full: some View {
         VStack(spacing: 16) {
             HStack {
                 Text("Showbox").font(.title2.bold())
@@ -512,26 +631,39 @@ struct Showbox: View {
             }.frame(maxWidth:.infinity, maxHeight:.infinity)
         }
         .padding(18).frame(width:760,height:548)
+    }
+
+    private var playing: ShowboxSection? {
+        guard phase == .active else { return nil }
+        if section == .story && storyRunning && !pairs.isEmpty { return .story }
+        if section == .films && filmRunning && !order.isEmpty { return .films }
+        return nil
+    }
+
+    var body: some View {
+        Group {
+            if sidebar { compact } else { full }
+        }
         .onAppear {
             if order.isEmpty { order = library.films.indices.shuffled() }
             if reduced { storyRunning = false; autoplay = false; filmRunning = false }
             readContinuation()
         }
         .onChange(of: reduced) { if $0 { filmRunning = false; storyRunning = false; autoplay = false } }
-        .task(id: section) {
-            guard section == .story || section == .films else { return }
-            previousTick = ProcessInfo.processInfo.systemUptime
+        .task(id: playing) {
+            guard let channel = playing else { return }
+            let interval: UInt64 = sidebar ? (channel == .story ? 150_000_000 : 80_000_000) : 50_000_000
+            var previousTick = ProcessInfo.processInfo.systemUptime
             while !Task.isCancelled {
-                let active = phase == .active && (section == .story ? storyRunning : filmRunning)
-                try? await Task.sleep(nanoseconds: active ? 50_000_000 : 180_000_000)
-                guard !Task.isCancelled else { return }
+                try? await Task.sleep(nanoseconds: interval)
+                guard !Task.isCancelled, playing == channel else { return }
                 let now = ProcessInfo.processInfo.systemUptime
                 let delta = min(0.3, now-previousTick)
                 previousTick = now
-                if active && section == .story && storyRunning {
+                if channel == .story {
                     storyTime += delta
                     if storyTime >= duration { nextQuestion(automatic:true) }
-                } else if active && section == .films && filmRunning {
+                } else {
                     filmTime += delta
                     if filmTime >= 60 { skipFilm(1) }
                 }
@@ -586,6 +718,7 @@ private final class ShowboxRequest: NSObject, URLSessionTaskDelegate {
 }
 
 private struct ShowboxHelp: View {
+    var sidebar = false
     private struct Guide: Decodable {
         let stand, quelle, kurz: String
         let gruppen: [Group]
@@ -604,7 +737,8 @@ private struct ShowboxHelp: View {
 
     var body: some View {
         VStack {
-            HStack {
+            let controls = sidebar ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            controls {
                 TextField("Hilfe durchsuchen",text:$search)
                 Toggle("Aktivhilfe",isOn:$active)
             }
@@ -678,6 +812,7 @@ private struct ShowboxNews: View {
 }
 
 private struct ShowboxExtras: View {
+    var sidebar = false
     private struct Weather: Decodable {
         let current: Reading
         struct Reading: Decodable { let time: String; let temperature_2m: Double }
@@ -689,7 +824,7 @@ private struct ShowboxExtras: View {
     var body: some View {
         VStack(spacing:18) {
             TimelineView(.periodic(from: .now, by: 1)) { moment in
-                Text(moment.date.formatted(date:.omitted,time:.standard)).font(.system(size:48)).monospacedDigit()
+                Text(moment.date.formatted(date:.omitted,time:.standard)).font(.system(size: sidebar ? 30 : 48)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             }
             Button("Eigene MP3 abspielen") {
                 guard !ShowboxLibrary.isolated else { return }
@@ -702,7 +837,7 @@ private struct ShowboxExtras: View {
                 player?.play()
             }
             Text(music.isEmpty ? "Die Datei bleibt auf diesem Gerät." : music).foregroundColor(.secondary)
-            if let player { VideoPlayer(player:player).frame(width:430,height:100) }
+            if let player { VideoPlayer(player:player).frame(width:sidebar ? nil : 430,height:100) }
             Divider()
             Button("Wetter Berlin abrufen") {
                 Task {
@@ -907,7 +1042,13 @@ private struct CampaignLayer: View {
 }
 
 private struct ShowboxProgram: View {
-    @State private var side = "links"
+    let sidebar: Bool
+    @State private var side: String
+
+    init(sidebar: Bool = false, initialSide: String = "links") {
+        self.sidebar = sidebar
+        _side = State(initialValue: initialSide)
+    }
     @State private var selection = ""
     @State private var available: [String:[String:ShowboxCampaign]] = [:]
     @State private var loading = false
@@ -940,10 +1081,13 @@ private struct ShowboxProgram: View {
 
     var body: some View {
         VStack {
-            HStack {
-                Picker("Seite",selection:$side) {
-                    Text("Links").tag("links"); Text("Rechts").tag("rechts")
-                }.pickerStyle(.segmented).frame(width:178)
+            let controls = sidebar ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+            controls {
+                if !sidebar {
+                    Picker("Seite",selection:$side) {
+                        Text("Links").tag("links"); Text("Rechts").tag("rechts")
+                    }.pickerStyle(.segmented).frame(width:178)
+                } else { Text("Programm · " + side).font(.headline) }
                 Picker("Kampagne",selection:$selection) {
                     Text("Automatisch").tag("")
                     ForEach((available[side] ?? [:]).keys.filter { !$0.isEmpty }.sorted(),id:\.self) { Text($0).tag($0) }
@@ -968,7 +1112,8 @@ private struct ShowboxProgram: View {
                         }
                     }
                 }.id(current.hash + String(loop)).clipShape(RoundedRectangle(cornerRadius:10))
-                HStack {
+                    .frame(height: sidebar ? 180 : nil)
+                controls {
                     Text("\(project.kampagne) · \(project.version)")
                     ProgressView(value:min(time,project.dauer_ms), total:project.dauer_ms)
                     Button(running ? "Anhalten" : "Abspielen") {
@@ -989,7 +1134,7 @@ private struct ShowboxProgram: View {
             guard running && phase == .active else { return }
             var last = ProcessInfo.processInfo.systemUptime
             while !Task.isCancelled, let project = current?.project {
-                try? await Task.sleep(nanoseconds:33_000_000)
+                try? await Task.sleep(nanoseconds: sidebar ? 80_000_000 : 33_000_000)
                 guard !Task.isCancelled else { break }
                 let now = ProcessInfo.processInfo.systemUptime
                 time += (now-last)*1000; last = now

@@ -488,7 +488,7 @@ struct FamilyHeader: View {
                     ?? "Fenstermagnet nicht verfügbar"
                 Button { state.magnet?.toggle() } label: {
                     Image(nsImage: FamilyWindowMagnet.icon)
-                        .foregroundColor(state.magnetEnabled == true ? adaptiveHeader("fc63ad", "a72669") : .secondary)
+                        .foregroundColor(state.magnetEnabled == true ? adaptiveHeader("7bdaa7", "246943") : .secondary)
                 }.disabled(state.magnet == nil).accessibilityLabel(title).help(title)
             }
         }

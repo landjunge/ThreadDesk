@@ -30,6 +30,8 @@ private final class Reachability: NSObject, URLSessionTaskDelegate {
 struct RootView: View {
     @ObservedObject var desk: Desk
     @State private var server: Bool?
+    @AppStorage("showbox.left.visible") private var leftEnabled = true
+    @AppStorage("showbox.right.visible") private var rightEnabled = true
     @State private var showLeft = true
     @State private var showRight = true
     @Environment(\.scenePhase) private var phase
@@ -87,9 +89,14 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         .toolbar {
             ToolbarItemGroup(placement: .automatic) {
-                Button { desk.show("/sync") } label: { Image(systemName: "gearshape") }
-                    .help("Server-Sync einstellen").accessibilityLabel("Server-Sync einstellen")
-                    .disabled(!desk.online || desk.loading || desk.id.isEmpty)
+                Menu {
+                    Button("Server-Sync einstellen") { desk.show("/sync") }
+                        .disabled(!desk.online || desk.loading || desk.id.isEmpty)
+                    Divider()
+                    Toggle("Showbox links anzeigen", isOn: $leftEnabled)
+                    Toggle("Showbox rechts anzeigen", isOn: $rightEnabled)
+                } label: { Image(systemName: "gearshape") }
+                .menuIndicator(.hidden).help("Einstellungen").accessibilityLabel("Einstellungen")
                 sidebarButton(left: true, visible: $showLeft)
                 sidebarButton(left: false, visible: $showRight)
             }

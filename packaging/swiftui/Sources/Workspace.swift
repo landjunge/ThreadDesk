@@ -41,6 +41,10 @@ struct Workspace: View {
     @ObservedObject var desk: Desk
     let showLeft: Bool
     let showRight: Bool
+    @AppStorage("showbox.left.visible") private var leftEnabled = true
+    @AppStorage("showbox.right.visible") private var rightEnabled = true
+    @AppStorage("showbox.left.selected") private var leftPlayer = false
+    @AppStorage("showbox.right.selected") private var rightPlayer = false
     @State private var left = "Threads"
     @State private var right = "Stand"
     @State private var query = ""
@@ -62,12 +66,29 @@ struct Workspace: View {
         }.buttonStyle(Outline())
     }
 
-    private func tabs(_ labels: [String], _ active: Binding<String>) -> some View {
-        HStack(spacing: 6) {
-            ForEach(labels, id: \.self) { name in
-                Button(name) { active.wrappedValue = name }.buttonStyle(Outline(selected: active.wrappedValue == name))
+    private func tabs(_ labels: [String], _ active: Binding<String>, side: String,
+                      enabled: Bool, player: Binding<Bool>) -> some View {
+        let options = enabled ? labels + ["Showbox"] : labels
+        let current = enabled && player.wrappedValue ? "Showbox" : active.wrappedValue
+        return HStack(spacing: 4) {
+            ForEach(options, id: \.self) { name in
+                let selected = name == current
+                let shape = RoundedRectangle(cornerRadius: 5)
+                Button {
+                    player.wrappedValue = name == "Showbox"
+                    if name != "Showbox" { active.wrappedValue = name }
+                } label: {
+                    Text(name).font(.system(size: 12, weight: .medium))
+                        .lineLimit(1).minimumScaleFactor(0.9)
+                        .padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 25)
+                        .background(shape.fill(Color(red: 37/255, green: 40/255, blue: 46/255)))
+                        .overlay(shape.strokeBorder(selected ? lilac.opacity(0.5) : Color(red: 128/255, green: 137/255, blue: 150/255)))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(name == "Showbox" ? "Showbox " + side : name)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
             }
-        }.frame(maxWidth: .infinity).padding(.vertical, 11)
+        }.padding(.horizontal, 6).frame(height: 34)
     }
 
     private var filtered: [Fields] {
@@ -79,7 +100,18 @@ struct Workspace: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
-            tabs(["Threads","Entwürfe"], $left)
+            tabs(["Threads","Entwürfe"], $left, side: "links", enabled: leftEnabled, player: $leftPlayer)
+            if leftEnabled && leftPlayer {
+                Divider()
+                Showbox(section: "story", sidebar: true).buttonStyle(.automatic)
+            } else {
+                threadList
+            }
+        }
+    }
+
+    private var threadList: some View {
+        VStack(spacing: 0) {
             HStack {
                 TextField("Titel oder ID", text: $query).textFieldStyle(.roundedBorder)
                 Button { adding.toggle() } label: { Image(systemName: "plus") }
@@ -209,9 +241,11 @@ struct Workspace: View {
 
     private var inspector: some View {
         VStack(spacing: 0) {
-            tabs(["Stand","Dateien","Verlauf"], $right)
+            tabs(["Stand","Dateien","Verlauf"], $right, side: "rechts", enabled: rightEnabled, player: $rightPlayer)
             Divider()
-            if !desk.id.isEmpty {
+            if rightEnabled && rightPlayer {
+                Showbox(section: "films", sidebar: true).buttonStyle(.automatic)
+            } else if !desk.id.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if right == "Stand" {

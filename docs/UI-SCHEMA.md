@@ -297,8 +297,9 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   enthält Wortmarke und Paketversion, sechs gleich große Icons und die
   Produktnamen. Ein Klick übergibt den Fensterwechsel an KiraBridge. Orange
   weist auf ein verfügbares kompatibles Release hin. Der Fenstermagnet sitzt
-  mittig in der macOS-Werkzeugleiste. Rechts führt das Zahnrad zum Server-Sync
-  des ausgewählten Threads. Daneben lassen sich die beiden Seitenleisten auf
+  mittig in der macOS-Werkzeugleiste. Grün zeigt gekoppelte Fenster an,
+  Grau einen ausgeschalteten oder nicht verfügbaren Magneten. Das Zahnrad
+  öffnet das Menü für Server-Sync und die Sichtbarkeit beider Showbox-Reiter. Daneben lassen sich die beiden Seitenleisten auf
   dem Schreibtisch unabhängig voneinander ein- und ausblenden. Die Kürzel der drei alten Sammlungen
   erscheinen in keiner der beiden Kopfzeilen.
 - „Lokal“ steht für den lokalen Dienst. „Server“ prüft bei automatischer
@@ -337,8 +338,12 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   Bibliotheksbefehle und Raumstatus als JSON bereit. Der
   [Server-Abgleich](../packaging/swiftui/Sources/ServerSync.swift)
   verwendet weiterhin die bestehenden Sitzungs- und Konfliktprüfungen.
-- [Showbox](../packaging/swiftui/Sources/Showbox.swift) in der Fußleiste
-  öffnet Story, Programm, Filme, Hilfe, News und Extras. Die lokalen
+- Die [Showbox](../packaging/swiftui/Sources/Showbox.swift) sitzt auf dem
+  Schreibtisch in beiden Seitenleisten. Links startet sie mit Story, rechts mit
+  Filmen. Die Auswahl zwischen Arbeitsansicht und Showbox wird je Seite separat
+  gespeichert. Beim Ausblenden wird der jeweilige Player entfernt. Der Knopf
+  in der Fußleiste öffnet die große Ansicht mit Story, Programm, Filmen,
+  Hilfe, News und Extras. Die lokalen
   Zeichenprogramme verwenden JavaScriptCore und Core Graphics.
   AVKit spielt gewählte Medien. Die native Oberfläche ist deutsch.
   Der bisherige Browser-Client bleibt separat verfügbar.
