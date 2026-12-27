@@ -72,7 +72,8 @@ struct ReplicaOverview: View {
                         VStack(alignment:.leading) {
                             Text(binding.str("title")).bold()
                             Text(binding.selfID + " · " + binding.str("project_id")).font(.caption.monospaced())
-                            Text("Lokal r\(binding.int("revision")) · letzter Abgleich " + (binding.str("last_sync_at").isEmpty ? "ohne Beleg" : binding.str("last_sync_at")))
+                            let stamp = binding.str("metadata_confirmed_at").isEmpty ? binding.str("last_sync_at") : binding.str("metadata_confirmed_at")
+                            Text("Lokal r\(binding.int("revision")) · letzter Abgleich " + (stamp.isEmpty ? "ohne Beleg" : stamp))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -92,9 +93,6 @@ struct ReplicaOverview: View {
     }
 }
 
-private extension Dictionary where Key == String, Value == Any {
-    var selfHost: String { str("host") }
-}
 
 struct ThreadReview: View {
     @ObservedObject var desk: Desk

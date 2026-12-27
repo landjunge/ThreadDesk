@@ -197,9 +197,9 @@ struct TDGraph3D: View {
             for p in points.reversed() where viewport.contains(p.center) {
                 guard let node = page.byID[p.id] else { continue }
                 if selection != nil && selection != p.id && !neighbors.contains(p.id) { continue }
-                let rank = selection == p.id ? 2 : (node.kind == "project" || node.kind == "tool" ? 1 : 0)
+                let rank = selection == p.id ? 2 : (["area","project","task","decision","tool"].contains(node.kind) ? 1 : 0)
                 guard rank == priority else { continue }
-                let title = String(node.title.prefix(26)) + (node.title.dropFirst(26).isEmpty ? "" : "…")
+                let title = node.caption + String(node.title.prefix(26)) + (node.title.dropFirst(26).isEmpty ? "" : "…")
                 let width = min(size.width - 8, ceil((title as NSString).size(withAttributes: [.font: font]).width) + 12)
                 let left = max(4, min(size.width - width - 4, p.center.x - width / 2))
                 for top in [p.center.y + p.radius + 6, p.center.y - p.radius - 25] {

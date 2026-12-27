@@ -22,9 +22,17 @@ struct TDGraphNode: Identifiable {
         project = (metadata?["project_id"] as? String) ?? (metadata?["project_ids"] as? [String])?.first
     }
 
+    var caption: String {
+        let marker = ["project":"▣ ", "area":"▤ ", "task":"☐ ", "decision":"◇ "][kind] ?? ""
+        return (status == "unverified" ? "? " : "") + marker
+    }
+
     var symbol: String {
         switch kind {
         case "project": return "folder"
+        case "thread": return "text.bubble"
+        case "area": return "square.stack.3d.up"
+        case "question": return "questionmark"
         case "task": return "checkmark"
         case "decision": return "diamond"
         case "result": return "checkmark.seal"
@@ -71,6 +79,7 @@ struct TDGraphPage {
     let total: Int
     let next: Int?
     let truncated: Bool
+    let hintsTruncated: Bool
     let activityUnavailable: Bool
 
     init?(_ response: Any) {
@@ -97,6 +106,7 @@ struct TDGraphPage {
         total = data["total"] as? Int ?? nodes.count
         next = data["next_offset"] as? Int
         truncated = data["relations_truncated"] as? Bool == true
+        hintsTruncated = data["hints_truncated"] as? Bool == true
         activityUnavailable = data["activity_status"] as? String == "unavailable"
     }
 
@@ -105,6 +115,7 @@ struct TDGraphPage {
     func components() -> [[String]] {
         let sorted = nodes.sorted { a, b in
             if (a.kind == "project") != (b.kind == "project") { return a.kind == "project" }
+            if (a.kind == "area") != (b.kind == "area") { return a.kind == "area" }
             let lhs = neighbors[a.id]?.count ?? 0, rhs = neighbors[b.id]?.count ?? 0
             if lhs != rhs { return lhs > rhs }
             return (a.title, a.id) < (b.title, b.id)
@@ -237,12 +248,17 @@ struct TDGraphView: View {
     @State private var orbit = TDGraphOrbit()
     @State private var fitted = true
 
-    init(backend: Backend, onSelect: @escaping (String) -> Void) {
+    private let current: String
+    @State private var scope = "Projekte"
+    @State private var focus = ""
+
+    init(backend: Backend, current: String = "", onSelect: @escaping (String) -> Void) {
+        self.current = current
         self.backend = backend
         self.onSelect = onSelect
     }
 
-    private let kinds = ["project":"Projekt", "decision":"Entscheidung", "task":"Aufgabe", "result":"Ergebnis",
+    private let kinds = ["thread":"Thread", "area":"Projektbereich", "question":"Frage", "project":"Projekt", "decision":"Entscheidung", "task":"Aufgabe", "result":"Ergebnis",
                          "person":"Person", "agent":"Agent", "document":"Dokument", "tool":"Werkzeug",
                          "source":"Quelle", "workflow":"Ablauf", "whiteboard":"Whiteboard"]
     private let statuses: [String: String] = ["idea":"Idee", "candidate":"Kandidat", "proposed":"Vorgeschlagen", "confirmed":"Bestätigt",
@@ -257,6 +273,42 @@ struct TDGraphView: View {
     var body: some View {
         VStack(spacing: 8) {
             controls
+            HStack(spacing: 10) {
+                Picker("Inhalt", selection: Binding(get: { scope }, set: { value in
+                    scope = value
+                    focus = value == "Aktueller Thread" ? current : ""
+                    search = ""
+                    selection = nil
+                    change { $0 = TDGraphFilter() }
+                })) {
+                    Text("Projekte").tag("Projekte")
+                    if !current.isEmpty { Text("Aktueller Thread").tag("Aktueller Thread") }
+                    Text("Alle Quellen").tag("Alle Quellen")
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                if scope == "Projekte", let page, focus.isEmpty {
+                    Menu("Bereiche") {
+                        ForEach(page.nodes.filter { ["area","project"].contains($0.kind) }.sorted { $0.title < $1.title }) { node in
+                            Button(node.title) {
+                                search = ""
+                                focus = node.thread ?? ""
+                                change { $0 = TDGraphFilter(project: node.kind == "project" ? node.id : "") }
+                            }
+                        }
+                    }.fixedSize()
+                }
+                if !focus.isEmpty && scope != "Aktueller Thread" {
+                    Button("Fokus lösen") { focus = ""; change { $0 = TDGraphFilter() }; search = "" }
+                }
+                Spacer()
+                if scope != "Alle Quellen", let page {
+                    Label(String(page.nodes.filter { $0.kind == "task" }.count) + " Aufgaben", systemImage:"checkmark")
+                    Label(String(page.nodes.filter { $0.kind == "decision" }.count) + " Beschlüsse", systemImage:"diamond")
+                    if page.nodes.contains(where: { $0.status == "unverified" }) {
+                        Text("? Ungeprüft").foregroundStyle(.orange)
+                    }
+                    if page.hintsTruncated { Text("Auszug").foregroundStyle(.orange).help("Hinweise gekürzt. Im Thread stehen alle Quellen.") }
+                }
+            }.font(.caption)
             if let error {
                 Text(error).foregroundStyle(.orange).textSelection(.enabled)
             }
@@ -305,12 +357,13 @@ struct TDGraphView: View {
             Menu {
                 Picker("Typ", selection: Binding(get: { filter.kind }, set: { value in change { $0.kind = value } })) {
                     Text("Alle Typen").tag("")
-                    ForEach(kinds.keys.sorted(), id: \.self) { Text(kinds[$0] ?? $0).tag($0) }
+                    ForEach(kinds.keys.filter { scope != "Alle Quellen" || !["area","thread"].contains($0) }.sorted(), id: \.self) { Text(kinds[$0] ?? $0).tag($0) }
                 }
                 Picker("Status", selection: Binding(get: { filter.status }, set: { value in change { $0.status = value } })) {
                     Text("Alle Status").tag("")
                     ForEach(statuses.keys.sorted(), id: \.self) { Text(statuses[$0] ?? $0).tag($0) }
                 }
+                if scope == "Alle Quellen" {
                 Picker("Dateialter", selection: Binding(get: { filter.band }, set: { value in change { $0.band = value } })) {
                     Text("Jedes Alter").tag("")
                     Text("Bis 24 Stunden").tag("24h")
@@ -322,6 +375,7 @@ struct TDGraphView: View {
                 }
                 Picker("Farbe", selection: Binding(get: { filter.mode }, set: { value in change { $0.mode = value } })) {
                     ForEach(modes.keys.sorted(), id: \.self) { Text(modes[$0] ?? $0).tag($0) }
+                }
                 }
             } label: { Label(kinds[filter.kind] ?? "Filter", systemImage: filter == TDGraphFilter()
                               ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
@@ -348,7 +402,13 @@ struct TDGraphView: View {
         error = nil
         defer { if id == reloadID { loading = false } }
         do {
-            let response = try await filter.fetch(read: backend.read, call: backend.call)
+            let response: Any
+            if scope == "Alle Quellen" {
+                response = try await filter.fetch(read: backend.read, call: backend.call)
+            } else {
+                let path = filter.path.replacingOccurrences(of:"/api/graph/v2?",with:"/api/desktop/project-map?")
+                response = try await backend.read(path + "&focus=" + (focus.addingPercentEncoding(withAllowedCharacters:.alphanumerics) ?? ""))
+            }
             guard !Task.isCancelled, id == reloadID else { return }
             guard let updated = TDGraphPage(response) else {
                 error = "Die Graphdaten sind unvollständig."
@@ -397,6 +457,11 @@ struct TDGraphView: View {
         }
     }
 
+    private func relation(_ name: String) -> String {
+        ["part_of":"Teil von", "depends_on":"benötigt", "blocks":"blockiert", "source_thread":"aus Thread",
+         "parent":"Untergeordnet", "mention":"erwähnt", "related":"verwandt", "supersedes":"ersetzt"][name] ?? name
+    }
+
     private func inspector(_ node: TDGraphNode, _ page: TDGraphPage) -> some View {
         let edges = page.links.filter { $0.source == node.id || $0.target == node.id }
         return VStack(alignment: .leading, spacing: 5) {
@@ -405,6 +470,9 @@ struct TDGraphView: View {
                 Text(node.title).font(.headline).lineLimit(1).help(node.title).textSelection(.enabled)
                 Spacer()
                 if let thread = node.thread {
+                    if scope == "Projekte" && thread != focus {
+                        Button("Bereich zeigen") { focus = thread; search = ""; change { $0 = TDGraphFilter() } }
+                    }
                     Button("Thread öffnen") { onSelect(thread) }
                 }
                 Button { selection = nil } label: { Image(systemName: "xmark") }.help("Auswahl aufheben")
@@ -418,7 +486,7 @@ struct TDGraphView: View {
                         let edge = edges[i]
                         let outgoing = edge.source == node.id
                         if let other = page.byID[outgoing ? edge.target : edge.source] {
-                            Button((outgoing ? "→ " : "← ") + edge.kind + " · " + other.title) {
+                            Button((outgoing ? "→ " : "← ") + relation(edge.kind) + " · " + other.title) {
                                 select(other, focus: true)
                             }
                         }
@@ -427,6 +495,7 @@ struct TDGraphView: View {
                 Menu("Umfeld") {
                     if node.kind == "project" {
                         Button("Im Projekt") {
+                            if scope != "Alle Quellen" { scope = "Projekte"; focus = "" }
                             search = ""
                             change { $0 = TDGraphFilter(mode: filter.mode, project: node.id) }
                         }
@@ -578,7 +647,7 @@ struct TDGraphView: View {
             let related = chosen || neighbors.contains(node.id)
             let tone = node.color(mode: filter.mode)
             let rect = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
-            let shape = ["project", "agent", "person"].contains(node.kind)
+            let shape = ["project", "area", "agent", "person"].contains(node.kind)
                 ? Path(ellipseIn: rect) : Path(roundedRect: rect, cornerRadius: radius * 0.35)
             context.fill(shape, with: .color(Color(nsColor: .windowBackgroundColor)))
             context.fill(shape, with: .color(tone.opacity(radius < 9 ? 0.75 : 0.18)))
@@ -591,9 +660,9 @@ struct TDGraphView: View {
                 glyph.shading = .color(tone)
                 context.draw(glyph, in: rect.insetBy(dx: radius * 0.52, dy: radius * 0.52))
             }
-            guard radius >= 5 || related || node.kind == "project" else { continue }
+            guard radius >= 5 || related || ["project","area","decision"].contains(node.kind) else { continue }
             let count = max(8, min(24, Int(camera.scale * 18)))
-            let title = String(node.title.prefix(count)) + (node.title.dropFirst(count).isEmpty ? "" : "…")
+            let title = node.caption + String(node.title.prefix(count)) + (node.title.dropFirst(count).isEmpty ? "" : "…")
             let text = context.resolve(Text(title).font(.system(size: 11, weight: related ? .bold : .regular)))
             let measured = text.measure(in: CGSize(width: 350, height: 20))
             let box = CGRect(x: point.x - measured.width / 2, y: point.y + radius + 6,

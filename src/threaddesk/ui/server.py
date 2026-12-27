@@ -803,6 +803,14 @@ def create_app() -> FastAPI:
             request, "library_import.html", _ctx(request, {"library": catalog, **extra}),
         )
 
+    @app.get("/api/desktop/project-map")
+    def native_map(focus: str = "", query: str = "", kind: str = "", status: str = "",
+                   project_id: str = "", center: str = "", hops: int = 0, offset: int = 0):
+        from threaddesk.services.project_map import project_map
+        return JSONResponse(project_map(_svc(), focus=focus, query=query, kind=kind, status=status,
+                                        project_id=project_id, center=center, hops=hops, offset=max(0,offset)),
+                            headers={"Cache-Control": "no-store"})
+
     @app.get("/api/desktop/library")
     def native_library() -> JSONResponse:
         return JSONResponse(LibraryImporter(_svc().store).catalog(), headers={"Cache-Control": "no-store"})

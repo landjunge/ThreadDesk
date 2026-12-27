@@ -378,3 +378,14 @@ KiraBridge und das lokale Profil behalten ihre Ordner und Zugangsdaten.
 Der Serverstatus verwendet authentifizierte Abfragen über gespeicherte
 automatische HTTPS-Bindungen. Ein unbekannter Build bleibt überprüfbar.
 Für den [Standvergleich](DEPLOYMENT-CHECK.md) ist kein Datenabgleich nötig.
+
+### Projektkarte
+
+„Projekte“ zeigt echte Projektknoten und unterscheidet davon die aus
+übergeordneten Threads gebildeten Projektbereiche. „Bereiche“ fokussiert
+einen davon. „Aktueller Thread“ berücksichtigt zusätzlich dessen aktuelle
+Whiteboard-Hinweise. Ein Fragezeichen kennzeichnet ungeprüfte Textstellen.
+Die Auswahl zeigt Quelle, Revision und gerichtete Beziehungen. Über
+„Thread öffnen“ gelangt man zum Ursprung. Die Karte schreibt keine Knoten,
+Entscheidungen oder Dateiaktivitäten. „Alle Quellen“ verwendet weiterhin
+die vollständige Dokumentenkarte mit ihren Dateifiltern.

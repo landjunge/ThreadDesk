@@ -46,7 +46,7 @@ struct RootView: View {
             if desk.online {
                 switch desk.section {
                 case .threads: Workspace(desk: desk, showLeft: showLeft, showRight: showRight)
-                case .map: TDGraphView(backend: desk.backend) { desk.select($0) }.buttonStyle(Outline()).id(desk.generation)
+                case .map: TDGraphView(backend: desk.backend, current: desk.id) { desk.select($0) }.buttonStyle(Outline()).id(desk.generation)
                 default: Catalog(desk: desk, page: desk.section).id(desk.section)
                 }
             } else if desk.loading {

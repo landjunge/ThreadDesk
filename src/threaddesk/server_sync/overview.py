@@ -21,7 +21,7 @@ def overview(core, *, probe=False):
                      "project_id":config.get("project_id"), "automatic":bool(config.get("automatic")),
                      "revision":thread.revision,
                      **{k:status.get(k) for k in ("state","metadata_state","error","last_sync_at",
-                                                "metadata_conflict_count","local_revision")}}
+                                                "metadata_confirmed_at","metadata_conflict_count","local_revision")}}
             results.append(entry)
             if (not probe or (origin, config.get("token")) in servers or not config.get("automatic")
                     or not origin.startswith("https://") or not config.get("token")):
