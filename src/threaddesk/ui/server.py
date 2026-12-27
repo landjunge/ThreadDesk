@@ -1370,7 +1370,9 @@ def create_app() -> FastAPI:
         return workspace(request, {"notice": label})
 
     @app.get("/search", response_class=HTMLResponse)
-    def search_view(request: Request) -> HTMLResponse:
+    @app.get("/api/desktop/search", response_class=JSONResponse)
+    def search_view(request: Request) -> Response:
+        native = request.url.path == "/api/desktop/search"
         sort = _sort_name(request.query_params.get("sort") or "priority")
         query = _clip_query(request.query_params.get("q") or "")
         thread = _thread_filter(request.query_params.get("thread") or "")
@@ -1391,7 +1393,7 @@ def create_app() -> FastAPI:
         reference = re.fullmatch(r"(.+?)\s+#([1-9][0-9]{0,11})", query)
         if reference and query == raw and root is not None:
             choices = _numbered_entries(reference[1], int(reference[2]), thread)
-            if len(choices) == 1:
+            if len(choices) == 1 and not native:
                 result = choices[0]
                 parameters = urlencode({"thread": result["thread_id"], "entry": result["entry_id"]})
                 return RedirectResponse(f"/?{parameters}#wb-{result['entry_id']}", status_code=303)
@@ -1412,6 +1414,10 @@ def create_app() -> FastAPI:
             )
             more = _more_link(query, sort, thread or "", entry_next, thread_next)
             complete = entry_complete and thread_complete and not more and raw == query
+        if native:
+            return JSONResponse({"entries": choices or hits, "threads": threads, "more": more,
+                                 "rebuilding": mode == "rebuilding", "complete": complete},
+                                headers={"Cache-Control": "no-store"})
         lang = _language(request)
         register = _register(request)
         return templates.TemplateResponse(

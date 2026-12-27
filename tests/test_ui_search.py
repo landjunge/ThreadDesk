@@ -189,3 +189,20 @@ def test_rebuilding_is_a_quiet_hint(tmp_path, monkeypatch) -> None:
     assert "Index wird aufgebaut" in page.text
     assert 'role="alert"' not in page.text
     assert "Suche ist aus" not in page.text
+
+
+def test_swiftui_search_matches_visible_entries_and_threads(tmp_path, monkeypatch) -> None:
+    _thread(tmp_path, "threadalpha01", title="Alpha board", notes="Lavendelmarke im Thread")
+    _entry(tmp_path, "threadalpha01", "entryalpha001", "Lavendelmarke im Beitrag")
+    store = JsonStore(tmp_path)
+    SearchService(store, LocalFileOwnerPolicy(store.workspace_path)).set_enabled(True)
+    client = _client(monkeypatch, tmp_path)
+    response = client.get("/api/desktop/search?q=Lavendelmarke")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    hits = response.json()["entries"] + response.json()["threads"]
+    assert {hit["thread_id"] for hit in hits} == {"threadalpha01"}
+    assert any(hit.get("entry_id") == "entryalpha001" for hit in hits)
+    assert any(hit["field"] == "notes" and "im Thread" in hit["snippet"] for hit in hits)
+    _trash(tmp_path, "threadalpha01")
+    hidden = client.get("/api/desktop/search?q=Lavendelmarke").json()
+    assert hidden["entries"] == hidden["threads"] == []

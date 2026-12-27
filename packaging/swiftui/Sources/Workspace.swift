@@ -1,0 +1,260 @@
+import SwiftUI
+
+let accent = Color(red: 0.96, green: 0.59, blue: 0.77)
+let lilac = Color(red: 0.73, green: 0.63, blue: 0.98)
+struct Outline: ButtonStyle {
+    var selected = false
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.system(size: 12, weight: .medium))
+            .foregroundStyle(selected ? accent : Color.primary)
+            .padding(.horizontal, 10).frame(minHeight: 27)
+            .background(.primary.opacity(configuration.isPressed ? 0.13 : selected ? 0.05 : 0.015))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(accent.opacity(selected ? 0.5 : 0.22)))
+            .opacity(enabled ? 1 : 0.45).contentShape(Rectangle())
+    }
+}
+extension View {
+    func surface() -> some View {
+        padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+struct EmptyPanel: View {
+    let title: String
+    let icon: String
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 30)).foregroundStyle(lilac)
+            Text(title).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+private let types = ["note":"Notiz", "decision":"Entscheidung", "result":"Ergebnis", "task":"Aufgabe",
+                     "problem":"Problem", "question":"Frage", "progress":"Fortschritt", "claimed":"Übernommen"]
+private func dateText(_ row: Fields) -> String {
+    String(row.str("created_at").prefix(16)).replacingOccurrences(of: "T", with: " ")
+}
+
+struct Workspace: View {
+    @ObservedObject var desk: Desk
+    @State private var left = "Threads"
+    @State private var right = "Stand"
+    @State private var query = ""
+    @State private var adding = false
+    @State private var title = ""
+    @State private var child = false
+
+    var body: some View {
+        HSplitView {
+            sidebar.frame(minWidth: 216, idealWidth: 251, maxWidth: 390)
+            if desk.id.isEmpty {
+                EmptyPanel(title: "Mit einem neuen Thread beginnen", icon: "text.bubble").frame(minWidth: 390)
+            } else {
+                center.frame(minWidth: 390)
+            }
+            inspector.frame(minWidth: 245, idealWidth: 280, maxWidth: 440)
+        }.buttonStyle(Outline())
+    }
+
+    private func tabs(_ labels: [String], _ active: Binding<String>) -> some View {
+        HStack(spacing: 6) {
+            ForEach(labels, id: \.self) { name in
+                Button(name) { active.wrappedValue = name }.buttonStyle(Outline(selected: active.wrappedValue == name))
+            }
+        }.frame(maxWidth: .infinity).padding(.vertical, 11)
+    }
+
+    private var filtered: [Fields] {
+        desk.threads.filter {
+            (query.isEmpty || $0.str("title").localizedCaseInsensitiveContains(query) || $0.str("id").contains(query))
+                && (left != "Entwürfe" || !(desk.drafts[$0.str("id")] ?? "").isEmpty || desk.noteEdits[$0.selfID] != nil)
+        }
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            tabs(["Threads","Entwürfe"], $left)
+            HStack {
+                TextField("Titel oder ID", text: $query).textFieldStyle(.roundedBorder)
+                Button { adding.toggle() } label: { Image(systemName: "plus") }
+                    .help("Thread anlegen").keyboardShortcut("n")
+            }.padding(.horizontal, 12).padding(.bottom, 10)
+            if adding {
+                VStack(alignment: .leading) {
+                    TextField("Neuer Titel", text: $title)
+                    if !desk.id.isEmpty {
+                        Toggle("Unter „\(desk.thread.str("title"))“", isOn: $child).lineLimit(1)
+                    }
+                    Button("Anlegen") {
+                        desk.create(title, parent: child && !desk.id.isEmpty ? desk.id : nil) {
+                            title = ""; adding = false; child = false; query = ""; left = "Threads"
+                        }
+                    }.disabled(desk.loading || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.surface().padding(.horizontal, 10).padding(.bottom, 10)
+            }
+            Divider()
+            if filtered.isEmpty { EmptyPanel(title: "Keine \(left)", icon: "tray") }
+            else {
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(filtered, id: \.selfID) { row in
+                            let id = row.str("id")
+                            Button { desk.select(id) } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(row.str("title")).fontWeight(.medium).lineLimit(2)
+                                    HStack {
+                                        Text(id).monospaced()
+                                        Spacer()
+                                        if !(desk.drafts[id] ?? "").isEmpty || desk.noteEdits[id] != nil { Image(systemName: "pencil") }
+                                        Text(String(row.str("updated_at").prefix(10)))
+                                    }.font(.caption).foregroundStyle(.secondary)
+                                }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(lilac.opacity(desk.id == id ? 0.14 : 0), in: RoundedRectangle(cornerRadius: 8))
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain).disabled(desk.loading)
+                        }
+                    }.padding(7)
+                }
+            }
+            Divider()
+            Button("Whiteboards verwalten") { desk.show("/whiteboards") }.padding(11)
+        }
+    }
+
+    private var center: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(desk.thread.str("title")).font(.title2.bold()).lineLimit(2)
+                    Text("\(desk.id)  ·  \(desk.entries.count) Beiträge").font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
+                Spacer()
+                Button("Bearbeiten") { desk.show(desk.path) }
+            }.padding(15)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        if desk.entries.isEmpty { EmptyPanel(title: "Noch keine Beiträge", icon: "square.and.pencil") }
+                        ForEach(desk.entries, id: \.selfID) { row in
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack {
+                                    Text(types[row.str("entry_type")] ?? row.str("entry_type")).foregroundStyle(lilac)
+                                    Text(row.str("actor")).lineLimit(1)
+                                    Spacer()
+                                    Text(dateText(row)).foregroundStyle(.secondary)
+                                }.font(.callout.weight(.medium))
+                                Text(row.str("content")).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                            }.surface().id(row.selfID)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(accent.opacity(desk.focusEntry == row.selfID ? 0.5 : 0)))
+                        }
+                    }.padding(14)
+                }.task(id: desk.id + desk.focusEntry + (desk.entries.first?.selfID ?? "")) {
+                    await Task.yield()
+                    if let target = desk.focusEntry.isEmpty ? desk.entries.first?.selfID : desk.focusEntry {
+                        proxy.scrollTo(target, anchor: .top)
+                    }
+                }
+            }
+            Divider()
+            composer
+        }
+    }
+
+    private var composer: some View {
+        let id = desk.id
+        let text = desk.drafts[id] ?? ""
+        return VStack(spacing: 8) {
+            TextEditor(text: Binding(get: { desk.drafts[id] ?? "" }, set: { desk.drafts[id] = $0 }))
+                .scrollContentBackground(.hidden).frame(height: 64).padding(7)
+                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8)).accessibilityLabel("Beitrag")
+            HStack {
+                Picker("Art", selection: Binding(get: { desk.kinds[id] ?? "note" }, set: { desk.kinds[id] = $0 })) {
+                    ForEach(["note","task","decision","progress","result","problem","question"], id: \.self) { Text(types[$0]!).tag($0) }
+                }.labelsHidden().frame(width: 132)
+                Spacer()
+                Text("\(text.count) / 8000").font(.caption).foregroundStyle(.secondary)
+                Button("Eintragen") { desk.post() }.keyboardShortcut(.return, modifiers: .command)
+                    .disabled(desk.loading || text.count > 8000 || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }.padding(13)
+    }
+
+    private var inspector: some View {
+        VStack(spacing: 0) {
+            tabs(["Stand","Dateien","Verlauf"], $right)
+            Divider()
+            if !desk.id.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if right == "Stand" {
+                            let lines = desk.stand.dict("head").dict("lines")
+                            if !desk.stand.str("open_task").isEmpty { Text(desk.stand.str("open_task")).surface() }
+                            line("Was gilt", lines.dict("applies"))
+                            line(lines.dict("done")["completed"] as? Bool == true ? "Nachweislich erledigt" : "Letzter Ergebnisbeleg", lines.dict("done"))
+                            line("Nächster offener Schritt", lines.dict("next"))
+                            notes
+                        } else if right == "Dateien" {
+                            let files = desk.thread.dict("context")["files"] as? [String] ?? []
+                            if files.isEmpty { EmptyPanel(title: "Keine Dateien", icon: "doc") }
+                            ForEach(files.indices, id: \.self) { Text(files[$0]).textSelection(.enabled).surface() }
+                        } else {
+                            if desk.snapshots.isEmpty { EmptyPanel(title: "Keine Zwischenstände", icon: "clock") }
+                            ForEach(desk.snapshots, id: \.selfID) { row in
+                                VStack(alignment: .leading) {
+                                    Text(row.str("label")); Text(dateText(row)).foregroundStyle(.secondary)
+                                }.surface()
+                            }
+                        }
+                    }.padding(11)
+                }
+                Divider()
+                HStack {
+                    Button("Server-Sync") { desk.show("/threads/\(escaped(desk.id))/server-sync") }
+                    Button("Werkzeuge") { desk.show(desk.path) }
+                }.padding(11)
+            } else { Spacer() }
+        }
+    }
+
+    private var notes: some View {
+        let id = desk.id
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("Notizen").font(.headline)
+                Spacer()
+                if desk.noteEdits[id] == nil {
+                    Button("Bearbeiten") { desk.editNote() }
+                }
+            }
+            if desk.noteEdits[id] != nil {
+                TextEditor(text: Binding(get: { desk.noteEdits[id] ?? "" }, set: { desk.noteEdits[id] = $0 }))
+                    .frame(height: 130).disabled(desk.loading).accessibilityLabel("Notizen")
+                HStack {
+                    Button("Verwerfen") { desk.noteEdits[id] = nil }
+                    Button("Speichern") { desk.saveNote() }
+                }.disabled(desk.loading)
+            } else {
+                Text(desk.thread.dict("context").str("notes")).textSelection(.enabled)
+            }
+        }.surface()
+    }
+
+    private func line(_ title: String, _ row: Fields) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.callout.bold()).foregroundStyle(lilac)
+            Text(row.str("text").isEmpty ? "Kein eindeutiger Nachweis" : row.str("text")).textSelection(.enabled)
+            if row.str("state") == "changed" { Text("Seitdem geändert").foregroundStyle(.orange) }
+            if row.str("state") == "contradicted" { Text("Nicht erledigt").foregroundStyle(.orange) }
+            ForEach(row.rows("sources"), id: \.sourceID) { source in
+                Button("Beleg öffnen") { desk.focusEntry = source.sourceID }
+            }
+        }.surface()
+    }
+}
+extension Dictionary where Key == String, Value == Any {
+    var selfID: String { str("id") }
+    var sourceID: String { str("entry_id") }
+}

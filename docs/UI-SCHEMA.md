@@ -284,3 +284,45 @@ verlinkte Ziele und Beschlüsse. Sprachliche Hinweise zu Ersetzungen oder
 Verweisen bestätigen keine Gültigkeit. Die chronologische Sortierung bleibt
 verfügbar. Tests in `tests/test_ui_search_jump.py` und
 `tests/test_ui_search_jump_browser.py`.
+
+## Nativer Mac-Client in SwiftUI
+
+Der [SwiftUI-Client](../packaging/swiftui/Sources/App.swift) ist ein eigener
+Mac-Build ab macOS 13. Der bisherige Tauri-Build bleibt als Rückfallmöglichkeit
+und für die anderen Plattformen erhalten. Beide Mac-Clients verwenden dieselbe
+Bundle-ID, die lokale Instanzsperre, die von KiraBridge bestätigte Kontozuordnung
+und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration.
+
+- Der 100 pt hohe [Family-Kopf](../packaging/swiftui/Sources/FamilyHeader.swift)
+  enthält Wortmarke und Paketversion, sechs gleich große Icons und die
+  Produktnamen. Ein Klick übergibt den Fensterwechsel an KiraBridge. Orange
+  weist auf ein verfügbares kompatibles Release hin. Der Fenstermagnet sitzt
+  mittig in der macOS-Werkzeugleiste. Die Kürzel der drei alten Sammlungen
+  erscheinen in keiner der beiden Kopfzeilen.
+- „Lokal“ steht für den lokalen Dienst. „Server“ prüft bei automatischer
+  Synchronisation des ausgewählten Threads die Erreichbarkeit des konfigurierten
+  HTTPS-Hosts ohne Zugangsdaten. Grau steht für unbekannt. Die Anzeige sagt
+  nichts über die Anmeldung oder den letzten erfolgreichen Datenabgleich aus.
+- Die Arbeitsleiste öffnet Threads, Suche, Projekte, Wissenspool, Daten, Karte
+  oder Papierkorb. Links wechseln Threadliste und Entwürfe. Der mittlere Bereich
+  zeigt Beiträge mit den jüngsten zuerst. ⌘N öffnet die Anlage, ⌘↩ trägt ein.
+  Rechts liegen Stand mit Belegen, Notizen, Dateien und Zwischenstände.
+  Entwürfe bleiben im Speicher je Thread bis zum Profilwechsel oder App-Ende.
+- Die [Karte](../packaging/swiftui/Sources/GraphView.swift) verwendet den
+  Graphdienst für Filter, Zoom, Verschieben, Nachbarschaften und Threadwechsel.
+  Die Suche nutzt die bestehende Indizierung und die Seitennavigation über
+  GET /api/desktop/search. Schreibzugriffe laufen über den bestehenden
+  Befehlsdienst mit Arbeitsbereich, Revision und Vorgangskennung.
+- Erweiterte Formulare, darunter Projektbearbeitung, Server-Sync, Datensicherung
+  und Wiederherstellung, öffnen sich in einem [lokalen Blatt](../packaging/swiftui/Sources/LocalForms.swift)
+  mit flüchtigem WebKit-Speicher und ohne zweiten Produktkopf. Die native
+  Oberfläche ist deutsch. Die Sprachwahl der Formulare gilt für die Webansichten.
+  Die Tauri-spezifische Filmsteuerung ist im Swift-Build noch nicht portiert.
+
+Auf einem Intel-Mac mit den Desktop-Abhängigkeiten und PyInstaller in einer
+aktiven Python-Umgebung erzeugt `packaging/swiftui/build.sh "$HOME/td-build-$(date +%s)" --test`
+aus einem sauberen Checkout ein lokal signiertes App-Paket. Die Prüfungen in
+[Tests](../packaging/swiftui/Tests/) verwenden eigene temporäre Verzeichnisse,
+prüfen Header, Backend, Graph und den Schreibtisch in zwei Fensterbreiten.
+[Suchtests](../tests/test_ui_search.py) prüfen Treffer und Papierkorbausschluss.
+Der Build ändert weder die installierte App noch die Verteilung von Releases.
