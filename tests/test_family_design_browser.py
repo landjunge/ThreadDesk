@@ -388,7 +388,7 @@ def test_family_version_below_wordmark(design_browser, width, tmp_path):
                              (".brand-name", ".brand-build", ".td-magnet-toggle svg")]
         assert name["x"] == label["x"]
         assert label["y"] == name["y"] + name["height"] + 1
-        assert abs(icon["x"] + icon["width"]/2 - width/2) <= 0.5
+        assert icon["x"] + icon["width"]/2 == width/2
         assert not page.locator(".td-window-bar .brand-build").count()
         assert label["y"] + label["height"] < page.locator(".td-family-row").bounding_box()["y"]
         assert label["x"] + label["width"] < page.locator(".np-appbar-host").bounding_box()["x"]

@@ -106,7 +106,7 @@ export function mountMagnetToggle({host, api, locale = "de"} = {}) {
   const de = locale !== "en", doc = host.ownerDocument;
   const button = doc.createElement("button"); button.type = "button"; button.className = "td-magnet-toggle";
   const ns = "http://www.w3.org/2000/svg", svg = doc.createElementNS(ns, "svg");
-  svg.setAttribute("viewBox", "0 0 17 17"); svg.setAttribute("width", "17"); svg.setAttribute("height", "17");
+  svg.setAttribute("viewBox", "-0.5 -0.5 18 18"); svg.setAttribute("width", "18"); svg.setAttribute("height", "18");
   svg.setAttribute("aria-hidden", "true");
   const path = doc.createElementNS(ns, "path");
   path.setAttribute("d", "M4 10.5V6.5C4 .5 13 .5 13 6.5V10.5M4 13.1V15M13 13.1V15");
