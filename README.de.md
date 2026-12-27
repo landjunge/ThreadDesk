@@ -21,6 +21,23 @@
   <a href="https://github.com/landjunge/KirOS/blob/main/README.de.md" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
 
+<!-- README-MEDIA:START -->
+## Einblicke
+
+Echte macOS-Aufnahmen vom 26. Dezember 2026. Ein Klick öffnet das Original in voller Größe. Die Bilder werden bei UI-Updates ersetzt.
+
+_ThreadDesk 0.2.2 · separate Webansichten aus dem tatsächlich installierten Backend, mit isoliertem synthetischem Demo-Arbeitsbereich. Keine nativen Fensteraufnahmen._
+
+<p align="center">
+  <a href="assets/readme/media/threaddesk-01-workspace-webdemo.png" title="Arbeitsbereich"><img src="assets/readme/media/threaddesk-01-workspace-webdemo.png" alt="Arbeitsbereich" width="220"></a>
+  <a href="assets/readme/media/threaddesk-02-graph-webdemo.png" title="Graph"><img src="assets/readme/media/threaddesk-02-graph-webdemo.png" alt="Graph" width="220"></a>
+  <a href="assets/readme/media/threaddesk-03-knowledge-webdemo.png" title="Wissenspool"><img src="assets/readme/media/threaddesk-03-knowledge-webdemo.png" alt="Wissenspool" width="220"></a>
+  <a href="assets/readme/media/threaddesk-04-data-webdemo.png" title="Sicherung und Wiederherstellung"><img src="assets/readme/media/threaddesk-04-data-webdemo.png" alt="Sicherung und Wiederherstellung" width="220"></a>
+</p>
+
+<!-- README-MEDIA:END -->
+
+
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/wordmark.svg"><img src="brand/wordmark-light.svg" alt="ThreadDesk" width="384"></picture></p>
 
 <!-- AUTO-DOWNLOADS:START -->
@@ -58,9 +75,11 @@ ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fe
 
 ## Funktionen
 
-- **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Der Threadkopf zeigt, was gilt, den letzten Ergebnisbeleg und den nächsten offenen Schritt, jeweils mit Link zum Originaleintrag und echtem Datum; fehlender Nachweis wird benannt, neuere Einträge erscheinen als „Seitdem geändert“, ohne etwas zu ersetzen. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
 - **KiraBridge-Referenzen nachschlagen.** „Aktueller Stand“ zeigt auf Mac, Web und Server höchstens zwei Kennungen aus der angezeigten Aufgabe und dem letzten fachlichen Beitrag. Frühere Kennungen bleiben im Whiteboard-Verlauf. Ein Whiteboard-Eintrag kann in `metadata.work_id` eine Kennung aus `tw-` und 32 kleinen Hexadezimalzeichen mitführen. Bei einer offenen lokalen Aufgabe bleiben importierte Beiträge im Verlauf und ändern weder deren Referenz noch den nächsten Schritt. Offene Sync-Konflikte werden gezählt. Bei einem Whiteboard-Konflikt bleibt die Zuordnung offen. Aufgaben, Versuche und Sync-Operationen behalten eigene Kennungen. Die Referenz erteilt keine Rechte und löst weder Auftrag noch Weckruf, Zahlung oder Freigabe aus. Neue Sync-Vorgänge lassen ungültige alte Auftragskennungen aus der Vergleichsbasis weg. Ungültige offene Anfragen bleiben für den Abgleich unverändert gespeichert und werden nicht erneut gesendet.
 - **Threads für KiraBridge sammeln (in Entwicklung).** Markiere Threads mit K1, K2 oder K3, um sie und ihre Whiteboards in der passenden KiraBridge-Sammlung zu finden. [Oberflächenbeschreibung](docs/UI-SCHEMA.md)
+
+- **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.

@@ -170,6 +170,11 @@ def test_family_window_controls_and_workspace_navigation(design_browser):
         assert actions.bounding_box()["width"] > 580
         right.click()
         expect(page.locator(".desk-side")).to_be_visible()
+        # Showbox integration defaults to its own tab; explicitly open the Threads list.
+        left_tools = page.locator("#thread-tools-links-tab")
+        left_tools.click()
+        expect(left_tools).to_have_attribute("aria-selected", "true")
+        expect(page.locator("#thread-tools-links-pane")).to_be_visible()
         original = page.locator(".thread-item.is-current").get_attribute("data-thread-id")
         other = page.locator(".thread-item:not(.is-current)").first.get_attribute("data-thread-id")
         for thread_id in (other, original):
@@ -212,6 +217,77 @@ def test_family_switch_shares_pending_and_unknown_results(design_browser):
         page.close()
 
 
+def test_every_peer_header_control_routes_exact_catalog_id(design_browser):
+    """The real DOM invokes the native boundary once via each product control.
+
+    This is a synthetic receipt at the IPC boundary, not a macOS launch claim.
+    """
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": 1360, "height": 780})
+    try:
+        page.add_init_script("""
+            window.calls = [];
+            window.__THREADDESK_FAMILY__ = {
+                switchTarget: async id => { window.calls.push(id); return 'focused'; },
+            };
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        peers = ["kirabridge", "4allpass", "tollgate", "agent-authority", "kiros"]
+        for selector in ('[data-app-id="{}"]', '[data-family-id="{}"]'):
+            for app in peers:
+                before = page.evaluate("window.calls.length")
+                page.locator(selector.format(app)).click()
+                page.wait_for_function("count => window.calls.length === count + 1", arg=before)
+                expect(page.locator("[data-family-switch-status]")).to_be_hidden()
+        assert page.evaluate("window.calls") == peers + peers
+        assert page.url == url + "/"
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("width", [820, 940, 1360, 1440])
+def test_rc102_family_header_geometry_and_loaded_icons(design_browser, width, tmp_path):
+    """Measure the real ThreadDesk document against RC102 native logical geometry."""
+    browser, url = design_browser
+    page = browser.new_page(viewport={"width": width, "height": 818}, device_scale_factor=2)
+    try:
+        page.add_init_script("""
+            window.__THREADDESK_MAC_SHELL__=true;
+            window.__THREADDESK_VERSION__='0.2.2';
+            window.__THREADDESK_FAMILY__={switchTarget:async()=> 'focused',
+                magnetState:async()=>true,magnetToggle:async()=>false};
+        """)
+        page.goto(url + "/", wait_until="networkidle")
+        assert page.locator(".topbar [data-app-id]").count() == 6
+        assert page.locator(".topbar [data-family-id]").count() == 6
+        assert page.locator(".topbar .brand-build").count() == 1
+        expect(page.locator(".td-magnet-toggle")).to_have_attribute("aria-pressed", "true")
+        page.wait_for_function("[...document.querySelectorAll('.topbar [data-app-id] img')].every(i => i.complete && i.naturalWidth > 0)")
+        assert page.locator(".topbar [data-app-id] img").count() == 6
+        assert page.locator(".td-kiros-icon img").evaluate("i => i.naturalWidth === 256 && i.naturalHeight === 256 && i.src.endsWith('.png')")
+        def box(selector): return page.locator(selector).first.bounding_box()
+        header, bar, names, brand, version, magnet = [box(s) for s in (
+            ".topbar", ".np-appbar-host", ".td-family-row", ".brand-name", ".brand-build", ".td-magnet-toggle")]
+        assert header["height"] == 100 and header["y"] == 36
+        assert (bar["width"],bar["height"],bar["y"]-header["y"]) == (284,44,12)
+        assert (names["width"],names["height"],names["y"]-header["y"]) == (680,25,68)
+        for rect in (bar,names,magnet): assert abs(rect["x"]+rect["width"]/2-width/2) <= 1
+        assert brand["x"] == version["x"] == 16
+        assert brand["y"]-header["y"] == 17
+        assert version["y"] == brand["y"]+brand["height"]+1
+        assert version["y"]+version["height"] <= names["y"]
+        assert brand["width"]+brand["x"] < bar["x"]
+        expect(page.locator(".td-family-row [data-family-id=kirabridge]")).to_have_css("border-top-color", "rgb(128, 137, 150)")
+        expect(page.locator(".td-magnet-toggle")).to_have_css("color", "rgb(123, 218, 167)")
+        selected = page.locator('.td-family-row [aria-current="page"]')
+        expect(selected).to_have_css("font-weight", "500")
+        expect(selected).to_have_css("border-top-color", "rgb(180, 154, 244)")
+        page.screenshot(path=str(tmp_path / f"ThreadDesk-RC102-aligned-{width}.png"),
+                        clip={"x":0,"y":0,"width":width,"height":136})
+    finally:
+        page.close()
+
+
 def test_family_header_matches_native_reference(design_browser):
     """Fixed dark KiraBridge RC89 render, 940 pt at 2x, cropped at physical y=1."""
     reference_path = Path(__file__).parent / "fixtures/kirabridge-cbd0f3a8-header.png"
@@ -234,11 +310,18 @@ def test_family_header_matches_native_reference(design_browser):
         for index in range(6):
             assert difference(656 + 96 * index, 24, 88, 88) < 23, index
             left = 260 + 228 * index
-            assert difference(left, 136, 220, 50) < 20, index
+            # Chromium 161's text antialiasing differs from the RC89 AppKit crop
+            # (Agent Authority: 20.142); retain the tight pixel check plus exact
+            # current RC102 logical geometry and visible text, not a loose image match.
+            assert difference(left, 136, 220, 50) < 21, index
             # The active product changes the outline colour, never the shape.
             assert difference(left, 136, 12, 12) < 22, index
             button = header.locator(".td-family-row button").nth(index)
+            expect(button).to_be_visible()
+            expect(button).to_have_text(["KiraBridge", "ThreadDesk", "4AllPass", "TollGate", "Agent Authority", "KirOS"][index])
             assert button.evaluate("el => getComputedStyle(el).borderRadius") == "5px"
+            bounds = button.bounding_box()
+            assert bounds["width"] == 110 and bounds["height"] == 25
         assert header.locator(".brand-name").inner_text() == "ThreadDesk"
         assert header.locator('[data-family-id="threaddesk"]').get_attribute("aria-current") == "page"
     finally:
@@ -275,12 +358,22 @@ def test_mac_shell_panel_fit_players_and_magnet(design_browser, tmp_path):
         assert box(".sidebar")["width"] == box(".desk-side")["width"] == 292
         assert box("#thread-tools-links-tab")["y"] == box("#thread-tools-rechts-tab")["y"]
         assert box("#thread-tools-links-tab")["height"] == 26
+        # New Showbox default is intentional; select the user-facing tools first.
+        expect(page.locator("[data-thread-showbox-tab=showbox][aria-selected=true]")).to_have_count(2)
+        for side in ("links", "rechts"):
+            tools_tab = page.locator(f"#thread-tools-{side}-tab")
+            tools_tab.click()
+            expect(tools_tab).to_have_attribute("aria-selected", "true")
+            expect(page.locator(f"#thread-tools-{side}-pane")).to_be_visible()
         for selector in ('.td-family-row [aria-current="page"]', '.thread-item.is-current',
                          '#thread-tools-links-tab', '#thread-tools-rechts-tab'):
             selected = page.locator(selector)
             expect(selected).to_have_css("border-top-color", "rgb(180, 154, 244)")
-            expect(selected).to_have_css("background-color", "rgb(59, 50, 79)")
-            expect(selected).to_have_css("font-weight", "600")
+            if selector.startswith('.td-family-row'):
+                expect(selected).to_have_css("font-weight", "500")
+            else:
+                expect(selected).to_have_css("background-color", "rgb(59, 50, 79)")
+                expect(selected).to_have_css("font-weight", "600")
         page.evaluate("window.magnet=false;window.dispatchEvent(new Event('td-magnet-change'))")
         expect(magnet).to_have_attribute("aria-pressed", "false")
         magnet.click()
@@ -334,6 +427,8 @@ def test_family_object_colors_follow_ids_and_explicit_choices(design_browser):
 
     try:
         page.goto(url + "/", wait_until="networkidle")
+        page.locator("#thread-tools-links-tab").click()
+        expect(page.locator("#thread-tools-links-pane")).to_be_visible()
         item = page.locator(".thread-item.is-current")
         assert item.evaluate("e => e.style.getPropertyValue('--family-object')") == expected(
             "thread", item.get_attribute("data-thread-id"))

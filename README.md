@@ -21,6 +21,23 @@
   <a href="https://github.com/landjunge/KirOS#readme" title="KirOS"><img src="assets/readme/normalized/KirOS-small.svg" alt="KirOS" width="48" height="48"></a>
 </p>
 
+<!-- README-MEDIA:START -->
+## Screenshots
+
+Actual macOS screenshots from 26 December 2026. Image previews open the full-size originals. The screenshots will be replaced as the UI is updated.
+
+_ThreadDesk 0.2.2 · separate web views from the actual installed backend, with an isolated synthetic demo workspace. Not native window screenshots._
+
+<p align="center">
+  <a href="assets/readme/media/threaddesk-01-workspace-webdemo.png" title="Workspace"><img src="assets/readme/media/threaddesk-01-workspace-webdemo.png" alt="Workspace" width="220"></a>
+  <a href="assets/readme/media/threaddesk-02-graph-webdemo.png" title="Graph"><img src="assets/readme/media/threaddesk-02-graph-webdemo.png" alt="Graph" width="220"></a>
+  <a href="assets/readme/media/threaddesk-03-knowledge-webdemo.png" title="Knowledge"><img src="assets/readme/media/threaddesk-03-knowledge-webdemo.png" alt="Knowledge" width="220"></a>
+  <a href="assets/readme/media/threaddesk-04-data-webdemo.png" title="Backup and restore"><img src="assets/readme/media/threaddesk-04-data-webdemo.png" alt="Backup and restore" width="220"></a>
+</p>
+
+<!-- README-MEDIA:END -->
+
+
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/wordmark.svg"><img src="brand/wordmark-light.svg" alt="ThreadDesk" width="384"></picture></p>
 
 <!-- AUTO-DOWNLOADS:START -->
@@ -57,6 +74,8 @@ ThreadDesk can be used on its own. In the Family it keeps the shared context, [K
 **ThreadDesk is local project memory for AI-assisted work.** Keep decisions, files and current progress together. When you return to a project, the thread shows where to pick up, even after the original chat has ended.
 
 ## Features
+
+In development source, the Showboxes add Films (a random demo every minute: general ones and the app's own), Help, News and Extras next to campaigns. Published installers do not include this yet.
 
 The graph overview adjusts to the space available when the inspector opens. The 3D view uses the selected interface language.
 
@@ -145,10 +164,12 @@ Die Graphübersicht passt sich beim Öffnen des Inspektors an den verfügbaren P
 
 | Stand | Verfügbarkeit |
 | --- | --- |
-| **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
+| **Veröffentlicht** | Der veröffentlichte Installer ist für Intel-Macs. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
 | **Entwicklungsstand** | Der 3D-Graph übernimmt die gewählte Sprache. Kleine Gruppen erscheinen kompakt, damit verbundene Knoten beim Zoomen erreichbar bleiben. Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Die optionalen Showboxen links und rechts verwenden im Browser und in der Mac-App dieselbe Wiedergabe. Details und Grenzen stehen in der technischen Dokumentation. |
 | **Graph im Quellcode** | Wähle in 2D oder 3D einen Knoten aus, um seine Nachbarn hervorzuheben. In 3D drehst du die Ansicht durch Ziehen und verschiebst sie mit Alt und Ziehen. Ein Klick auf eine Datei im Inspektor öffnet die Vorschau. Das Ordnersymbol zeigt die Bibliothekskopie im Dateimanager. |
 | **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
+
+Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
 
 Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
 

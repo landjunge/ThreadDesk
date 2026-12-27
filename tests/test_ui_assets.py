@@ -65,7 +65,7 @@ def test_public_pages_never_link_to_a_feature_branch(page: Path) -> None:
 STYLESHEETS = sorted((Path(__file__).resolve().parents[1]
                       / "src" / "threaddesk" / "ui" / "static").glob("*.css"))
 
-FONT_SIZE = re.compile(r"font-size:\s*([^;]+);|font:\s*[^;]*?(\d[\d.]*(?:px|rem|em))")
+FONT_SIZE = re.compile(r"font-size:\s*([^;}]+)(?:;|(?=}))|font:\s*[^;}]*?(\d[\d.]*(?:px|rem|em))")
 RADIUS = re.compile(r"border-radius:\s*([^;]+);")
 # Ausnahmen gelten fuer eine STELLE, nicht fuer einen Wert. Sonst erlaubt
 # "999px ist ok" jedem Knopf, wieder rund zu werden — genau das ist beim
@@ -95,7 +95,7 @@ def _declarations(pattern):
             if not value:
                 continue
             opening = text.rfind("{", 0, match.start())
-            start = text.rfind("}", 0, opening) + 1
+            start = max(text.rfind("}", 0, opening), text.rfind("{", 0, opening)) + 1
             selector = " ".join(text[start:opening].split())
             found.append((sheet.name, text[:match.start()].count("\n") + 1,
                           value, selector))
@@ -111,9 +111,19 @@ def test_at_most_four_font_sizes() -> None:
     allowed = {"var(--text-sm)", "var(--text-base)", "var(--text-lg)",
                "var(--text-xl)", "var(--np-meta)", "var(--np-body)",
                "var(--np-heading)", "var(--np-title)"}
+    # Exact approved family build label and independently responsive story player.
+    # No global value exceptions: each size is confined to its own CSS selector.
+    exceptions = {("five-tool-host.css", ".topbar .brand-build", "11px")}
+    exceptions.update(("showbox-family.css", selector, value) for selector, value in {
+        (".fs-story", "13px"), (".fs-brand,.fs-title", "11px"),
+        (".fs-brand,.fs-title", "10px"), (".fs-copy,.fs-answer", "clamp(15px,6cqi,20px)"),
+        (".fs-question", "clamp(21px,9cqi,34px)"), (".fs-question", "19px"),
+        (".fs-status", "12px"), (".fs-buttons .sf-button", "12px"),
+        (".fs-route", "12px"), (".fs-intro summary", "14px"),
+    })
     offenders = [f"{sheet}:{line}: {value}  ({selector})"
                  for sheet, line, value, selector in _declarations(FONT_SIZE)
-                 if value not in allowed]
+                 if value not in allowed and (sheet, selector, value) not in exceptions]
     assert not offenders, (
         "Schriftgröße außerhalb der vier Tokens:\n" + "\n".join(offenders))
 

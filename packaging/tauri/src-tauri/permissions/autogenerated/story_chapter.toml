@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-story-chapter"
+description = "Enables the story_chapter command without any pre-configured scope."
+commands.allow = ["story_chapter"]
+
+[[permission]]
+identifier = "deny-story-chapter"
+description = "Denies the story_chapter command without any pre-configured scope."
+commands.deny = ["story_chapter"]

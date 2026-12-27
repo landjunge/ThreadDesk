@@ -8,11 +8,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStderr, ChildStdout, Command, Stdio},
-    sync::{
-        atomic::AtomicBool,
-        mpsc,
-        Arc, Mutex,
-    },
+    sync::{atomic::AtomicBool, mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -45,7 +41,12 @@ struct FamilyHost {
 
 fn owned_main(window: &tauri::WebviewWindow, host: &FamilyHost) -> Result<(), String> {
     if window.label() != "main"
-        || window.url().map_err(|_| "Window identity unavailable")?.origin().ascii_serialization() != host.origin
+        || window
+            .url()
+            .map_err(|_| "Window identity unavailable")?
+            .origin()
+            .ascii_serialization()
+            != host.origin
     {
         return Err("Magnet is restricted to the owned local main window".into());
     }
@@ -71,6 +72,52 @@ fn magnet_toggle(
 ) -> Result<bool, String> {
     owned_main(&window, &host)?;
     Ok(magnet.toggle(&window)?.enabled)
+}
+
+// Fixed local continuation, with no user or vault data and no app activation.
+fn chapter_marker(op: &str, product: &str, next: &str) -> Option<String> {
+    use std::io::Read;
+    let base = std::path::PathBuf::from(std::env::var_os("HOME")?)
+        .join("Library/Application Support/KirasShowbox");
+    match op {
+        "read" => {
+            let mut token = String::new();
+            std::fs::File::open(base.join(product))
+                .ok()?
+                .take(37)
+                .read_to_string(&mut token)
+                .ok()?;
+            (!token.is_empty()
+                && token.len() <= 36
+                && token.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-'))
+            .then_some(token)
+        }
+        "complete" => {
+            std::fs::create_dir_all(&base).ok()?;
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos();
+            let temp = base.join(format!(".{product}-{stamp}"));
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&temp)
+                .ok()?;
+            std::io::Write::write_all(&mut file, stamp.to_string().as_bytes()).ok()?;
+            std::fs::rename(temp, base.join(next)).ok()?;
+            None
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn story_chapter(window: tauri::WebviewWindow, host: tauri::State<'_, FamilyHost>, op: String) -> Option<String> {
+    if window.label() != "main" || window.url().ok()?.origin().ascii_serialization() != host.origin {
+        return None;
+    }
+    chapter_marker(&op, "threaddesk", "kiros")
 }
 
 #[tauri::command]
@@ -330,6 +377,22 @@ fn read_ready_line(mut stdout: ChildStdout, timeout: Duration) -> Result<String,
 }
 
 /// Only the host's own child may announce the address, and only loopback.
+/// The only links the window hands to the default browser: Family sources on GitHub.
+fn is_family_source(url: &tauri::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("github.com")
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path().starts_with("/landjunge/")
+}
+
+fn open_in_browser(url: &str) {
+    if let Ok(mut child) = Command::new("/usr/bin/open").arg(url).spawn() {
+        thread::spawn(move || child.wait());
+    }
+}
+
 fn validate_ready_url(line: &str) -> Result<tauri::Url, String> {
     let address = line
         .strip_prefix("THREADDESK_URL ")
@@ -467,7 +530,7 @@ fn show_startup_error(message: &str) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![family_switch, magnet_state, magnet_toggle])
+        .invoke_handler(tauri::generate_handler![family_switch, story_chapter, magnet_state, magnet_toggle])
         .setup(|app| {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let owner = {
@@ -582,7 +645,7 @@ fn main() {
                     .local(false).window("main").remote(format!("{}/*", origin))
                     .permission("core:window:allow-start-dragging")
                     .permission("core:window:allow-internal-toggle-maximize")
-                    .permission("allow-family-switch").permission("allow-magnet-state").permission("allow-magnet-toggle"))
+                    .permission("allow-family-switch").permission("allow-story-chapter").permission("allow-magnet-state").permission("allow-magnet-toggle"))
                     .map_err(|error| error.to_string())?;
                 app.manage(FamilyHost { origin: origin.clone(), home: app.path().home_dir().map_err(|error| error.to_string())?, busy: Arc::new(AtomicBool::new(false)) });
                 let magnet = magnet::host::manage(
@@ -592,6 +655,12 @@ fn main() {
                 );
                 let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                     .on_navigation(move |destination| destination.origin().ascii_serialization() == origin)
+                    .on_new_window(|destination, _| {
+                        if is_family_source(&destination) {
+                            open_in_browser(destination.as_str());
+                        }
+                        tauri::webview::NewWindowResponse::Deny
+                    })
                     .initialization_script(r#"
                       if (window === window.top) Object.defineProperty(window, '__THREADDESK_FAMILY__', {
                         value:Object.freeze({
@@ -733,6 +802,21 @@ mod tests {
     }
 
     #[test]
+    fn only_family_sources_on_github_open_in_the_browser() {
+        let family = |url: &str| super::is_family_source(&url.parse().unwrap());
+        assert!(family("https://github.com/landjunge/ThreadDesk/pull/188"));
+        for refused in [
+            "http://github.com/landjunge/ThreadDesk",
+            "https://github.com/other/x",
+            "https://u@github.com/landjunge/x",
+            "https://github.com.example.org/landjunge/x",
+            "file:///landjunge/x",
+        ] {
+            assert!(!family(refused), "{refused}");
+        }
+    }
+
+    #[test]
     fn workspace_is_the_home_store() {
         let home = std::env::var_os("HOME").expect("HOME");
         assert_eq!(
@@ -777,7 +861,10 @@ mod tests {
             classify_backend_line("Traceback (most recent call last):"),
             Some("backend_traceback")
         );
-        assert_eq!(classify_backend_line("whiteboard note with profile text"), None);
+        assert_eq!(
+            classify_backend_line("whiteboard note with profile text"),
+            None
+        );
         assert_eq!(classify_backend_line("api_key=abc123"), None);
         assert_eq!(classify_backend_line("{\"secret\":\"x\"}"), None);
     }
@@ -926,7 +1013,10 @@ mod tests {
         let handle = drain_stderr(stderr, Arc::clone(&log));
         let status = child.wait().expect("child exit");
         handle.join().expect("drain join");
-        assert!(status.success(), "child must exit despite the full log pipe");
+        assert!(
+            status.success(),
+            "child must exit despite the full log pipe"
+        );
         let size = std::fs::metadata(&path).expect("log metadata").len();
         assert!(size <= 4096, "log grew past cap: {size}");
         assert!(size > 0, "log should contain classified codes");
@@ -983,7 +1073,11 @@ mod tests {
         let mut file = open_private_log(&path).expect("log");
         let _ = writeln!(file, "diagnostic");
         let file_mode = std::fs::metadata(&path).expect("file").permissions().mode() & 0o777;
-        let dir_mode = std::fs::metadata(&log_dir).expect("dir").permissions().mode() & 0o777;
+        let dir_mode = std::fs::metadata(&log_dir)
+            .expect("dir")
+            .permissions()
+            .mode()
+            & 0o777;
         assert_eq!(file_mode, 0o600);
         assert_eq!(dir_mode, 0o700);
         let _ = std::fs::remove_dir_all(&dir);

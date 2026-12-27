@@ -1,5 +1,8 @@
 import { mountShowbox } from "./showbox.mjs";
+import { firstStory } from "./family-story.mjs";
+import { mountFamilyShowbox } from "./showbox-family.mjs";
 
+const initialStory = firstStory("threaddesk");
 function initializeChannel(toggle) {
   const side = toggle.dataset.threadShowboxToggle;
   const preferenceKey = `threaddesk.showbox.${side}.enabled`;
@@ -10,7 +13,7 @@ function initializeChannel(toggle) {
   const campaignImport = setting("import");
   const campaignStatus = setting("import-status");
   const preferences = toggle.closest("details");
-  let selectedTab = "tools";
+  let selectedTab = initialStory ? "showbox" : "tools";
   const desktop = window.__THREADDESK_MAC_SHELL__;
   const activeKey = `threaddesk.showbox.${side}.selected`;
   if (desktop) {
@@ -24,6 +27,7 @@ function initializeChannel(toggle) {
   }
   let mountedHost;
   let player;
+  let family;
   let lastCampaignList;
   let explicitCampaign;
 
@@ -67,21 +71,29 @@ function initializeChannel(toggle) {
     const host = enabled ? setting("host") : null;
     if (host === mountedHost) return;
 
-    player?.destroy();
+    family?.destroy();
+    player = undefined;
     mountedHost = host;
     explicitCampaign = null;
-    player = host ? mountShowbox(host, {
+    family = host ? mountFamilyShowbox(host, {
+      side,
+      onChapter: () => { if (toggle.checked) { selectedTab = "showbox"; showSelectedTab(); } },
+      app: "threaddesk",
+      locale: document.documentElement.lang,
+      baseUrl: host.dataset.showboxBaseUrl,
+      mountProgram: (container, programOpen) => (player = mountShowbox(container, {
       app: "threaddesk",
       seite: side,
       baseUrl: host.dataset.showboxBaseUrl,
       locale: document.documentElement.lang,
-      canSync: () => selectedTab === "showbox"
+      canSync: () => (selectedTab === "showbox" && programOpen())
         || (preferences.open && campaignSettings.matches(":focus-within")),
       onStatus: ({ selection }) => {
         if (mountedHost !== host) return;
         explicitCampaign = selection;
         queueMicrotask(updateCampaignSettings);
       },
+      })),
     }) : undefined;
     updateCampaignSettings();
   }

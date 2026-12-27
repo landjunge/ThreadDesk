@@ -32,6 +32,57 @@ Fehler/unklare JSON-Antworten sind kein Erfolg, kein Navigieren oder Blind-Repla
 Der bisherige HTTP-Adapter bleibt für ausdrücklich konfigurierte Browserziele
 bestehen; er belegt keinen nativen Fenstermodus.
 
+### ThreadDesk native-host appearance (RC102 reference)
+
+The macOS host consumes the same logical-point measurements as KiraBridge
+`a49234968063d83537ff37aa03e357b83955dd0d`, `FamilyComponents.swift`,
+`FamilyShell.swift` and `FamilyViewSupport.swift`: a 100-point header,
+16-point outside padding; six 44×44 icon hit areas with 4-point gaps (284 wide),
+32-point original art, top 12; six 110×25 name buttons with 4-point gaps
+(680 wide), top 68; wordmark 28 bold, version 11 directly below, 1-point gap.
+The toolbar is separate; its Magnet is centered at every measured window width.
+The dark base palette and medium label weights match the native compact controls;
+selected Family name buttons use the same 18% accent tint and accent outline.
+ThreadDesk's approved own wordmark colors are unchanged. Service-specific native
+controls are not copied as nonfunctional look-alikes. Connection/error signals
+of the pinned portable appbar remain honest.
+
+The sixth icon is an explicit 256-pixel PNG raster of the approved original
+`kiros-product-icon.svg` (SHA-256 `4397e2df9045bbae1aa0f646f04e321dfe8cee8e21d6587150265b813f78dd3d`),
+which is byte-identical to the RC102 asset converted by `sips` for AppKit.
+Raster SHA-256 `8b925b395d6479f48b7499fdee692e1b96662d708d5c9ff14819667a7bef4a04`
+(Chromium 158, 256×256 transparent rendering of that SVG; no redesigned artwork).
+This avoids requiring nested SVG data-image decoding in the native WebView.
+Browser regression measures the six decoded icons, six names, version placement,
+Magnet and click routing at 820, 940, 1360 and 1440 logical pixels. This is
+not a claim that the installed macOS WebView or peer focus was live-tested.
+
+### Installed Family registration / Installierte Family-Registrierung
+
+A working header click does not guarantee broker admission. A rejected switch
+with `family_registry_invalid` may affect **every** peer at once while local
+controls (including Magnet) still work. The native ThreadDesk adapter deliberately
+reports a known rejection as `failed`; it must not retry or fall back to opening
+unregistered apps. Read-only diagnosis uses the installed broker:
+
+```text
+kirabridge --principal local family path-check TARGET
+kirabridge --principal local family registration
+```
+
+The latter only prints a disabled registration template. Compare with the existing
+owner-managed `family-windows.json` (regular file, mode 0600) at the active config
+path. A policy file change during an install/config migration changes the hash
+bound into registration even when the automatic grants, roots, principal and
+registered app identities have not changed. Before declaring an update complete,
+verify the paths/IDs, exact current policy and unchanged admission semantics;
+if only the validated policy hash changed, the owner can explicitly refresh the
+existing registration with a backup. Never silently widen grants, select a
+duplicate app copy, enable an absent registration, or reuse a stale hash. An
+unreviewed or changed permission/identity remains denied. Recheck each target
+and then perform real source-app clicks; a green path-check alone does not prove
+window focus, geometry, launch or a peer connection.
+
 Native Fünferintegration und installierte Laufzeit sind separat abzunehmen.
 
 ## Öffnungsfrist und ursprünglicher Versuch (1.2.2)
