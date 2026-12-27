@@ -3274,9 +3274,11 @@ name = "threaddesk-tauri"
 version = "0.2.2"
 dependencies = [
  "libc",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+ "uuid",
 ]
 
 [[package]]
