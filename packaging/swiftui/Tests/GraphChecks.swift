@@ -39,6 +39,18 @@ struct GraphChecks {
         let overlap = [TDGraphOrbit.Point(id: "back", center: .zero, radius: 5, depth: 12),
                        TDGraphOrbit.Point(id: "front", center: .zero, radius: 4, depth: 3)]
         precondition(TDGraphOrbit.hit(.zero, in: overlap) == "front")
+        precondition(TDGraphOrbit.hit(.zero, in: overlap, label: "back") == "front")
+        precondition(TDGraphOrbit.hit(CGPoint(x: 8, y: 1), in: overlap, label: "caption") == "caption")
+        let footprints = TDGraphFootprints(overlap)
+        precondition(!footprints.clear(CGRect(x: -70, y: -3, width: 65, height: 19)))
+        precondition(footprints.clear(CGRect(x: -70, y: 10, width: 110, height: 19)))
+        var clicks = GraphInput.ClickSequence()
+        precondition(clicks.finish("0", count: 1, page: page) == ("0", false))
+        precondition(clicks.finish("4", count: 2, page: page) == ("0", true))
+        precondition(clicks.finish("2", count: 1, page: page) == ("2", false))
+        precondition(clicks.finish(nil, count: 2, page: page) == ("2", true))
+        precondition(clicks.finish("9", count: 1, page: page) == ("9", false))
+        precondition(clicks.finish("0", count: 2, page: lone) == ("0", false))
         precondition(TDGraphOrbit.hit(CGPoint(x: 18, y: 1), in: overlap) == nil)
         precondition(TDGraphPage(["nodes": [nodes[0],nodes[0]], "relations": []]) == nil)
         precondition(TDGraphPage(["error": "broken"]) == nil)

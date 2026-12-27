@@ -105,14 +105,45 @@ struct TDGraphOrbit {
         }.sorted { ($0.depth, $0.id) > ($1.depth, $1.id) }
     }
 
-    static func hit(_ location: CGPoint, in points: [Point]) -> String? {
+    static func hit(_ location: CGPoint, in points: [Point], label: String? = nil) -> String? {
         var closest: String?, gap: CGFloat = 6
         for p in points.reversed() {
             let d = hypot(location.x - p.center.x, location.y - p.center.y) - p.radius
             if d <= 0 { return p.id }
             if d < gap { gap = d; closest = p.id }
         }
-        return closest
+        return label ?? closest
+    }
+}
+
+/// Reserve projected node footprints before placing captions. Index on both
+/// axes to avoid comparing every candidate caption to all 1,000 nodes.
+struct TDGraphFootprints {
+    private var cells: [SIMD2<Int>: [CGRect]] = [:]
+
+    init(_ points: [TDGraphOrbit.Point]) {
+        for p in points {
+            let r = p.radius + 2
+            let rect = CGRect(x: p.center.x - r, y: p.center.y - r, width: r * 2, height: r * 2)
+            for x in Self.indices(rect.minX, rect.maxX) {
+                for y in Self.indices(rect.minY, rect.maxY) {
+                    cells[SIMD2(x, y), default: []].append(rect)
+                }
+            }
+        }
+    }
+
+    private static func indices(_ lo: CGFloat, _ hi: CGFloat) -> ClosedRange<Int> {
+        Int(floor(lo / 32))...Int(floor(hi / 32))
+    }
+
+    func clear(_ box: CGRect) -> Bool {
+        for x in Self.indices(box.minX, box.maxX) {
+            for y in Self.indices(box.minY, box.maxY) {
+                if cells[SIMD2(x, y)]?.contains(where: { $0.intersects(box) }) == true { return false }
+            }
+        }
+        return true
     }
 }
 
@@ -132,8 +163,9 @@ struct TDGraph3D: View {
             Canvas { context, bounds in
                 draw(points, labels: labels, in: &context, size: bounds)
             }
-            .overlay(GraphInput(hit: { location in
-                labels.first { $0.box.contains(location) }?.id ?? TDGraphOrbit.hit(location, in: points)
+            .overlay(GraphInput(page: page, hit: { location in
+                let label = labels.first { $0.box.contains(location) }?.id
+                return TDGraphOrbit.hit(location, in: points, label: label)
             }, zoom: { factor, cursor in
                 orbit.zoom(factor, around: CGSize(width: cursor.x - size.width / 2, height: cursor.y - size.height / 2))
             }, drag: { _, delta in
@@ -156,6 +188,7 @@ struct TDGraph3D: View {
     private func labels(_ points: [TDGraphOrbit.Point], in size: CGSize) -> [Caption] {
         let neighbors = selection.flatMap { page.neighbors[$0] } ?? []
         let maximum = max(4, min(35, Int(size.width * size.height / 18000)))
+        let footprints = TDGraphFootprints(points)
         var result: [Caption] = []
         let font = NSFont.systemFont(ofSize: 11, weight: .medium)
         let viewport = CGRect(origin: .zero, size: size)
@@ -171,7 +204,7 @@ struct TDGraph3D: View {
                 let left = max(4, min(size.width - width - 4, p.center.x - width / 2))
                 for top in [p.center.y + p.radius + 6, p.center.y - p.radius - 25] {
                     let box = CGRect(x: left, y: top, width: width, height: 19)
-                    guard top > 1, box.maxY < size.height - 34,
+                    guard top > 1, box.maxY < size.height - 34, footprints.clear(box),
                           !result.contains(where: { $0.box.insetBy(dx: -3, dy: -2).intersects(box) }) else { continue }
                     result.append(Caption(id: p.id, title: title, box: box))
                     if result.count >= maximum { return result }

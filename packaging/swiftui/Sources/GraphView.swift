@@ -523,7 +523,7 @@ struct TDGraphView: View {
             Canvas { context, bounds in
                 render(page, in: &context, size: bounds)
             }
-            .overlay(GraphInput(hit: hit, zoom: zoom, drag: { id, delta in
+            .overlay(GraphInput(page: page, hit: hit, zoom: zoom, drag: { id, delta in
                 fitted = false
                 if let id, var p = positions[id] {
                     p.x += delta.width / camera.scale
@@ -610,6 +610,21 @@ struct TDGraphView: View {
 
 /// Keep wheel and pinch events inside the graph, including their precise cursor anchor.
 struct GraphInput: NSViewRepresentable {
+    let page: TDGraphPage
+
+    // Opening the inspector after the first click resizes both maps. Keep
+    // AppKit's click sequence bound to the first node, even if it moved.
+    struct ClickSequence {
+        private var first: String?
+
+        mutating func finish(_ hit: String?, count: Int, page: TDGraphPage) -> (String?, Bool) {
+            let previous = first
+            first = count == 1 ? hit : nil
+            if count == 2, let previous, page.byID[previous] != nil { return (previous, true) }
+            return (hit, false)
+        }
+    }
+
     let hit: (CGPoint) -> String?
     let zoom: (CGFloat, CGPoint) -> Void
     let drag: (String?, CGSize) -> Void
@@ -625,6 +640,7 @@ struct GraphInput: NSViewRepresentable {
         private var last = CGPoint.zero
         private var dragged = false
         private var target: String?
+        private var clicks = ClickSequence()
 
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { true }
@@ -646,7 +662,12 @@ struct GraphInput: NSViewRepresentable {
             last = p
         }
         override func mouseUp(with event: NSEvent) {
-            if start != nil && !dragged { actions?.click(target, event.clickCount == 2) }
+            if start != nil && !dragged, let actions {
+                let (id, focus) = clicks.finish(target, count: event.clickCount, page: actions.page)
+                actions.click(id, focus)
+            } else {
+                clicks = ClickSequence()
+            }
             start = nil
             target = nil
         }

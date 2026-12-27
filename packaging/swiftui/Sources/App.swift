@@ -43,7 +43,7 @@ struct RootView: View {
                     Button { desk.section = page } label: {
                         Text(page == .map ? "Karte 2D / 3D" : page.rawValue)
                             .font(.system(size: 12, weight: .medium))
-                            .frame(width: 118, height: 25)
+                            .frame(width: 110, height: 25)
                             .background(shape.fill(Color(red: 37/255, green: 40/255, blue: 46/255)))
                             .overlay(shape.strokeBorder(selected ? lilac.opacity(0.5) : Color(red: 128/255, green: 137/255, blue: 150/255)))
                             .contentShape(Rectangle())
@@ -134,7 +134,7 @@ struct RootView: View {
     var body: some Scene {
         Window("ThreadDesk", id: "desk") {
             RootView(desk: desk).onAppear { desk.refresh(); desk.account(NSApp.isActive) }
-        }.defaultSize(width: 1300, height: 825).windowToolbarStyle(.unifiedCompact)
+        }.defaultSize(width: 1300, height: 825).windowToolbarStyle(.unifiedCompact(showsTitle: false))
             .commands {
                 CommandGroup(replacing: .newItem) {
                     Button("Neu laden") { desk.refresh() }.keyboardShortcut("r").disabled(desk.loading)

@@ -256,7 +256,6 @@ private final class HeaderState: ObservableObject {
     private var nextLookup: [HeaderProduct: Date] = [:]
 
     func connect(_ host: NSWindow) {
-        host.titleVisibility = .hidden
         guard !headerIsolated, window !== host else { return }
         window = host
         let controller = FamilyWindowMagnet(window: host, initialFrame: host.frame,
