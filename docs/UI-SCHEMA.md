@@ -297,7 +297,9 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   enthält Wortmarke und Paketversion, sechs gleich große Icons und die
   Produktnamen. Ein Klick übergibt den Fensterwechsel an KiraBridge. Orange
   weist auf ein verfügbares kompatibles Release hin. Der Fenstermagnet sitzt
-  mittig in der macOS-Werkzeugleiste. Die Kürzel der drei alten Sammlungen
+  mittig in der macOS-Werkzeugleiste. Rechts führt das Zahnrad zum Server-Sync
+  des ausgewählten Threads. Daneben lassen sich die beiden Seitenleisten auf
+  dem Schreibtisch unabhängig voneinander ein- und ausblenden. Die Kürzel der drei alten Sammlungen
   erscheinen in keiner der beiden Kopfzeilen.
 - „Lokal“ steht für den lokalen Dienst. „Server“ prüft bei automatischer
   Synchronisation des ausgewählten Threads die Erreichbarkeit des konfigurierten
@@ -310,6 +312,10 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   Entwürfe bleiben im Speicher je Thread bis zum Profilwechsel oder App-Ende.
 - Die [Karte](../packaging/swiftui/Sources/GraphView.swift) verwendet den
   Graphdienst für Filter, Zoom, Verschieben, Nachbarschaften und Threadwechsel.
+  „Karte 2D / 3D“ öffnet die Auswahl 2D, [3D](../packaging/swiftui/Sources/Graph3D.swift)
+  und Liste. Die Ansichten teilen Daten, Filter und Auswahl. Ziehen dreht die
+  räumliche Ansicht, ⌥ und Ziehen verschiebt sie. Bei überlappenden Kugeln
+  trifft der Klick den vordersten Knoten.
   Die Suche nutzt die bestehende Indizierung und die Seitennavigation über
   GET /api/desktop/search. Schreibzugriffe laufen über den bestehenden
   Befehlsdienst mit Arbeitsbereich, Revision und Vorgangskennung.

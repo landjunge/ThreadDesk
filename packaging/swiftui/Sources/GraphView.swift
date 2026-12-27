@@ -102,7 +102,7 @@ struct TDGraphPage {
 
     // Visit each component from its project or busiest node. Project metadata affects
     // proximity only. Only server-supplied relations are drawn or used for navigation.
-    func positions() -> [String: CGPoint] {
+    func components() -> [[String]] {
         let sorted = nodes.sorted { a, b in
             if (a.kind == "project") != (b.kind == "project") { return a.kind == "project" }
             let lhs = neighbors[a.id]?.count ?? 0, rhs = neighbors[b.id]?.count ?? 0
@@ -127,11 +127,15 @@ struct TDGraphPage {
             }
             groups.append(queue)
         }
+        return groups.sorted { $0.count > $1.count }
+    }
+
+    func positions() -> [String: CGPoint] {
         // Pack circular clusters into rows. Ring spacing leaves room for labels.
         let rowWidth = max(2, sqrt(CGFloat(nodes.count) * 2.2))
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
         var result: [String: CGPoint] = [:]
-        for group in groups.sorted(by: { $0.count > $1.count }) {
+        for group in components() {
             var rings = 0
             while 1 + 3 * rings * (rings + 1) < group.count { rings += 1 }
             let width = CGFloat(2 * rings + 1)
@@ -226,7 +230,11 @@ struct TDGraphView: View {
     @State private var camera = TDGraphCamera()
     @State private var selection: String?
     @State private var size = CGSize.zero
-    @State private var list = false
+    private enum Display { case flat, space, list }
+    @State private var display = Display.flat
+    @State private var lastMap = Display.flat
+    @State private var space = TDGraphSpace()
+    @State private var orbit = TDGraphOrbit()
     @State private var fitted = true
 
     init(backend: Backend, onSelect: @escaping (String) -> Void) {
@@ -254,7 +262,15 @@ struct TDGraphView: View {
             }
             ZStack {
                 if let page, !page.nodes.isEmpty {
-                    if list { nodeList(page) } else { map(page) }
+                    switch display {
+                    case .list: nodeList(page)
+                    case .flat: map(page)
+                    case .space:
+                        TDGraph3D(page: page, space: space, orbit: $orbit, mode: filter.mode, selection: selection) { id, focus in
+                            guard let id, let node = page.byID[id] else { selection = nil; return }
+                            select(node, focus: focus)
+                        }
+                    }
                 } else if !loading && error == nil {
                     Text("Keine Knoten gefunden").foregroundStyle(.secondary)
                 }
@@ -274,6 +290,13 @@ struct TDGraphView: View {
 
     private var controls: some View {
         HStack(spacing: 6) {
+            Picker("Kartenansicht", selection: $display) {
+                Text("2D").tag(Display.flat)
+                Text("3D").tag(Display.space)
+                Text("Liste").tag(Display.list)
+            }
+            .pickerStyle(.segmented).labelsHidden().controlSize(.regular).fixedSize()
+            .onChange(of: display) { if $0 != .list { lastMap = $0 } }
             TextField("Graph durchsuchen", text: $search)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { search = String(search.prefix(200)); change { $0.query = search } }
@@ -303,8 +326,6 @@ struct TDGraphView: View {
             } label: { Label(kinds[filter.kind] ?? "Filter", systemImage: filter == TDGraphFilter()
                               ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
             .fixedSize()
-            Button { list.toggle() } label: { Image(systemName: list ? "point.3.connected.trianglepath.dotted" : "list.bullet") }
-                .accessibilityLabel(list ? "Graph anzeigen" : "Knoten als Liste anzeigen").help(list ? "Graph anzeigen" : "Knoten als Liste anzeigen")
             Button { reloadID = UUID() } label: { Image(systemName: "arrow.clockwise") }
                 .accessibilityLabel("Graph aktualisieren").help("Graph aktualisieren").disabled(loading)
         }
@@ -317,6 +338,7 @@ struct TDGraphView: View {
         filter = next
         fitted = true
         positions = [:]
+        orbit = TDGraphOrbit()
         page = nil
         reloadID = UUID()
     }
@@ -334,6 +356,8 @@ struct TDGraphView: View {
             }
             var layout = updated.positions()
             if Set(layout.keys) == Set(positions.keys) { layout = positions }
+            space = TDGraphSpace(updated)
+            if let target = orbit.target, updated.byID[target] == nil { orbit = TDGraphOrbit() }
             positions = layout
             if let selection, updated.byID[selection] == nil { self.selection = nil }
             page = updated
@@ -345,6 +369,10 @@ struct TDGraphView: View {
 
     private func select(_ node: TDGraphNode, focus: Bool) {
         selection = node.id
+        if focus && display == .space {
+            orbit.focus(node.id, in: space)
+            return
+        }
         if focus, let point = positions[node.id] {
             fitted = false
             camera.scale = max(camera.scale, 1)
@@ -355,8 +383,8 @@ struct TDGraphView: View {
     private func nodeList(_ page: TDGraphPage) -> some View {
         List(page.nodes) { node in
             Button {
-                selection = node.id
-                list = false
+                display = lastMap
+                select(node, focus: true)
             } label: {
                 HStack {
                     Image(systemName: node.symbol).foregroundStyle(node.color(mode: filter.mode))
@@ -444,23 +472,30 @@ struct TDGraphView: View {
                 Image(systemName: "exclamationmark.triangle").help("Dateiaktivität nicht verfügbar")
             }
             Text(modes[filter.mode] ?? "").foregroundStyle(.secondary).lineLimit(1)
-            if !list {
+            if display != .list {
                 Button { zoom(0.8, middle) } label: { Image(systemName: "minus") }.accessibilityLabel("Verkleinern").help("Verkleinern")
-                Text("\(Int((camera.scale * 100).rounded())) %").monospacedDigit()
+                Text("\(Int(((display == .space ? orbit.scale : camera.scale) * 100).rounded())) %").monospacedDigit()
                 Button { zoom(1.25, middle) } label: { Image(systemName: "plus") }.accessibilityLabel("Vergrößern").help("Vergrößern")
                 Button { fit() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Alles einpassen").help("Alles einpassen")
-                Button { positions = page.positions(); fit() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
-                    .accessibilityLabel("Neu anordnen").help("Neu anordnen")
+                if display == .space {
+                    Button { orbit = TDGraphOrbit() } label: { Image(systemName: "rotate.3d") }
+                        .accessibilityLabel("Kamera zurücksetzen").help("Kamera zurücksetzen")
+                } else {
+                    Button { positions = page.positions(); fit() } label: { Image(systemName: "point.3.connected.trianglepath.dotted") }
+                        .accessibilityLabel("Neu anordnen").help("Neu anordnen")
+                }
             }
         }.font(.caption)
     }
 
     private func fit() {
+        if display == .space { orbit.fit(); return }
         fitted = true
         camera.fit(positions, in: size)
     }
 
     private func zoom(_ factor: CGFloat, _ point: CGPoint) {
+        if display == .space { orbit.zoom(factor); return }
         fitted = false
         camera.zoom(factor, at: point)
     }
@@ -574,7 +609,7 @@ struct TDGraphView: View {
 }
 
 /// Keep wheel and pinch events inside the graph, including their precise cursor anchor.
-private struct GraphInput: NSViewRepresentable {
+struct GraphInput: NSViewRepresentable {
     let hit: (CGPoint) -> String?
     let zoom: (CGFloat, CGPoint) -> Void
     let drag: (String?, CGSize) -> Void

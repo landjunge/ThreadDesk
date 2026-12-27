@@ -30,17 +30,26 @@ private final class Reachability: NSObject, URLSessionTaskDelegate {
 struct RootView: View {
     @ObservedObject var desk: Desk
     @State private var server: Bool?
+    @State private var showLeft = true
+    @State private var showRight = true
     @Environment(\.scenePhase) private var phase
     var body: some View {
         VStack(spacing: 0) {
             FamilyHeader(local: desk.online, server: server, busy: desk.loading) { desk.refresh() }
-            Divider()
-            HStack(spacing: 7) {
+            HStack(spacing: 4) {
                 ForEach(SectionID.allCases, id: \.self) { page in
-                    Button { desk.section = page } label: { Label(page.rawValue, systemImage: page.symbol) }
-                        .buttonStyle(Outline(selected: desk.section == page))
+                    let selected = desk.section == page
+                    let shape = RoundedRectangle(cornerRadius: 5)
+                    Button { desk.section = page } label: {
+                        Text(page == .map ? "Karte 2D / 3D" : page.rawValue)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 118, height: 25)
+                            .background(shape.fill(Color(red: 37/255, green: 40/255, blue: 46/255)))
+                            .overlay(shape.strokeBorder(selected ? lilac.opacity(0.5) : Color(red: 128/255, green: 137/255, blue: 150/255)))
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
                 }
-            }.disabled(!desk.online || desk.loading).padding(.vertical, 10)
+            }.disabled(!desk.online || desk.loading).frame(height: 32)
             Divider()
             if !desk.error.isEmpty {
                 HStack {
@@ -52,7 +61,7 @@ struct RootView: View {
             }
             if desk.online {
                 switch desk.section {
-                case .threads: Workspace(desk: desk)
+                case .threads: Workspace(desk: desk, showLeft: showLeft, showRight: showRight)
                 case .map: TDGraphView(backend: desk.backend) { desk.select($0) }.buttonStyle(Outline()).id(desk.generation)
                 default: Catalog(desk: desk, page: desk.section).id(desk.section)
                 }
@@ -76,6 +85,15 @@ struct RootView: View {
         }.frame(minWidth: 950, minHeight: 610)
         .background(Color(red: 26/255, green: 28/255, blue: 32/255))
         .preferredColorScheme(.dark)
+        .toolbar {
+            ToolbarItemGroup(placement: .automatic) {
+                Button { desk.show("/sync") } label: { Image(systemName: "gearshape") }
+                    .help("Server-Sync einstellen").accessibilityLabel("Server-Sync einstellen")
+                    .disabled(!desk.online || desk.loading || desk.id.isEmpty)
+                sidebarButton(left: true, visible: $showLeft)
+                sidebarButton(left: false, visible: $showRight)
+            }
+        }
         .sheet(item: $desk.form, onDismiss: { desk.finishTools() }) { route in
             if route.path.hasPrefix("/showbox?") { Showbox(section: "story") }
             else { NativeTools(desk: desk, route: route) }
@@ -92,6 +110,12 @@ struct RootView: View {
         }
         .onChange(of: phase) { desk.account($0 == .active) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.backend.stop() }
+    }
+    private func sidebarButton(left: Bool, visible: Binding<Bool>) -> some View {
+        let title = (left ? "Linke" : "Rechte") + " Seitenleiste " + (visible.wrappedValue ? "ausblenden" : "einblenden")
+        return Button { visible.wrappedValue.toggle() } label: {
+            Image(systemName: left ? "sidebar.left" : "sidebar.right")
+        }.disabled(!desk.online || desk.section != .threads).help(title).accessibilityLabel(title)
     }
 }
 

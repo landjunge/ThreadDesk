@@ -39,6 +39,8 @@ private func dateText(_ row: Fields) -> String {
 
 struct Workspace: View {
     @ObservedObject var desk: Desk
+    let showLeft: Bool
+    let showRight: Bool
     @State private var left = "Threads"
     @State private var right = "Stand"
     @State private var query = ""
@@ -50,13 +52,13 @@ struct Workspace: View {
 
     var body: some View {
         HSplitView {
-            sidebar.frame(minWidth: 216, idealWidth: 251, maxWidth: 390)
+            if showLeft { sidebar.frame(minWidth: 216, idealWidth: 251, maxWidth: 390) }
             if desk.id.isEmpty {
                 EmptyPanel(title: "Mit einem neuen Thread beginnen", icon: "text.bubble").frame(minWidth: 390)
             } else {
                 center.frame(minWidth: 390)
             }
-            inspector.frame(minWidth: 245, idealWidth: 280, maxWidth: 440)
+            if showRight { inspector.frame(minWidth: 245, idealWidth: 280, maxWidth: 440) }
         }.buttonStyle(Outline())
     }
 

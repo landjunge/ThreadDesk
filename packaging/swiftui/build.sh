@@ -45,7 +45,7 @@ if [[ "${2:-}" == --test ]]; then
     cp -R "$res/Showbox" "$out/"
     compile "$ui"/Sources/{FamilyHeader,FamilyMagnet}.swift "$ui/Tests/HeaderTest.swift" -o "$out/HeaderTest"
     TD_SWIFT_TEST_HOME="$out" "$out/HeaderTest"
-    compile "$ui"/Sources/{Backend,GraphView}.swift "$ui/Tests/GraphChecks.swift" -o "$out/GraphChecks"
+    compile "$ui"/Sources/{Backend,GraphView,Graph3D}.swift "$ui/Tests/GraphChecks.swift" -o "$out/GraphChecks"
     "$out/GraphChecks"
     compile "$ui/Sources/Backend.swift" "$ui/Tests/BackendTests.swift" -o "$out/BackendTests"
     compile "$ui/Sources/Backend.swift" "$ui/Tests/DataTests.swift" -o "$out/DataTests"

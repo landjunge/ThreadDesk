@@ -1,4 +1,4 @@
-// Build with Sources/{Backend,GraphView}.swift. Optional input is a graph.query JSON result.
+// Build with Sources/{Backend,GraphView,Graph3D}.swift. Optional input is a graph.query JSON result.
 import Foundation
 
 @main
@@ -32,6 +32,14 @@ struct GraphChecks {
         validate(page)
         let reversed = TDGraphPage(["nodes": Array(nodes.reversed()), "relations": Array(links.reversed())])!
         precondition(page.positions() == reversed.positions())
+        let space = TDGraphSpace(page)
+        precondition(space.positions == TDGraphSpace(reversed).positions)
+        precondition(Set(space.positions.values.map { $0.z }).count > 10)
+        precondition(Set(space.positions.values).count == 1000)
+        let overlap = [TDGraphOrbit.Point(id: "back", center: .zero, radius: 5, depth: 12),
+                       TDGraphOrbit.Point(id: "front", center: .zero, radius: 4, depth: 3)]
+        precondition(TDGraphOrbit.hit(.zero, in: overlap) == "front")
+        precondition(TDGraphOrbit.hit(CGPoint(x: 18, y: 1), in: overlap) == nil)
         precondition(TDGraphPage(["nodes": [nodes[0],nodes[0]], "relations": []]) == nil)
         precondition(TDGraphPage(["error": "broken"]) == nil)
         let partial = TDGraphPage(["nodes": [nodes[0]], "relations": links, "activity_status": "unavailable"])!
@@ -65,7 +73,41 @@ struct GraphChecks {
         } catch is URLError {}
     }
 
+    static func validate3D(_ graph: TDGraphPage) {
+        let space = TDGraphSpace(graph)
+        var orbit = TDGraphOrbit()
+        let size = CGSize(width: 720, height: 440)
+        let viewport = CGRect(origin: .zero, size: size)
+        let first = orbit.project(space, size: size)
+        precondition(first.count == graph.nodes.count)
+        precondition(first.allSatisfy { $0.depth > 0 && viewport.contains($0.center) })
+        let front = first.last!
+        precondition(TDGraphOrbit.hit(front.center, in: first) == front.id)
+        orbit.drag(CGSize(width: 80, height: -30), panning: false)
+        let rotated = orbit.project(space, size: size)
+        precondition(rotated.allSatisfy { viewport.contains($0.center) })
+        if first.count > 1 {
+            precondition(rotated.map { $0.center } != first.map { $0.center })
+            precondition(rotated.map { $0.depth } != first.map { $0.depth })
+        }
+        let anchor = rotated[0]
+        orbit.zoom(2.5, around: CGSize(width: anchor.center.x - 360, height: anchor.center.y - 220))
+        let zoomed = orbit.project(space, size: size)[0]
+        precondition(abs(zoomed.center.x - anchor.center.x) < 0.0001)
+        precondition(abs(zoomed.center.y - anchor.center.y) < 0.0001)
+        orbit.focus(front.id, in: space)
+        orbit.drag(CGSize(width: 0, height: 500), panning: false)
+        orbit.drag(CGSize(width: 20, height: 10), panning: true)
+        let focused = orbit.project(space, size: size)
+        precondition(focused.allSatisfy { $0.depth > 0 })
+        precondition(focused.first { $0.id == front.id }?.center == CGPoint(x: 380, y: 230))
+        orbit.fit()
+        precondition(orbit.target == nil && orbit.scale == 1 && orbit.pan == .zero)
+        precondition(orbit.project(space, size: size).allSatisfy { viewport.contains($0.center) })
+    }
+
     static func validate(_ graph: TDGraphPage) {
+        validate3D(graph)
         let points = graph.positions()
         precondition(points.count == graph.nodes.count)
         var distinct = Set<String>()

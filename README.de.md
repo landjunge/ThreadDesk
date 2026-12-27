@@ -109,7 +109,7 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ## Installation
 
-**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
+**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Oben rechts blendest du die Seitenleisten einzeln aus. Unter „Karte 2D / 3D“ wechselst du zwischen Fläche, räumlicher Ansicht und Liste. Ziehen dreht die 3D-Karte, ⌥ und Ziehen verschiebt sie. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
 
 1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
 2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
