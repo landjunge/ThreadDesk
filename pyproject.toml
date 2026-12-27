@@ -30,7 +30,7 @@ server = ["fastapi>=0.110", "uvicorn>=0.54", "httpx>=0.27"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-threaddesk = ["_build_info.json", "ui/templates/**/*.html", "ui/static/*"]
+threaddesk = ["_build_info.json", "ui/templates/**/*.html", "ui/static/*", "ui/static/hilfe/*"]
 "threaddesk.server_sync" = ["web/*"]
 
 [tool.pytest.ini_options]
