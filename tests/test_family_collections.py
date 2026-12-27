@@ -141,22 +141,25 @@ def test_stored_library_attachment_is_found_without_a_graph_projection(desk, tmp
     assert projected == expected
 
 
-def test_original_ui_form_and_board_show_same_mark(tmp_path, monkeypatch):
+def test_hidden_collection_controls_keep_existing_api_and_metadata(tmp_path, monkeypatch):
     monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
     monkeypatch.setenv("THREADDESK_STORAGE", "json")
     service = ThreadService(JsonStore(tmp_path))
     board = WhiteboardService(service).create("Board with collections")["thread"]
     client = TestClient(create_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
     response = client.get("/?thread=" + board["id"])
-    assert 'aria-pressed="false">K2</button>' in response.text
+    assert 'family-mark-' not in response.text
+    assert '/family-mark' not in response.text
     csrf = re.search(r'name="threaddesk-csrf" content="([a-f0-9]+)"', response.text)[1]
     route = f"/threads/{board['id']}/family-mark"
     form = {"operation_id": "ui-mark", "expected_revision": board["revision"], "slot": "K2", "marked": "true"}
     assert client.post(route, data=form).status_code == 403
     marked = client.post(route, data={**form, "csrf_token": csrf})
-    assert marked.status_code == 200 and 'aria-pressed="true">K2</button>' in marked.text
+    assert marked.status_code == 200 and 'family-mark-' not in marked.text
+    assert '/family-mark' not in marked.text
     assert service.get(board["id"]).family_slots == ("K2",)
-    assert re.search(r'<span aria-label="[^"]+ K2">K2</span>', client.get("/whiteboards").text)
+    assert not re.search(r'<span aria-label="[^"]+ K2">K2</span>', client.get("/whiteboards").text)
+    assert _read(McpBridge(service), 'td_family__workspace__list', {'slot': 'K2'})['items'][0]['id'] == board['id']
 
 
 def test_exact_original_route_binds_workspace_thread_and_view(desk, tmp_path, monkeypatch):

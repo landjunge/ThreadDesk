@@ -63,7 +63,7 @@ Offline-Nachweise finden sich in `tests/test_server_sync_work_reference.py`,
 - Der Sprachenkatalog steuert Deutsch und Englisch sowie Klartext und Fachsprache. Zustandsanzeigen brauchen aussagekräftigen Text zusätzlich zur Farbe. Der rohe Threadstatus `idea` in der deutschen Ansicht ist ein beobachteter Ist-Fall. Eine von der Oberfläche angezeigte Rückgabe, eine ausdrückliche Ergebnisentscheidung und die Abnahme des gesamten Auftrags bleiben getrennte Zustände. Eine unklare Schreibantwort behält ihren sichtbaren Status bis zur Klärung der ursprünglichen Anfrage.
 
 - Während ein Datei- oder Metadatenabgleich die Projektbindung belegt, weist die Desktop-Synchronisierung das Speichern der Konfiguration sofort mit HTTP 409 ab. Der lesbare Bindungsstatus bleibt verfügbar.
-- Die KiraBridge-Sammlungen K1, K2 und K3 lassen sich im Kopf des aktiven Threads unabhängig umschalten. `aria-pressed` kennzeichnet die Auswahl. Die Whiteboard-Liste zeigt die Markierungen desselben Threads. Die Auswahl ist Arbeitsbereichsmetadatum und verwendet den vorhandenen revisionsgebundenen Thread-Schreibweg. Raumrollen und Dateifreigaben bleiben davon unabhängig.
+- Die internen KiraBridge-Sammlungsmarkierungen bleiben als Arbeitsbereichsmetadaten erhalten. Sie erscheinen nicht als K1/K2/K3-Schaltflächen im Threadkopf oder als Markierungen in der Whiteboard-Liste. Die bestehenden revisionsgebundenen Schnittstellen, Raumrollen und Dateifreigaben bleiben unverändert.
 
 Die lesenden Befehle `family.workspace.list` und `family.links.list` verwenden den
 vorhandenen autorisierten Befehlsdienst für den exakten Arbeitsbereich. Sie liefern
