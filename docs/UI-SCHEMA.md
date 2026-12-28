@@ -389,3 +389,22 @@ Die Auswahl zeigt Quelle, Revision und gerichtete Beziehungen. Über
 „Thread öffnen“ gelangt man zum Ursprung. Die Karte schreibt keine Knoten,
 Entscheidungen oder Dateiaktivitäten. „Alle Quellen“ verwendet weiterhin
 die vollständige Dokumentenkarte mit ihren Dateifiltern.
+
+### KirOS-Aufträge im Whiteboard
+
+Die bestehenden Whiteboard-Einträge zeigen Aufgaben, Fortschritt, Rückfragen,
+Probleme und Ergebnisse von KirOS. Die Befehle `worker.context`, `worker.event`
+und `worker.status` verwenden dieselben Daten. Die Richtung der Spiegelbindung
+ist lokal → Server. Der Client prüft die Ziel-ID und den Kontext-Hash auf
+beiden autorisierten Geräten und wählt vor dem ersten Schreiben einen
+gemeinsamen Eigentümer. Die Revisionen dürfen sich unterscheiden.
+
+Die Zuweisung hält die ursprüngliche Revision fest. Empfang und Übernahme
+einer Änderung sind getrennte Ereignisse. Eine Verifizierung verweist auf
+ein Ergebnis und einen externen Beleg. Das Whiteboard dokumentiert die
+Meldung, die Prüfung des Belegs erfolgt im aufrufenden System. Eine neue
+Generation benötigt ein bestätigtes Ende durch Abbruch oder Fehler und den
+letzten Zwischenstand, ersatzweise die Endmeldung. Auf dem Spiegel bleiben
+die importierten Meldungen schreibgeschützt für die Worker-Befehle.
+
+Prüfnachweis für beide Speicherarten in `tests/test_worker_commands.py`.
