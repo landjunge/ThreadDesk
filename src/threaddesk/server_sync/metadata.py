@@ -70,15 +70,98 @@ def _portable_references(metadata):
         metadata.pop('bridge_work_id', None)
 
 
+# Workflow drafts contain native IDs, source excerpts from other projects and
+# local review evidence. They are never authority on a different replica.
+_LOCAL_WORKFLOW = frozenset({
+    'sources', 'topic', 'skills', 'criteria', 'order', 'previous_orders', 'result',
+    'review', 'template_id', 'template_revision', 'step_index',
+})
+_EDIT_REFS = ('entry_id', 'previous_entry_id')
+
+
+def _project_corrections(board, *, temporary=(), local=None, by_id=None):
+    """Project stored history only. Never normalize incoming or pending requests.
+
+    Both checkpoint and live copies use portable identities, independent of
+    stored direction or timestamp. A correction cannot outlive its original's
+    visibility. A missing predecessor with a known permanent original instead
+    makes the correction and its successors inert.
+    """
+    from collections import defaultdict
+    children = defaultdict(set)
+    hidden = set(temporary)
+    inert = set()
+    suffixes = {key.rsplit(':', 1)[-1] for key in board}
+    if by_id is not None:
+        suffixes.update(by_id)
+    replicas = replica_ids(local.values()) if local is not None else {}
+    for origin, entry in board.items():
+        metadata = entry.get('metadata') if isinstance(entry, dict) else None
+        marker = metadata.get('whiteboard_edit') if isinstance(metadata, dict) else None
+        if not isinstance(marker, dict) or origin in hidden:
+            continue
+        target = {}
+        for field in _EDIT_REFS:
+            ref = marker.get(field)
+            if not isinstance(ref, str):
+                raise SyncError("Invalid correction references")
+            legacy = legacy_target(origin, ref)
+            if local is not None:
+                native = local_reference(local[origin], ref, by_id, replicas)
+                key = by_id.get(native)
+            else:
+                key = legacy or ref
+                if legacy and ref in board:
+                    raise SyncError("Unresolved correction requires local reconciliation")
+            if key not in board:
+                # A short legacy reference is safe to classify as missing only
+                # when no native or foreign origin could be mistaken for it.
+                if not legacy or ref in suffixes:
+                    raise SyncError("Unresolved correction requires local reconciliation")
+                key = legacy
+                if field == 'entry_id':
+                    hidden.add(origin)
+                else:
+                    inert.add(origin)
+            target[field] = key
+            children[key].add(origin)
+        metadata['whiteboard_edit'] = {**marker, **target}
+
+    def descendants(roots):
+        pending = list(roots)
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in roots:
+                    roots.add(child)
+                    pending.append(child)
+
+    descendants(hidden)
+    descendants(inert)
+    for origin in hidden:
+        board.pop(origin, None)
+    for origin in inert - hidden:
+        metadata = board[origin]['metadata']
+        if 'unresolved_whiteboard_edit' in metadata:
+            raise SyncError("Conflicting correction markers")
+        metadata['unresolved_whiteboard_edit'] = metadata.pop('whiteboard_edit')
+
+
 def _checkpoint_base(raw):
     # Only normalize a private copy before forming a NEW operation. Never
     # change the body bound to an existing operation ID or relax wire validation.
     base = json.loads(raw)
     board = base.get('whiteboard') if isinstance(base, dict) else None
     if isinstance(board, dict):
+        _project_corrections(board)
         for entry in board.values():
             if isinstance(entry, dict) and isinstance(entry.get('metadata'), dict):
                 _portable_references(entry['metadata'])
+    nodes = base.get('nodes') if isinstance(base, dict) else None
+    if isinstance(nodes, dict):
+        for node in nodes.values():
+            if isinstance(node, dict) and isinstance(node.get('metadata'), dict):
+                for key in _LOCAL_WORKFLOW:
+                    node['metadata'].pop(key, None)
     return validate_document(base)
 
 
@@ -130,6 +213,8 @@ def validate_document(document):
                     raise SyncError('Invalid project/task metadata')
                 if any(not isinstance(item[k],str) for k in ('title','details')) or not item['title'].strip() or not isinstance(item['metadata'],dict):
                     raise SyncError('Invalid project/task value')
+                if _LOCAL_WORKFLOW.intersection(item['metadata']):
+                    raise SyncError('Workflow context is local only', 'metadata_scope', 409)
                 if any(k in item['metadata'] for k in ('thread_id','project_id','sync_origin')):
                     raise SyncError('Portable nodes cannot choose their local binding')
             elif section == 'relations':
@@ -275,7 +360,7 @@ def export_document(core, thread_id):
     selected = {node.id: node for node in nodes.values()}
     origins = {node.id: origin for origin, node in nodes.items()}
     for origin,node in nodes.items():
-        metadata = {k:deepcopy(v) for k,v in node.metadata.items() if k not in {'thread_id','project_id','sync_origin'}}
+        metadata = {k:deepcopy(v) for k,v in node.metadata.items() if k not in {'thread_id','project_id','sync_origin'} and k not in _LOCAL_WORKFLOW}
         owner=node.metadata.get('project_id')
         owner_origin=origins.get(owner) if owner in selected and selected[owner].kind=='project' else None
         doc['nodes'][origin] = {'kind':node.kind,'title':node.title,'status':node.status,'details':node.details,'metadata':metadata,
@@ -285,29 +370,16 @@ def export_document(core, thread_id):
         doc['relations'][origin] = {'source':origins[relation.source_id],'target':origins[relation.target_id],'kind':relation.kind}
     entries = core.store.list_whiteboard(thread.id, include_trashed=True)
     by_id = {e.id: e.metadata.get('sync_origin') or ns+':'+e.id for e in entries}
-    replicas = replica_ids(entries)
     if len(set(by_id.values())) != len(entries):
         raise SyncError('Ambiguous whiteboard origin', 'metadata_scope', 409)
-    temporary = {e.id for e in entries if getattr(e, 'expires_at', None)}
+    temporary = {by_id[e.id] for e in entries if getattr(e, 'expires_at', None)}
     for entry in entries:
         origin = by_id[entry.id]
         metadata = {k:deepcopy(v) for k,v in entry.metadata.items() if k!='sync_origin'}
-        if entry.id in temporary:
+        if origin in temporary:
+            # Keep its identity for the visibility pass, never its body.
+            doc['whiteboard'][origin] = {}
             continue
-        marker = metadata.get('whiteboard_edit')
-        if isinstance(marker, dict):
-            original = marker.get('entry_id')
-            previous = marker.get('previous_entry_id')
-            if not isinstance(original, str) or not isinstance(previous, str):
-                raise SyncError("Invalid correction references")
-            original = local_reference(entry, original, by_id, replicas)
-            previous = local_reference(entry, previous, by_id, replicas)
-            if original in temporary or previous in temporary:
-                continue
-            if original not in by_id or previous not in by_id:
-                raise SyncError("Unresolved correction requires local reconciliation")
-            metadata['whiteboard_edit'] = {**marker, 'entry_id': by_id[original],
-                                            'previous_entry_id': by_id[previous]}
         # Before the reference contract these were free-form keys. Keep the
         # original locally, but never export a malformed or contradictory pair.
         _portable_references(metadata)
@@ -317,6 +389,8 @@ def export_document(core, thread_id):
                 metadata.setdefault('original_'+key,getattr(entry,key))
         doc['whiteboard'][origin] = {'actor':entry.actor,'actor_type':entry.actor_type,'created_at':entry.created_at,
                                     'entry_type':entry.entry_type,'content':entry.content,'metadata':metadata}
+    _project_corrections(doc['whiteboard'], temporary=temporary,
+                         local={by_id[e.id]: e for e in entries}, by_id=by_id)
     from threaddesk.server_sync.lifecycle import FORMAT as LIFECYCLE_FORMAT, export as export_lifecycle
     relation_origins = {relation.id: origin for origin, relation in relations.items()}
     lifecycle = export_lifecycle(core.store, thread.id, origins, relation_origins)
@@ -521,7 +595,8 @@ def _apply(core, thread_id, document, *, lifecycle_resolution=False):
                 raise SyncError('Replica node identifier now belongs outside this project scope',
                                 'metadata_scope',409)
             node = KnowledgeNode(identifier,item['kind'],item['title'],created_at=now_iso(),source='metadata-replica')
-        metadata={**item['metadata'],'thread_id':node.metadata.get('thread_id') or thread_id,'sync_origin':origin}
+        local = {k: v for k, v in node.metadata.items() if k in _LOCAL_WORKFLOW}
+        metadata={**item['metadata'], **local, 'thread_id':node.metadata.get('thread_id') or thread_id,'sync_origin':origin}
         if item.get('project_origin') is not None:
             metadata['project_id']=node_ids[item['project_origin']]
         values = {k:v for k,v in item.items() if k!='project_origin'}

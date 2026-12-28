@@ -284,3 +284,108 @@ verlinkte Ziele und Beschlüsse. Sprachliche Hinweise zu Ersetzungen oder
 Verweisen bestätigen keine Gültigkeit. Die chronologische Sortierung bleibt
 verfügbar. Tests in `tests/test_ui_search_jump.py` und
 `tests/test_ui_search_jump_browser.py`.
+
+## Nativer Mac-Client in SwiftUI
+
+Der [SwiftUI-Client](../packaging/swiftui/Sources/App.swift) ist ein eigener
+Mac-Build ab macOS 13. Der bisherige Tauri-Build bleibt als Rückfallmöglichkeit
+und für die anderen Plattformen erhalten. Beide Mac-Clients verwenden dieselbe
+Bundle-ID, die lokale Instanzsperre, die von KiraBridge bestätigte Kontozuordnung
+und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration.
+
+- Der 100 pt hohe [Family-Kopf](../packaging/swiftui/Sources/FamilyHeader.swift)
+  enthält Wortmarke und Paketversion, sechs gleich große Icons und die
+  Produktnamen. Ein Klick übergibt den Fensterwechsel an KiraBridge. Orange
+  weist auf ein verfügbares kompatibles Release hin. Der Fenstermagnet sitzt
+  mittig in der macOS-Werkzeugleiste. Grün zeigt gekoppelte Fenster an,
+  Grau einen ausgeschalteten oder nicht verfügbaren Magneten. Das Zahnrad
+  öffnet das Menü für Server-Sync und die Sichtbarkeit beider Showbox-Reiter. Daneben lassen sich die beiden Seitenleisten auf
+  dem Schreibtisch unabhängig voneinander ein- und ausblenden. Die Seitenleisten
+  teilen eine gespeicherte Breite (anfangs 292 pt). Ziehen an einer der beiden
+  Trennlinien verändert beide Seiten gemeinsam. Bei Platzmangel verringert sich
+  die Breite symmetrisch, damit die Mitte mindestens 390 pt behält. Die Kürzel der drei alten Sammlungen
+  erscheinen in keiner der beiden Kopfzeilen.
+- „Lokal“ steht für den lokalen Dienst. „Server“ prüft bei automatischer
+  Synchronisation des ausgewählten Threads die Erreichbarkeit des konfigurierten
+  HTTPS-Hosts ohne Zugangsdaten. Grau steht für unbekannt. Die Anzeige sagt
+  nichts über die Anmeldung oder den letzten erfolgreichen Datenabgleich aus.
+- Die Arbeitsleiste öffnet Threads, Suche, Projekte, Wissenspool, Daten, Karte
+  oder Papierkorb. Links wechseln Threadliste und Entwürfe. Der mittlere Bereich
+  zeigt Beiträge mit den jüngsten zuerst. ⌘N öffnet die Anlage, ⌘↩ trägt ein.
+  Rechts liegen Stand mit Belegen, Notizen, Dateien und Zwischenstände.
+  Entwürfe bleiben im Speicher je Thread bis zum Profilwechsel oder App-Ende.
+- Die [Karte](../packaging/swiftui/Sources/GraphView.swift) verwendet den
+  Graphdienst für Filter, Zoom, Verschieben, Nachbarschaften und Threadwechsel.
+  „Karte 2D / 3D“ öffnet die Auswahl 2D, [3D](../packaging/swiftui/Sources/Graph3D.swift)
+  und Liste. Die Ansichten teilen Daten, Filter und Auswahl. Ziehen dreht die
+  räumliche Ansicht, ⌥ und Ziehen verschiebt sie. Bei überlappenden Kugeln
+  trifft der Klick den vordersten Knoten.
+  Die Suche nutzt die bestehende Indizierung und die Seitennavigation über
+  GET /api/desktop/search. Schreibzugriffe laufen über den bestehenden
+  Befehlsdienst mit Arbeitsbereich, Revision und Vorgangskennung.
+- [Native Fachansichten](../packaging/swiftui/Sources/NativeTools.swift)
+  ersetzen die bisherige WebKit-Einbettung. „Bearbeiten“ öffnet die
+  Thread-Stammdaten, „Werkzeuge“ beginnt mit Dateiverweisen. Weitere
+  Register bieten Zwischenstände, Whiteboard-Korrekturen, Prompts,
+  lokale Übergabepakete, Räume und Gate. Die Beitragsoptionen erlauben
+  Autor und nächsten Schritt. Die Freigabe für einen ausgewählten Raum
+  gilt nur für den nächsten Beitrag. Vor dem Schreiben werden Raum und
+  Rolle erneut gelesen.
+- [Projektplanung und Wissenspool](../packaging/swiftui/Sources/ProjectTools.swift)
+  verwenden die Befehle für Vorschau, Projektstart, Planrevisionen,
+  Knotenstatus und Beziehungen. Der Papierkorb bestätigt die
+  Wiederherstellung durch erneutes Lesen des Eintrags.
+- [Daten](../packaging/swiftui/Sources/DataTools.swift) bietet Sicherung,
+  Wiederherstellung, Profile und [Bibliotheksimport](../packaging/swiftui/Sources/LibraryTools.swift).
+  Die Dateiauswahl läuft über macOS. Der lokale Dienst stellt Katalog,
+  Bibliotheksbefehle und Raumstatus als JSON bereit. Der
+  [Server-Abgleich](../packaging/swiftui/Sources/ServerSync.swift)
+  verwendet weiterhin die bestehenden Sitzungs- und Konfliktprüfungen.
+- Die [Showbox](../packaging/swiftui/Sources/Showbox.swift) sitzt auf dem
+  Schreibtisch in beiden Seitenleisten. Links startet sie mit Story, rechts mit
+  Filmen. Die Auswahl zwischen Arbeitsansicht und Showbox wird je Seite separat
+  gespeichert. Beim Ausblenden wird der jeweilige Player entfernt. Der Knopf
+  in der Fußleiste öffnet die große Ansicht mit Story, Programm, Filmen,
+  Hilfe, News und Extras. Die lokalen
+  Zeichenprogramme verwenden JavaScriptCore und Core Graphics.
+  AVKit spielt gewählte Medien. Die native Oberfläche ist deutsch.
+  Der bisherige Browser-Client bleibt separat verfügbar.
+
+Auf einem Intel-Mac mit den Desktop-Abhängigkeiten und PyInstaller in einer
+aktiven Python-Umgebung erzeugt `packaging/swiftui/build.sh "$HOME/td-build-$(date +%s)" --test`
+aus einem sauberen Checkout ein lokal signiertes App-Paket. Die Prüfungen in
+[Tests](../packaging/swiftui/Tests/) verwenden eigene temporäre Verzeichnisse,
+prüfen Header, Backend, Graph, Daten, Sync, Showbox und den Schreibtisch in zwei Fensterbreiten.
+[Suchtests](../tests/test_ui_search.py) prüfen Treffer und Papierkorbausschluss.
+Der Build ändert weder die installierte App noch die Verteilung von Releases.
+
+### Kontext, Suche und Synchronisation
+
+Im Thread öffnet „Kontext“ die belegten Änderungen, Querverweise, Hinweise
+auf Widersprüche und mögliche Dubletten. Aus Text gewonnene Vorschläge
+sind keine bestätigten Beschlüsse. Die Historie beginnt mit der Erfassung
+und enthält höchstens 64 Änderungen je Thread. Unbekannte Autoren bleiben
+unbekannt. Workflow-Entwürfe, Agentenvorschläge und Abnahmen bleiben lokal.
+Eine Vorlage übergibt keinen Auftrag automatisch an KirOS.
+
+Die Suche gruppiert Fundstellen nach Thread. Bei unvollständiger Abdeckung
+bleibt der Hinweis sichtbar. Die Fortsetzung verwendet dieselben Filter.
+Die Websuche auf Debian umfasst nur die Projekte des angemeldeten Kontos.
+Sie schließt temporäre Whiteboard-Beiträge aus.
+
+Unter „Daten“ wählt der Besitzer das Profil für den nächsten Start.
+KiraBridge und das lokale Profil behalten ihre Ordner und Zugangsdaten.
+Der Serverstatus verwendet authentifizierte Abfragen über gespeicherte
+automatische HTTPS-Bindungen. Ein unbekannter Build bleibt überprüfbar.
+Für den [Standvergleich](DEPLOYMENT-CHECK.md) ist kein Datenabgleich nötig.
+
+### Projektkarte
+
+„Projekte“ zeigt echte Projektknoten und unterscheidet davon die aus
+übergeordneten Threads gebildeten Projektbereiche. „Bereiche“ fokussiert
+einen davon. „Aktueller Thread“ berücksichtigt zusätzlich dessen aktuelle
+Whiteboard-Hinweise. Ein Fragezeichen kennzeichnet ungeprüfte Textstellen.
+Die Auswahl zeigt Quelle, Revision und gerichtete Beziehungen. Über
+„Thread öffnen“ gelangt man zum Ursprung. Die Karte schreibt keine Knoten,
+Entscheidungen oder Dateiaktivitäten. „Alle Quellen“ verwendet weiterhin
+die vollständige Dokumentenkarte mit ihren Dateifiltern.

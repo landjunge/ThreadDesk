@@ -558,7 +558,7 @@ class DesktopSyncManager:
             from threaddesk.server_sync.reauth import claim_sync
             claim_sync(book, thread_id, config)
             with _http_client(base_url=config['url'], headers={'Authorization':'Bearer '+config['token']},
-                              timeout=10, follow_redirects=False) as http:
+                              timeout=httpx.Timeout(10, read=90), follow_redirects=False, trust_env=False) as http:
                 pid = config['project_id']
                 if not pid:
                     if background:
@@ -608,7 +608,7 @@ class DesktopSyncManager:
                 if status:
                     book.record(thread_id, config['config_id'], status)
                     return status
-            status = {'state':'disconnected','error':type(exc).__name__}
+            status = {'state':'disconnected','error':exc.code} if isinstance(exc, ManagementError) else {'state':'disconnected','error':type(exc).__name__}
             if isinstance(exc, httpx.HTTPStatusError):
                 status['http_status'] = exc.response.status_code
                 try:
@@ -665,6 +665,14 @@ def install_routes(app, service_factory, render):
             return render(request, {'sync_binding':manager.view(core, thread_id),
                                     'lifecycle_operation_id':secrets.token_hex(16)})
 
+    @app.get('/api/desktop/replica-overview')
+    def replica_overview(probe: bool = False):
+        from threaddesk.server_sync.overview import overview
+        if manager._only is not None:
+            raise HTTPException(409, 'Single binding only')
+        with worker_service() as core:
+            return overview(core, probe=probe)
+
     @app.get('/api/threads/{thread_id}/server-sync')
     def sync_status(thread_id: str):
         with worker_service() as core:
@@ -686,6 +694,15 @@ def install_routes(app, service_factory, render):
                     if exc.code != 'sync_busy':
                         raise
                     remote, code = {'message': 'sync.remote.busy'}, 409
+                if form.get('native') == '1':
+                    # The desktop needs the checked choices, never the private binding.
+                    from fastapi.responses import JSONResponse
+                    from threaddesk.core.i18n import translate
+                    payload = {'remote_review': remote, 'thread_id': thread_id,
+                               'config_id': form.get('config_id')}
+                    if code != 200:
+                        payload['error'] = translate(remote['message'], 'de')
+                    return JSONResponse(payload, status_code=code, headers={'Cache-Control': 'no-store'})
                 response = render(request, {'sync_binding': manager.view(core, thread_id),
                                             'remote_review': remote,
                                             'lifecycle_operation_id': secrets.token_hex(16)})

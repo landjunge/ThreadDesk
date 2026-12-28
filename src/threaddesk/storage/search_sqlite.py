@@ -18,6 +18,7 @@ META = """CREATE TABLE IF NOT EXISTS thread_search_meta(
 
 class SQLiteSearchAdapter:
     managed_generation = True
+    hidden = None
 
     def __init__(self, store):
         self.store = store
@@ -102,7 +103,8 @@ class SQLiteSearchAdapter:
 
     def read(self, exact_id, *, canonical=False):
         identifier(exact_id)
-        if self.store.object_in_trash("thread", exact_id):
+        if (exact_id in self.hidden if self.hidden is not None
+                else self.store.object_in_trash("thread", exact_id)):
             raise SearchError("source_in_trash")
         # Check length before materializing an untrusted source payload.
         db = self.store.connection if canonical else self._reader()
@@ -117,8 +119,34 @@ class SQLiteSearchAdapter:
             raise SearchError("source_identity_mismatch")
         return doc
 
+    def workspace_stamp(self):
+        """Detect whiteboard commits between one-shot readers as well as thread writes."""
+        # A fresh reader's data_version cannot be compared to the last reader's.
+        # Filesystem timestamps can also collide on rapid same-size commits.
+        # Read both counters in one snapshot, without materializing entry text.
+        count, last = self._reader().execute(
+            "SELECT (SELECT count(*) FROM whiteboard_entries),"
+            " (SELECT max(rowid) FROM whiteboard_entries)"
+        ).fetchone()
+        return count, last, self._file_stamp()
+
+    def _file_stamp(self):
+        path = self.store.database_path
+        stamp = []
+        for source in (path, path.with_name(path.name + "-wal")):
+            try:
+                info = source.stat()
+            except FileNotFoundError:
+                continue
+            stamp.append((info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+        return stamp
+
+    def contains(self, exact_id):
+        return self._reader().execute("SELECT 1 FROM threads WHERE id=?", (identifier(exact_id),)).fetchone() is not None
+
     def candidates(self, terms, project_id, include_archived, *, indexed=False):
         after = 0
+        previous = None
         while True:
             # An owned read connection keeps progress handlers and long-lived
             # query cursors off the canonical connection and its transactions.
@@ -162,6 +190,11 @@ class SQLiteSearchAdapter:
                 return
             for row in rows:
                 after = row[0]
+                # _replace writes each thread’s three fields contiguously in
+                # title-first order. Collapse them even across a batch boundary.
+                if indexed and row[1] == previous:
+                    continue
+                previous = row[1]
                 yield (row[1], row[2].split(":", 1)[1]) if indexed else (row[1], None)
 
     def _replace(self, exact_id, doc=None):

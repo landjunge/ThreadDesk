@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod family_account;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod family_owner;
 use std::{
@@ -683,6 +685,12 @@ fn main() {
                     .background_color(tauri::window::Color(13, 14, 19, 255))
                     .build()
                     .map_err(|error| error.to_string())?;
+                #[cfg(target_os = "macos")]
+                {
+                    let account = Arc::new(Mutex::new(family_account::Account::default()));
+                    app.manage(account.clone());
+                    family_account::focus(&account, main_window.is_focused().unwrap_or(false));
+                }
                 magnet.start(main_window);
                 Ok(())
             })();
@@ -710,6 +718,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::WindowEvent::Focused(active) = event {
+                if window.label() == "main" {
+                    if let Some(account) = window.try_state::<Arc<Mutex<family_account::Account>>>() {
+                        family_account::focus(&account, *active);
+                    }
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();

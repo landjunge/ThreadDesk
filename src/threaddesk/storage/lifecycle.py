@@ -17,6 +17,13 @@ def identifier(value: str) -> str:
     return value
 
 
+def _receipt_id(value):
+    # This private record participates in purges but is never a public operation ID.
+    if isinstance(value, str) and re.fullmatch(r"thread-history[.][0-9a-f]{64}", value):
+        return value
+    return identifier(value)
+
+
 class LifecycleStore:
     def get_object_lifecycle(self, kind: str, object_id: str) -> dict | None:
         items = [item for item in self.list_trash_entries()
@@ -76,7 +83,7 @@ class JsonLifecycleStore(LifecycleStore):
 
     def reduce_management_operation_for_purge(self, operation_id, *, expected_record_digest, reduced_result, evidence):
         from threaddesk.storage.purge_receipts import reduced_record
-        path = self.root / "management-operations" / (identifier(operation_id) + ".json")
+        path = self.root / "management-operations" / (_receipt_id(operation_id) + ".json")
         record = self._read_json(path) if self._staged_exists(path) else None
         value = reduced_record(self, record, expected_record_digest=expected_record_digest,
                                reduced_result=reduced_result, evidence=evidence)
@@ -119,7 +126,7 @@ class SQLiteLifecycleStore(LifecycleStore):
 
     def reduce_management_operation_for_purge(self, operation_id, *, expected_record_digest, reduced_result, evidence):
         from threaddesk.storage.purge_receipts import reduced_record
-        identity = identifier(operation_id)
+        identity = _receipt_id(operation_id)
         record = self.get_management_operation(identity)
         value = reduced_record(self, record, expected_record_digest=expected_record_digest,
                                reduced_result=reduced_result, evidence=evidence)

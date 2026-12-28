@@ -419,6 +419,12 @@ def reentry(svc, arguments):
             }
             from threaddesk.services.project_plan import current_context
             result["current_plan"] = current_context(svc, thread)
+            from threaddesk.services.thread_insights import local_context
+            insights = local_context(thread, all_nodes)
+            # Inferred prose stays separate from confirmed knowledge buckets.
+            result["extracted"] = insights["extracted"]
+            result["compact_handoff"] = insights["handoff"]
+            result["insights_truncated"] = insights["truncated"]
             reject_secrets(json.dumps(result, ensure_ascii=False))
             return result
     except NotFound as exc:
@@ -452,11 +458,15 @@ def knowledge_fingerprint(svc, identity):
     return _fingerprint(_thread_nodes(svc, identity))
 
 
-def capture_handoff_knowledge(svc, identity):
+def capture_handoff_knowledge(svc, identity, *, thread=None):
     """Projection and local hash come from the same read snapshot."""
     nodes = _thread_nodes(svc, identity)
     fingerprint = _fingerprint(nodes)
-    return context_from_nodes(identity, nodes), fingerprint
+    context = context_from_nodes(identity, nodes)
+    if thread is not None:
+        from threaddesk.services.thread_insights import local_context
+        return context, fingerprint, local_context(thread, nodes)["handoff"]
+    return context, fingerprint
 
 
 def handoff_context(svc, identity):

@@ -22,8 +22,8 @@ _KEYS = {
 }
 
 
-def search_entries(root, **arguments):
-    return _search_entries(root, arguments, visible=False)
+def search_entries(root, entries_only=False, /, **arguments):
+    return _search_entries(root, arguments, visible=entries_only, entries_only=entries_only)
 
 
 def search_visible_entries(root, **arguments):
@@ -31,7 +31,7 @@ def search_visible_entries(root, **arguments):
     return _search_entries(root, arguments, visible=True)
 
 
-def _search_entries(root, arguments, *, visible):
+def _search_entries(root, arguments, *, visible, entries_only=False):
     _reject_unknown(arguments)
     index = EntryIndex(root)
     try:
@@ -49,6 +49,7 @@ def _search_entries(root, arguments, *, visible):
             until=arguments.get("until"),
             include_archived=arguments.get("include_archived", False),
             sort=arguments.get("sort", "newest"),
+            entries_only=entries_only,
             version_scope="visible" if visible else arguments.get("version_scope"),
         )
         # While the index is behind, answer from the canonical files instead of from an
@@ -58,7 +59,7 @@ def _search_entries(root, arguments, *, visible):
                 arguments["query"],
                 limit=arguments.get("limit", 10),
                 deadline=monotonic() + DIRECT_BUDGET_SECONDS,
-                visible=visible,
+                visible=visible, entries_only=entries_only,
                 thread_id=arguments.get("thread_id"),
                 actor=arguments.get("actor"),
                 entry_type=arguments.get("entry_type"),
@@ -118,11 +119,14 @@ def _ensure(index):
     reliable change signal here. Sweeping three times per search (drift check, scan,
     final verification) was what made a cold build cost more than its own budget.
     """
-    swept = index.manifests()
+    swept = index.manifests(reuse_ids=True)
     if index.status()["complete"] and not index.check(swept):
         return False
     state = index.scan(deadline=monotonic() + SCAN_BUDGET_SECONDS, manifests=swept)
-    return bool(state.get("rebuilding")) or not state["complete"]
+    rebuilding = bool(state.get("rebuilding")) or not state["complete"]
+    if rebuilding:
+        index.exclude_stale(swept)
+    return rebuilding
 
 
 def _merge(fts_hits, direct_hits, limit, sort):

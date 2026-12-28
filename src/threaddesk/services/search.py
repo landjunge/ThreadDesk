@@ -40,7 +40,8 @@ class LocalFileOwnerPolicy:
 
 
 class SearchService:
-    def __init__(self, store, policy=None):
+    def __init__(self, store, policy=None, *, offset=0, thread_id=None, recent=False):
+        self.offset, self.thread_id, self.recent = offset, thread_id, recent
         self.store, self.policy = store, policy
         factory = getattr(store, "search_adapter", None)
         self.adapter = factory() if callable(factory) else None
@@ -120,6 +121,44 @@ class SearchService:
             result.reasons = sorted(gaps.union(page.reasons))
         return result
 
+    def _candidates(self, terms, project_id, include_archived, indexed):
+        if self.thread_id is not None and not indexed:
+            return ((identifier(self.thread_id), None) for _ in range(int(not self.offset)))
+        if self.recent and not self.adapter.managed_generation:
+            source = self.adapter.recent_candidates()
+        else:
+            source = self.adapter.candidates(terms, project_id, include_archived, indexed=indexed)
+        if self.thread_id is not None:
+            source = (pair for pair in source if pair[0] in (None, self.thread_id))
+        if (self.recent and len(terms) == 1 and re.fullmatch(r"[a-fA-F0-9]{12}", terms[0])
+                and (not self.thread_id or terms[0].lower() == self.thread_id)):
+            key = terms[0].lower()
+            if self.adapter.contains(key):
+                def exact_first(stream):
+                    try:
+                        yield key, None
+                        for pair in stream:
+                            if pair[0] != key:
+                                yield pair
+                    finally:
+                        stream.close()
+                source = exact_first(source)
+        if not self.offset:
+            return source
+        def resume():
+            try:
+                # A paused generator is not a candidate. Never skip a pause or
+                # spin while a busy SQLite reader is yielding budget stops.
+                left = self.offset
+                for candidate in source:
+                    if left and candidate[0] is not None:
+                        left -= 1
+                    else:
+                        yield candidate
+            finally:
+                source.close()
+        return resume()
+
     def _page(self, text, limit, cursor, project_id, include_archived, prior_hits):
         policy_generation = self._authorize()
         try:
@@ -162,15 +201,17 @@ class SearchService:
         else:
             state = {"signature": signature, "generation": source["generation"],
                      "policy": policy_generation, "created": now, "mode": mode, "source_mode": mode,
-                     "iterator": self.adapter.candidates(terms, project_id, include_archived,
-                                                         indexed=mode == "fts5")}
+                     "iterator": self._candidates(terms, project_id, include_archived, mode == "fts5")}
         mode = state["mode"]
         page = SearchPage(mode=mode, generation=source["generation"],
                           match_semantics="FTS5 literal AND tokens, verified current field" if mode == "fts5"
                           else "literal AND case-insensitive substrings; one field hit per thread")
         iterator, exhausted = state["iterator"], False
-        deadline = now + 0.1
         try:
+            # One lifecycle read per generation-checked page, not per document.
+            if hasattr(self.store, "trashed_ids") and hasattr(self.adapter, "hidden"):
+                self.adapter.hidden = self.store.trashed_ids("thread")
+            deadline = monotonic() + 0.1
             while len(page.hits) + prior_hits < limit and page.scanned < CANDIDATES and page.source_bytes <= CALL_BYTES - RECORD_BYTES - 16384:
                 if monotonic() > deadline:
                     page.reasons.append("time_budget")
@@ -185,7 +226,7 @@ class SearchService:
                     if cursor:
                         raise SearchError("index_changed")
                     iterator.close()
-                    state["iterator"] = iterator = self.adapter.candidates(terms, project_id, include_archived, indexed=False)
+                    state["iterator"] = iterator = self._candidates(terms, project_id, include_archived, False)
                     page.mode = state["mode"] = "bounded_scan"
                     page.match_semantics = "literal AND case-insensitive substrings; one field hit per thread"
                     page.reasons.append("fts_unavailable")
@@ -221,6 +262,11 @@ class SearchService:
                     raise SearchError("authority_unavailable") from exc
                 if allowed is not True:
                     continue
+                if self.recent and text.strip().casefold() == doc.thread_id.casefold():
+                    page.hits.append(SearchHit(doc.thread_id, doc.revision, "thread_id", 0,
+                                               len(doc.thread_id), doc.title[:240], doc.thread_id,
+                                               projection_digest(doc)))
+                    continue
                 for name in (selected_field,) if selected_field else FIELDS:
                     value = getattr(doc, name)
                     match = first.search(value)
@@ -252,6 +298,10 @@ class SearchService:
         except Exception:
             iterator.close()
             raise
+
+        finally:
+            if hasattr(self.adapter, "hidden"):
+                self.adapter.hidden = None
 
     def resolve(self, hit):
         """Navigate to the original field only if its current revision still matches."""

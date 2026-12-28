@@ -319,7 +319,8 @@ def _numbered_entries(title: str, ordinal: int, thread: str | None):
         for entry in effective_entries(service.whiteboard(board.id)):
             if entry.ordinal == ordinal:
                 rows.append(dict(thread_id=board.id, title=board.title, entry_id=entry.id,
-                                 ordinal=ordinal, snippet=entry.content[:240]))
+                                 ordinal=ordinal, snippet=entry.content[:240], actor=entry.actor,
+                                 created_at=entry.created_at, entry_type=entry.entry_type))
     return rows
 
 
@@ -802,6 +803,22 @@ def create_app() -> FastAPI:
             request, "library_import.html", _ctx(request, {"library": catalog, **extra}),
         )
 
+    @app.get("/api/desktop/project-map")
+    def native_map(focus: str = "", query: str = "", kind: str = "", status: str = "",
+                   project_id: str = "", center: str = "", hops: int = 0, offset: int = 0):
+        from threaddesk.services.project_map import project_map
+        return JSONResponse(project_map(_svc(), focus=focus, query=query, kind=kind, status=status,
+                                        project_id=project_id, center=center, hops=hops, offset=max(0,offset)),
+                            headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/desktop/library")
+    def native_library() -> JSONResponse:
+        return JSONResponse(LibraryImporter(_svc().store).catalog(), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/desktop/rooms")
+    def native_rooms() -> JSONResponse:
+        return JSONResponse(RoomBook(_svc().store).view(), headers={"Cache-Control": "no-store"})
+
     @app.get("/library", response_class=HTMLResponse)
     def library_view(request: Request) -> HTMLResponse:
         return library_page(request)
@@ -882,7 +899,8 @@ def create_app() -> FastAPI:
         return _library_summary(request, summary)
 
     @app.post("/library/command", response_class=HTMLResponse)
-    def library_command(request: Request, command: str = Form(...)) -> HTMLResponse:
+    @app.post("/api/desktop/library/command", response_class=JSONResponse)
+    def library_command(request: Request, command: str = Form(...)) -> Response:
         importer = LibraryImporter(_svc().store)
         from threaddesk.services.library_index import LibraryIndex
         index = LibraryIndex(importer.root)
@@ -893,6 +911,8 @@ def create_app() -> FastAPI:
             return LibraryIndex(importer.root).search(text)
 
         result = execute_library_command(command, search=search, reassign=importer.reassign)
+        if request.url.path == "/api/desktop/library/command":
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
         record_id = str(result.get("record_id") or "")
         if (
             result.get("ok")
@@ -1370,7 +1390,9 @@ def create_app() -> FastAPI:
         return workspace(request, {"notice": label})
 
     @app.get("/search", response_class=HTMLResponse)
-    def search_view(request: Request) -> HTMLResponse:
+    @app.get("/api/desktop/search", response_class=JSONResponse)
+    def search_view(request: Request) -> Response:
+        native = request.url.path == "/api/desktop/search"
         sort = _sort_name(request.query_params.get("sort") or "priority")
         query = _clip_query(request.query_params.get("q") or "")
         thread = _thread_filter(request.query_params.get("thread") or "")
@@ -1391,10 +1413,18 @@ def create_app() -> FastAPI:
         reference = re.fullmatch(r"(.+?)\s+#([1-9][0-9]{0,11})", query)
         if reference and query == raw and root is not None:
             choices = _numbered_entries(reference[1], int(reference[2]), thread)
-            if len(choices) == 1:
+            if native and any(request.query_params.get(k) for k in ("project_id","agent","priority","status","since","until")):
+                from threaddesk.ui.search_desktop import desktop_choices
+                return JSONResponse(desktop_choices(_svc().store, query, request.query_params, choices),
+                                    headers={"Cache-Control": "no-store"})
+            if len(choices) == 1 and not native:
                 result = choices[0]
                 parameters = urlencode({"thread": result["thread_id"], "entry": result["entry_id"]})
                 return RedirectResponse(f"/?{parameters}#wb-{result['entry_id']}", status_code=303)
+        elif native and query and root is not None:
+            from threaddesk.ui.search_desktop import desktop_search
+            return JSONResponse(desktop_search(_svc().store, query, request.query_params),
+                                headers={"Cache-Control": "no-store"})
         elif query and root is not None:
             store = None
             if (backend or os.environ.get("THREADDESK_STORAGE")) == "sqlite":
@@ -1412,6 +1442,10 @@ def create_app() -> FastAPI:
             )
             more = _more_link(query, sort, thread or "", entry_next, thread_next)
             complete = entry_complete and thread_complete and not more and raw == query
+        if native:
+            return JSONResponse({"entries": choices or hits, "threads": threads, "more": more,
+                                 "rebuilding": mode == "rebuilding", "complete": complete},
+                                headers={"Cache-Control": "no-store"})
         lang = _language(request)
         register = _register(request)
         return templates.TemplateResponse(

@@ -25,9 +25,14 @@ TOOLS = frozenset(
         "get_return",
         "review_return",
         "reserve_handoff_delivery",
+        "list_issued_handoffs",
     }
 )
 INTERACTIVE = frozenset({"answer_handoff_question", "review_return"})
+
+
+LIST_TOOL = "list_issued_handoffs"
+LIST_LIMIT = 100
 
 
 def subject_ref(user: str, project_id: str) -> str:
@@ -98,8 +103,45 @@ def reserve_delivery(core, project_id, arguments):
         return {"ok": True, "result": {"marker": dict(arguments), "duplicate": False}}
 
 
+def _issued_summary(record):
+    handoff = record.get("handoff") or {}
+    return {
+        "handoff_id": handoff.get("handoff_id"),
+        "task": handoff.get("task"),
+        "target_system": handoff.get("target_system"),
+        "created_at": handoff.get("created_at"),
+        "issued_at": record.get("issued_at"),
+        "content_hash": record.get("content_hash"),
+        "bound": record.get("binding") is not None,
+        "remote_delivery": record.get("remote_delivery"),
+    }
+
+
+def list_issued(core, project_id, arguments):
+    """Read-only discovery for a home relay: newest issued handoffs of one project.
+
+    Takes no arguments (``{}`` or ``null``), writes nothing and returns at most
+    ``LIST_LIMIT`` summaries. Packets stay behind ``get_issued_handoff``.
+    """
+    if arguments is not None and arguments != {}:
+        raise HTTPException(400, "No arguments accepted")
+    records = [
+        record
+        for record in core.store.list_issued_handoffs()
+        if (record.get("handoff") or {}).get("thread_id") == project_id
+    ]
+    records.sort(key=lambda record: record.get("issued_at") or "", reverse=True)
+    return {
+        "ok": True,
+        "isError": False,
+        "result": {"items": [_issued_summary(r) for r in records[:LIST_LIMIT]]},
+    }
+
+
 def scoped_call(core, project_id, tool, arguments):
     """Caller holds the tenant RLock; services own their transactions."""
+    if tool == LIST_TOOL:
+        return list_issued(core, project_id, arguments)
     if (
         not isinstance(tool, str)
         or tool not in TOOLS

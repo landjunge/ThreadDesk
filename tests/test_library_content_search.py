@@ -155,6 +155,18 @@ def test_fts_finds_content_beyond_old_excerpt_and_spelling_variants(tmp_path):
     assert len(hit["snippet"]) <= 240
 
 
+def test_macos_decomposed_filename_matches_composed_and_plain_queries(tmp_path):
+    root = tmp_path / "library-files"
+    name = "Pru\u0308fung.txt"
+    record = _record(root, name, b"Document")
+    index = LibraryIndex(root)
+    index.rebuild([record], root / "blobs")
+    for term in ("Prüfung", "Pru\u0308fung", "Pruefung", "Prufung"):
+        hit = index.search(term)[0]
+        assert hit["record_id"] == record["id"]
+        assert hit["filename"] == name
+
+
 def test_filters_and_literal_query_semantics(tmp_path):
     root = tmp_path / "library-files"
     record = _record(root, "Plan.md", b"Alpha beta gamma")

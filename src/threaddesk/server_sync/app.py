@@ -5,6 +5,9 @@ import base64
 import binascii
 import hmac
 import hashlib
+import heapq
+import unicodedata
+from datetime import datetime, timezone
 import ipaddress
 import json
 import threading
@@ -30,6 +33,13 @@ from threaddesk.server_sync.store import SyncError, SyncStore
 from threaddesk.storage.json_store import JsonStore
 
 COOKIE = "threaddesk_server_session"
+SHOWBOX_BASE_URL = "https://v2202608211799501333.goodsrv.de/showbox/v1/"
+SHOWBOX_ASSETS = {
+    "showbox.mjs": "application/javascript",
+    "thread-showbox.js": "application/javascript",
+    "showbox.css": "text/css",
+    "thread-showbox.css": "text/css",
+}
 MAX_BODY = 512 * 1024
 # 20000 paths of up to 2048 UTF-8 bytes, JSON escaping and bounded issues.
 MAX_MANIFEST_BODY = 96 * 1024 * 1024
@@ -67,6 +77,128 @@ def text(value, limit=8000) -> str:
     if not isinstance(value, str) or len(value) > limit:
         raise HTTPException(400, "Invalid text")
     return value
+
+
+_SEARCH_FILTERS = {"project_id", "field", "actor", "entry_type", "status", "since", "until", "offset", "limit"}
+
+
+def _fold(value):
+    return unicodedata.normalize("NFC", value).casefold()
+
+
+def _search_options(value):
+    from threaddesk.core.models import STATUSES
+    from threaddesk.server_sync.store import _id
+
+    for key, raw in value.items():
+        if key in {"offset", "limit"}:
+            if type(raw) is not int or (not 0 <= raw < 10000 if key == "offset" else not 1 <= raw <= 50):
+                raise HTTPException(400, "Ungültige Seitengröße oder Position.")
+        elif (not isinstance(raw, str) or not raw.strip() or len(raw) > (512 if key == "query" else 128)
+              or not raw.isprintable()):
+            raise HTTPException(400, "Ungültige Suchanfrage.")
+    if len(value["query"].split()) > 16:
+        raise HTTPException(400, "Bitte höchstens 16 Begriffe verwenden.")
+    if value.get("field") not in {None, "title", "description", "notes", "content"}:
+        raise HTTPException(400, "Unbekanntes Suchfeld.")
+    if "project_id" in value:
+        _id(value["project_id"])
+    if "status" in value and value["status"] not in STATUSES:
+        raise HTTPException(400, "Unbekannter Projektstatus.")
+    try:
+        for key in ("since", "until"):
+            if key in value:
+                day = datetime.strptime(value[key], "%Y-%m-%d").date()
+                value[key] = day
+        if "since" in value and "until" in value and value["since"] > value["until"]:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "Ungültiger Zeitraum.") from None
+    return value
+
+
+def _project_search(sync, core, options):
+    """Use only the authenticated tenant's registered projects, never a global index."""
+    from threaddesk.services.whiteboard import scoped_entries
+    from threaddesk.services.whiteboard_lifecycle import effective_entries
+
+    query = _fold(options["query"].strip())
+    terms = query.split()
+    offset, limit = options.get("offset", 0), options.get("limit", 20)
+    project_id, field = options.get("project_id"), options.get("field")
+    actor, kind = options.get("actor"), options.get("entry_type")
+    hidden = core.store.trashed_ids("thread")
+    total = 0
+
+    def match(thread, name, content, entry=None):
+        if not content or (field and field != name):
+            return
+        if actor and (not entry or _fold(entry.actor) != _fold(actor)):
+            return
+        if kind and (not entry or entry.entry_type != kind):
+            return
+        when = entry.created_at if entry else thread.updated_at or thread.created_at
+        if "since" in options or "until" in options:
+            try:
+                dt = datetime.fromisoformat(when.replace("Z", "+00:00"))
+                day = dt.astimezone(timezone.utc).date() if dt.tzinfo else dt.date()
+            except (ValueError, AttributeError, OverflowError):
+                return
+            if not options.get("since", day) <= day <= options.get("until", day):
+                return
+        folded = _fold(content)
+        if not all(term in folded for term in terms):
+            return
+        # Reject the entire source before slicing so a token cannot be split at the edge.
+        reject_secrets(content)
+        start = max(0, folded.index(terms[0]) - 60)
+        yield dict(project_id=thread.id, title=thread.title[:200], field=name,
+                   status=thread.status, revision=thread.revision, date=when,
+                   snippet=content[start:start + 240],
+                   entry_id=entry.id if entry else None, ordinal=entry.ordinal if entry else None,
+                   actor=entry.actor[:100] if entry else None, entry_type=entry.entry_type if entry else None)
+
+    def candidates():
+        for project in sync.projects():
+            pid = project["id"]
+            if pid in hidden or (project_id and project_id != pid):
+                continue
+            thread = core.store.get_thread(pid)
+            if thread.id != pid or options.get("status", thread.status) != thread.status:
+                continue
+            if not actor and not kind:
+                yield from match(thread, "title", thread.title)
+                yield from match(thread, "description", thread.description)
+                yield from match(thread, "notes", thread.context.notes)
+            if field and field != "content":
+                continue
+            # core.whiteboard() performs expiry cleanup. Searches must not mutate
+            # the board, nor re-expose an older version of a temporary edit.
+            history = scoped_entries(thread, core.store.list_whiteboard(pid))
+            temporary = {e.id for e in history if e.expires_at}
+            for entry in effective_entries(history):
+                edit = entry.metadata.get("whiteboard_edited") or {}
+                if (entry.id in temporary or edit.get("correction_id") in temporary
+                        or "whiteboard_edit" in entry.metadata):
+                    continue
+                yield from match(thread, "content", entry.content, entry)
+
+    def ranked():
+        nonlocal total
+        for row in candidates():
+            total += 1
+            tier = (0 if _fold(row["title"]) == query else 1) if row["field"] == "title" else 2
+            yield (tier, _fold(row["title"]), row["project_id"], row["field"],
+                   row["entry_id"] or "", total), row
+
+    # Bounded by the validated offset and page size. Count even the discarded matches.
+    ordered = heapq.nsmallest(offset + limit, ranked())
+    rows = [item for _, item in ordered[offset:]]
+    end = offset + len(rows)
+    result = dict(hits=rows, total=total, next_offset=end if end < total and end < 10000 else None,
+                  complete=end >= total)
+    reject_secrets(json.dumps(result, ensure_ascii=False))
+    return result
 
 
 def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool = False,
@@ -120,7 +252,9 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
 
     @app.exception_handler(ManagementError)
     async def core_conflict(request, exc):
-        return JSONResponse({"error": "revision_conflict", "detail": str(exc)}, status_code=409)
+        facts = {k: v for k, v in exc.details.items()
+                 if k in {"expected_revision", "actual_revision"} and type(v) is int}
+        return JSONResponse({"error": exc.code, "detail": str(exc), "details": facts}, status_code=409)
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
@@ -159,7 +293,12 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            f"connect-src 'self' {SHOWBOX_BASE_URL}; img-src 'self' blob:; media-src 'self' blob:; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+        )
         if origin.scheme == "https":
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
@@ -175,6 +314,13 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
     @app.get("/style.css")
     def css():
         return Response((Path(__file__).parent / "web" / "style.css").read_bytes(), media_type="text/css")
+
+    @app.get("/showbox-assets/{asset}")
+    def showbox_asset(asset: str):
+        media_type = SHOWBOX_ASSETS.get(asset)
+        if media_type is None:
+            raise HTTPException(404)
+        return Response((Path(__file__).parent / "web" / asset).read_bytes(), media_type=media_type)
 
     @app.post("/auth/login")
     async def login(request: Request):
@@ -202,6 +348,12 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
                                 secure=origin.scheme == "https", samesite="strict", path="/")
             return response
         return await run_in_threadpool(operation)
+
+    @app.get("/api/build")
+    def build(request: Request):
+        from threaddesk import __version__
+        from threaddesk.build_info import SOURCE_COMMIT, BUILD_ID
+        return {"version": __version__, "commit": SOURCE_COMMIT, "build": BUILD_ID}
 
     @app.get("/api/session")
     def session(request: Request):
@@ -279,6 +431,25 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
                 thread = core.create(title)
                 return sync.create_project(title, project_id=thread.id)
         return await run_in_threadpool(operation)
+
+    @app.post("/api/projects/search")
+    async def search_projects(request: Request):
+        # Keep free text out of URL histories and access logs.
+        options = _search_options(await body(request, {"query"}, _SEARCH_FILTERS))
+        sync, core, lock = stores(request.state.user)
+
+        def operation():
+            with lock:
+                return _project_search(sync, core, options)
+
+        return await run_in_threadpool(operation)
+
+    @app.get("/api/projects/{pid}/insights")
+    def insights(pid: str, request: Request):
+        from threaddesk.services.thread_insights import thread_insights
+        _, core, lock = project(request, pid)
+        with lock:
+            return thread_insights(core, pid)
 
     @app.get("/api/projects/{pid}/status")
     def status(pid: str, request: Request):

@@ -169,3 +169,35 @@ def test_tls_before_send_vs_unknown_completion(scenario, monkeypatch, point):
         'review': ['GET'], 'text_only': ['GET'], 'connect_post': ['GET', 'GET', 'POST'],
         'lost': ['GET', 'GET', 'POST'], 'readback': ['GET', 'GET', 'POST', 'GET'],
     }[point]
+
+
+def test_native_remote_review_keeps_csrf_binding_and_allowed_choices(scenario, tmp_path, monkeypatch):
+    import re
+    from fastapi.testclient import TestClient
+    from threaddesk.api.service import ThreadService
+    from threaddesk.storage.json_store import JsonStore
+    from threaddesk.ui.server import create_app
+
+    monkeypatch.setenv('THREADDESK_HOME', str(tmp_path))
+    monkeypatch.setenv('THREADDESK_STORAGE', 'json')
+    thread = ThreadService(JsonStore(tmp_path)).create('Native conflict fixture')
+    monkeypatch.setattr(desktop.BindingBook, 'load', lambda self, thread_id: scenario.cfg)
+    client = TestClient(create_app(), base_url='http://127.0.0.1', client=('127.0.0.1', 50000))
+    path = f'/threads/{thread.id}/server-sync'
+    fields = dict(native='1', config_id='cfg', action='review_remote')
+    csrf = re.search(r'name="threaddesk-csrf" content="([a-f0-9]+)"', client.get('/').text)[1]
+    assert client.post(path, data=fields).status_code == 403
+    assert not scenario.reads
+    client.headers.update({'X-ThreadDesk-CSRF': csrf, 'Origin': 'http://127.0.0.1'})
+    review_response = client.post(path, data=fields)
+    assert review_response.status_code == 200 and review_response.headers['cache-control'] == 'no-store'
+    payload = review_response.json()
+    assert set(payload) == {'remote_review', 'thread_id', 'config_id'}
+    assert payload['config_id'] == 'cfg' and payload['thread_id'] == thread.id
+    row, = payload['remote_review']['rows']
+    assert row['choices'] == ['incoming', 'current'] and 'token' not in review_response.text
+    fields.update(action='resolve_remote', stamp=row['stamp'], choice='incoming')
+    assert client.post(path, data=fields).json()['remote_review']['message'] == 'sync.remote.resolved'
+    expired = client.post(path, data=fields)
+    assert expired.status_code == 409 and expired.json()['error']
+    assert len(scenario.writes) == 1

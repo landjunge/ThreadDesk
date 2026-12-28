@@ -1,15 +1,78 @@
 <!doctype html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ThreadDesk Server & Sync</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ThreadDesk Server & Sync</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/showbox-assets/showbox.css"><link rel="stylesheet" href="/showbox-assets/thread-showbox.css"><script defer src="/app.js"></script><script type="module" src="/showbox-assets/thread-showbox.js"></script></head>
 <body><header><strong>ThreadDesk</strong><span>Server & Sync</span><button id="logout" hidden>Abmelden</button></header>
 <main><p id="message" role="status" aria-live="polite"></p>
 <section id="login"><h1>Dein Projektraum. Auch ohne Mac.</h1><p>Mit dem persönlichen Zugangsschlüssel anmelden, den du beim Einrichten erhalten hast.</p><form id="login-form"><label>Zugangsschlüssel<input id="token" type="password" autocomplete="current-password" required></label><button>Anmelden</button></form></section>
-<div id="desk" hidden><aside><h1>Projekte</h1><form id="create-form"><label>Neues Projekt<input id="title" maxlength="200" required></label><button>Projekt anlegen</button></form><nav id="projects" aria-label="Projekte"></nav></aside>
-<article id="project" hidden><h1 id="project-title"></h1><p>Projekt-ID: <code id="project-id"></code></p><label class="toggle"><input id="offline" type="checkbox"> Auch offline</label><p class="muted">Stellt geprüfte Dateikopien auf diesem Server bereit. Ausschalten behält vorhandene Kopien und Versionen.</p>
-<div id="sync" role="status" aria-live="polite"></div><p class="muted">Geprüft wird der gemeldete Projektbestand. Externe Dateien und Laufzeit-Abhängigkeiten lassen sich nicht vollständig automatisch erkennen.</p><button id="refresh">Stand aktualisieren</button>
+<div id="desk" data-thread-showbox-scope hidden><aside>
+  <div class="thread-showbox-tabs" role="tablist" aria-label="Showbox links" data-thread-showbox-tabs="links" hidden>
+    <button id="thread-tools-links-tab" type="button" role="tab" aria-selected="true" aria-controls="thread-tools-links-pane" data-thread-showbox-tab="tools">Projekte</button>
+    <button id="thread-showbox-links-tab" type="button" role="tab" aria-selected="false" aria-controls="thread-showbox-links-pane" tabindex="-1" data-thread-showbox-tab="showbox">Showbox links</button>
+  </div>
+  <div id="thread-tools-links-pane"><h1>Projekte</h1>
+  <form id="project-search" role="search" aria-label="Projektsuche">
+    <label>Projekte durchsuchen<input id="search-query" type="search" maxlength="512" placeholder="Titel, Notizen, Beiträge …" required></label>
+    <details><summary>Filter</summary>
+      <label>Bereich<select id="search-field"><option value="">Alle Bereiche</option><option value="title">Titel</option><option value="description">Beschreibung</option><option value="notes">Notizen</option><option value="content">Whiteboard</option></select></label>
+      <label>Projektstatus<select id="search-status"><option value="">Alle</option><option value="idea">Idee</option><option value="active">Aktiv</option><option value="paused">Pausiert</option><option value="done">Erledigt</option><option value="archived">Archiviert</option></select></label>
+      <label>Beitrag von<input id="search-actor" maxlength="128" placeholder="Name oder Agent"></label>
+      <label>Beitragsart<select id="search-entry_type"><option value="">Alle</option><option value="task">Aufgabe</option><option value="decision">Entscheidung</option><option value="result">Ergebnis</option><option value="problem">Problem</option><option value="note">Notiz</option></select></label>
+      <label>Von<input id="search-since" type="date"></label><label>Bis<input id="search-until" type="date"></label>
+      <p class="muted">Projektänderung oder Beitragsdatum, jeweils in UTC.</p>
+    </details>
+    <button>Suchen</button><button type="reset" class="quiet">Zurücksetzen</button>
+  </form>
+  <p id="search-info" role="status"></p><nav id="search-results" aria-label="Suchergebnisse"></nav>
+  <form id="create-form"><label>Neues Projekt<input id="title" maxlength="200" required></label><button>Projekt anlegen</button></form><nav id="projects" aria-label="Projekte"></nav></div>
+  <div id="thread-showbox-links-pane" role="tabpanel" aria-labelledby="thread-showbox-links-tab" hidden>
+    <div data-thread-showbox-host="links" data-showbox-base-url="https://v2202608211799501333.goodsrv.de/showbox/v1/"></div>
+  </div>
+  <details class="server-showbox-preferences">
+    <summary>Showboxen</summary>
+    <label class="thread-showbox-setting" hidden><input type="checkbox" data-thread-showbox-toggle="links" checked> Showbox links anzeigen</label>
+    <div class="thread-showbox-import" data-thread-showbox-campaign-settings="links" hidden>
+      <label>Kampagne für Showbox links <select data-thread-showbox-campaign="links"><option value="">Automatisch vom Server</option></select></label>
+      <label>Kampagne als ZIP importieren <input type="file" accept=".zip,application/zip" data-thread-showbox-import="links"></label>
+      <p data-thread-showbox-import-status="links" data-error="Kampagne konnte nicht übernommen werden. Prüfe das ZIP-Paket und versuche es erneut." role="status" hidden></p>
+    </div>
+    <label class="thread-showbox-setting" hidden><input type="checkbox" data-thread-showbox-toggle="rechts" checked> Showbox rechts anzeigen</label>
+    <div class="thread-showbox-import" data-thread-showbox-campaign-settings="rechts" hidden>
+      <label>Kampagne für Showbox rechts <select data-thread-showbox-campaign="rechts"><option value="">Automatisch vom Server</option></select></label>
+      <label>Kampagne als ZIP importieren <input type="file" accept=".zip,application/zip" data-thread-showbox-import="rechts"></label>
+      <p data-thread-showbox-import-status="rechts" data-error="Kampagne konnte nicht übernommen werden. Prüfe das ZIP-Paket und versuche es erneut." role="status" hidden></p>
+    </div>
+  </details>
+</aside>
+<article id="project" hidden><h1 id="project-title" tabindex="-1"></h1>
+<details id="insights"><summary>Projektüberblick und Verlauf</summary>
+  <p class="muted">Hinweise und mögliche Widersprüche bitte anhand der Quellen prüfen.</p>
+  <div id="insights-content" aria-live="polite"></div>
+  <button type="button" class="quiet" id="insights-refresh">Überblick aktualisieren</button>
+</details>
 <section><h2>Projekt und Notizen</h2><form id="metadata-form"><label>Beschreibung<textarea id="description" rows="3"></textarea></label><label>Notizen<textarea id="notes" rows="5"></textarea></label><button>Speichern</button></form></section>
 <section id="metadata-conflicts" hidden><h2>Konflikte bei Notizen und Aufgaben</h2><div id="metadata-conflict-list"></div></section>
 <section><h2>Dateien und Versionen</h2><p>Der lokale Sync-Client erkennt den ausgewählten Projektordner und neue Dateien automatisch. Hier kannst du Dateien hochladen oder bearbeiten.</p><form id="upload-form"><label>Relativer Projektpfad<input id="file-path" placeholder="docs/plan.md" required></label><label>Datei<input id="file-upload" type="file" required></label><button>Datei übertragen</button></form><div id="files"></div>
 <form id="editor" hidden><h3 id="edit-title"></h3><textarea id="edit-content" rows="12" spellcheck="false"></textarea><button>Als neue Version speichern</button><button type="button" id="edit-close">Schließen</button></form></section>
 <section><h2>Bibliothek</h2><p>Gespeicherte Bibliothekskopien dieses Projekts suchen und herunterladen.</p><form id="library-form"><label>Suche<input id="library-query" maxlength="1000" type="search"></label><button>Suchen</button></form><div id="library-files"></div></section>
 <section><h2>Whiteboard und Aufgaben</h2><form id="entry-form"><label>Eintrag<textarea id="entry-content" rows="3" maxlength="8000" required></textarea></label><label>Art<select id="entry-type"><option value="note">Notiz</option><option value="task">Aufgabe</option><option value="decision">Entscheidung</option><option value="result">Ergebnis</option><option value="problem">Problem</option></select></label><button>Eintrag hinzufügen</button></form><div id="entries"></div></section>
-</article></div></main><footer>Versionen bleiben erhalten. Konflikte werden sichtbar; Dateien werden niemals automatisch gelöscht.</footer></body></html>
+</article>
+<aside class="server-showbox" aria-label="Projektstatus und Showbox">
+  <div class="thread-showbox-tabs" role="tablist" aria-label="Showbox rechts" data-thread-showbox-tabs="rechts" hidden>
+    <button id="thread-tools-rechts-tab" type="button" role="tab" aria-selected="true" aria-controls="thread-tools-rechts-pane" data-thread-showbox-tab="tools">Projektstatus</button>
+    <button id="thread-showbox-rechts-tab" type="button" role="tab" aria-selected="false" aria-controls="thread-showbox-rechts-pane" tabindex="-1" data-thread-showbox-tab="showbox">Showbox rechts</button>
+  </div>
+  <div id="thread-tools-rechts-pane">
+    <p id="status-no-project" class="muted">Projekt auswählen.</p>
+    <div id="server-project-status" hidden>
+      <p>Projekt-ID: <code id="project-id"></code></p>
+      <label class="toggle"><input id="offline" type="checkbox"> Auch offline</label>
+      <p class="muted">Stellt geprüfte Dateikopien auf diesem Server bereit. Ausschalten behält vorhandene Kopien und Versionen.</p>
+      <div id="sync" role="status" aria-live="polite"></div>
+      <p class="muted">Geprüft wird der gemeldete Projektbestand. Externe Dateien und Laufzeit-Abhängigkeiten lassen sich nicht vollständig automatisch erkennen.</p>
+      <button id="refresh" type="button">Stand aktualisieren</button>
+    </div>
+  </div>
+  <div id="thread-showbox-rechts-pane" role="tabpanel" aria-labelledby="thread-showbox-rechts-tab" hidden>
+    <div data-thread-showbox-host="rechts" data-showbox-base-url="https://v2202608211799501333.goodsrv.de/showbox/v1/"></div>
+  </div>
+</aside>
+</div></main><footer>Versionen bleiben erhalten. Konflikte werden sichtbar; Dateien werden niemals automatisch gelöscht.</footer></body></html>

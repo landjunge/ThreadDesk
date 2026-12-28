@@ -293,7 +293,7 @@ class JsonStore(JsonLifecycleStore):
 
     def get_management_operation(self, operation_id):
         path = self.root / "management-operations" / f"{operation_id}.json"
-        return self._read_json(path) if path.exists() else None
+        return self._read_json(path) if self._staged_exists(path) else None
 
     def save_management_operation(self, operation_id, data, *, replace=False):
         self._write_json(self.root / "management-operations" / f"{operation_id}.json", data)
@@ -566,12 +566,15 @@ class JsonStore(JsonLifecycleStore):
                 return
             path = self._thread_path(thread.id)
             exists = self._staged_exists(path)
-            actual = self.get_thread(thread.id).revision if exists else 0
+            previous = self.get_thread(thread.id) if exists else None
+            actual = previous.revision if previous else 0
             if exists and thread.revision != actual:
                 raise ManagementError("revision_conflict", "Thread wurde zwischenzeitlich geändert.", expected_revision=thread.revision, actual_revision=actual)
             thread.revision = actual + 1 if exists else max(1, thread.revision)
             self._write_json(path, thread.to_dict())
             self._anchor_thread(thread)
+            from threaddesk.services.thread_insights import record_changes
+            record_changes(self, previous, thread)
 
     def delete_thread(self, thread_id: str) -> None:
         path = self._thread_path(thread_id)

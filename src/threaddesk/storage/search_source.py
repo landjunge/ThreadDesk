@@ -44,7 +44,12 @@ def read_json(root: Path, relative: str, limit=RECORD_BYTES, *, reader=None):
 def document(data, size):
     try:
         context = data.get("context") or {}
-        org = (context.get("extra") or {}).get("organization") or {}
+        extra = context.get("extra") or {}
+        org = extra.get("organization") or {}
+
+        def label(value):
+            return str(value)[:128] if type(value) in (str, int) else ""
+
         values = [data.get("title", ""), data.get("description", ""), context.get("notes", "")]
         if any(not isinstance(v, str) for v in values):
             raise ValueError("invalid content")
@@ -52,7 +57,10 @@ def document(data, size):
         if type(revision) is not int or revision < 0:
             raise ValueError("invalid revision")
         return SearchDocument(identifier(data["id"]), revision, *values,
-                              org.get("project_id"), data.get("status", "idea"), size)
+                              org.get("project_id"), data.get("status", "idea"), size,
+                              label(data.get("updated_at")), label(data.get("created_at")),
+                              label(org.get("priority", extra.get("priority"))),
+                              label(org.get("agent", extra.get("agent"))))
     except (KeyError, TypeError, ValueError, AttributeError) as exc:
         raise SearchError("source_invalid") from exc
 
@@ -61,6 +69,8 @@ class JsonSearchAdapter:
     """No JSON index: bounded current-source scan, never a global snapshot."""
     mode = "bounded_scan"
     managed_generation = False
+
+    hidden = None
 
     def __init__(self, store):
         self.store = store
@@ -127,6 +137,24 @@ class JsonSearchAdapter:
             raise SearchError("search_disabled")
         return self.configure(True)
 
+    def recent_candidates(self):
+        """Stable order across one-shot calls. Metadata only, never follow links."""
+        if self.store.threads_dir.is_symlink():
+            raise SearchError("source_unreadable_or_over_limit")
+        with os.scandir(self.store.threads_dir) as entries:
+            rows = []
+            for entry in entries:
+                try:
+                    stamp = entry.stat(follow_symlinks=False).st_mtime_ns
+                except FileNotFoundError:
+                    continue
+                rows.append((-stamp, entry.name[:-5] if entry.name.endswith(".json") else ""))
+        for _, name in sorted(rows):
+            yield name, None
+
+    def contains(self, exact_id):
+        return (self.store.threads_dir / (identifier(exact_id) + ".json")).is_file()
+
     def candidates(self, terms, project_id, include_archived, *, indexed=False):
         if self.store.threads_dir.is_symlink():
             raise SearchError("source_unreadable_or_over_limit")
@@ -138,7 +166,8 @@ class JsonSearchAdapter:
 
     def read(self, exact_id):
         identifier(exact_id)
-        if self.store.object_in_trash("thread", exact_id):
+        if (exact_id in self.hidden if self.hidden is not None
+                else self.store.object_in_trash("thread", exact_id)):
             raise SearchError("source_in_trash")
         if self._source is None:
             self._source = source_tree(self.root).__enter__()
