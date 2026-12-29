@@ -314,6 +314,21 @@ und den vorhandenen ThreadDeskServer. Ein Wechsel benötigt keine Datenmigration
   zeigt Beiträge mit den jüngsten zuerst. ⌘N öffnet die Anlage, ⌘↩ trägt ein.
   Rechts liegen Stand mit Belegen, Notizen, Dateien und Zwischenstände.
   Entwürfe bleiben im Speicher je Thread bis zum Profilwechsel oder App-Ende.
+- Unter „Daten“ zeigt die [Profilwahl](../packaging/swiftui/Sources/ThreadReview.swift)
+  den aktiven Arbeitsbereich. „Beim nächsten Start“ wechselt zwischen lokalem
+  Profil und KiraBridge. Die Daten bleiben getrennt. Das [Backend](../packaging/swiftui/Sources/Backend.swift)
+  prüft den Pfad `~/.local/share/threaddesk/kirabridge-operator`. Der Profilordner
+  muss dem ausführenden Benutzer gehören, ohne symbolische Links erreichbar
+  sein und darf keine Rechte für Gruppe oder andere haben. Auch `threads`
+  muss ein echtes Verzeichnis desselben Benutzers sein. Fehlt es, ist es
+  eine Datei, ein symbolischer Link oder gehört es einem anderen Benutzer,
+  ist das KiraBridge-Profil nicht verfügbar.
+  Dann bleibt die Profilwahl im lokalen Profil ausgeblendet. Ist KiraBridge
+  bereits ausgewählt, bleibt die Auswahl sichtbar und die Option „KiraBridge“
+  ist deaktiviert. Der Serverstart für dieses Profil bricht mit einem Hinweis
+  auf die lokale Wahl ab. Es gibt keinen automatischen Profilwechsel.
+  Der native Test [`test_operator_requires_real_profile_directory`](../native_tests/test_family_readiness.py)
+  prüft das echte Verzeichnis und die Ablehnung eines symbolischen Links.
 - Die [Karte](../packaging/swiftui/Sources/GraphView.swift) verwendet den
   Graphdienst für Filter, Zoom, Verschieben, Nachbarschaften und Threadwechsel.
   „Karte 2D / 3D“ öffnet die Auswahl 2D, [3D](../packaging/swiftui/Sources/Graph3D.swift)
