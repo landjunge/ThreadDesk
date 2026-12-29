@@ -289,6 +289,17 @@ Jede Zeile in `routes` ist ein Array aus Profilname (`operator` oder `local`),
 lokaler Thread-ID, Serverprojekt-ID, config_id und ursprünglichem absolutem
 Dateistamm. Keine Tokens eintragen. Projekttitel können abweichen.
 
+Für getrennte Altbindungen zusätzlich `legacy_origin` angeben. Beispielsweise
+bleibt `origin` auf `https://test.invalid` und `legacy_origin` ist
+`http://127.0.0.1:18446`. Die Adresse mit dem exakt geprüften Port gilt nur
+für das Profil `local` ohne Token. Beide Gruppen müssen dann vorhanden sein.
+Ohne das Zusatzfeld gilt die bisherige gemeinsame HTTPS-Adresse. Die Prüfung
+stellt keine Verbindung her und ändert weder Adressen noch Zugriffsrechte.
+`verified.json` enthält unter `groups` für jedes Profil Anzahl, Art und
+eine eigene Prüfsumme über Konto, Profil, Adresse und zugehörige Zeilen.
+`legacy_loopback_unconfirmed` bestätigt nur den lokalen Bestand. Ob ein
+Zugriff zulässig ist, bleibt für beide Gruppen gesondert zu klären.
+
 ```sh
 PYTHONPATH=src python3 -m threaddesk.storage.profile_review \
   --operator "$COPY/operator" --local "$COPY/local" \

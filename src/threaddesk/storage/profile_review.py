@@ -62,7 +62,21 @@ def _snapshot(root):
     return result
 
 
-def _check_routes(profiles, server, origin, routes):
+def _review_origins(origin, legacy_origin):
+    # The offline inventory does not grant transport access, even in developer mode.
+    primary = check_origin(origin)
+    if not primary.startswith("https://"):
+        raise BackupError("Operator review requires HTTPS")
+    if legacy_origin is None:
+        return {"operator": primary, "local": primary}
+    # Compare literal addresses only. No DNS, client construction or URL rewriting.
+    match = re.fullmatch(r"http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})", legacy_origin)
+    if not match or int(match[1]) > 65535:
+        raise BackupError("Expected an explicit local loopback origin")
+    return {"operator": primary, "local": legacy_origin}
+
+
+def _check_routes(profiles, server, origins, routes):
     # Use only a closed, detached SQLite copy. Never ignore an outstanding WAL.
     index = _real(server / "sync/sync.sqlite3")
     for suffix in ("-wal", "-journal"):
@@ -86,9 +100,11 @@ def _check_routes(profiles, server, origin, routes):
         config = BindingBook(SimpleNamespace(store=SimpleNamespace(workspace_path=root))).load(thread)
         if (not config or not config_id or config.get("config_id") != config_id
                 or not expected_root or config.get("root") != expected_root
-                or config.get("project_id") != project or config.get("url") != check_origin(origin)
+                or config.get("project_id") != project or config.get("url") != origins[profile]
                 or project not in projects):
             raise BackupError("Binding does not match the reviewed assignment")
+        if origins[profile].startswith("http://") and config.get("token") not in (None, ""):
+            raise BackupError("Unexpected credentials on an unconfirmed legacy binding")
         for path, identity in ((root, thread), (profiles["server"], project)):
             record = _real(path / "threads" / (identity + ".json"))
             if json.loads(record.read_bytes()).get("id") != identity:
@@ -101,7 +117,7 @@ def _check_routes(profiles, server, origin, routes):
 
 
 def rehearse(operator: Path, local: Path, account: Path, origin: str, routes: list, output: Path,
-             *, account_id: str):
+             *, account_id: str, legacy_origin: str | None = None):
     """Use only isolated copies. account is the specific data/users/<account> folder.
 
     routes contains independently reviewed (profile, thread, project, config_id, root) rows.
@@ -118,11 +134,25 @@ def rehearse(operator: Path, local: Path, account: Path, origin: str, routes: li
            for n, a in enumerate(paths) for b in paths[n + 1:]):
         raise BackupError("Profile, account and output paths must be separate")
     profiles = {name: _json_root(path) for name, path in sources.items()}
-    unbound = _check_routes(profiles, account, origin, routes)
+    origins = _review_origins(origin, legacy_origin)
+    unbound = _check_routes(profiles, account, origins, routes)
     before = {name: _snapshot(root) for name, root in profiles.items()}
+    groups = {}
+    for name, address in origins.items():
+        rows = sorted(row for row in routes if row[0] == name)
+        if legacy_origin is not None and not rows:
+            raise BackupError("Mixed review requires both profiles")
+        payload = json.dumps([account_id, name, address, rows], separators=(",", ":")).encode()
+        groups[name] = {
+            "count": len(rows),
+            "kind": "https" if address.startswith("https://") else "legacy_loopback_unconfirmed",
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+    # Preserve the existing receipt digest for single-origin assignments.
+    reviewed = json.dumps([account_id, origins if legacy_origin is not None else origin,
+                           sorted(routes)], separators=(",", ":")).encode()
     output.mkdir(mode=0o700)  # exclusive, never restore over a source
-    reviewed = json.dumps([account_id, origin, sorted(routes)], separators=(",", ":")).encode()
-    result = {"unassigned_projects": unbound, "archives": {},
+    result = {"unassigned_projects": unbound, "archives": {}, "groups": groups,
               "assignment_sha256": hashlib.sha256(reviewed).hexdigest()}
     for name, root in profiles.items():
         archive = output / (name + ".zip")
@@ -137,7 +167,7 @@ def rehearse(operator: Path, local: Path, account: Path, origin: str, routes: li
     for name, path in sources.items():
         if _json_root(path) != profiles[name] or _snapshot(profiles[name]) != before[name]:
             raise BackupError("Source changed during rehearsal")
-    if _check_routes(profiles, account, origin, routes) != unbound:
+    if _check_routes(profiles, account, origins, routes) != unbound:
         raise BackupError("Project inventory changed")
     # Only a complete round trip gets a receipt. Private credentials are not exported.
     pending = output / ".pending.json"
@@ -156,4 +186,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     expected = json.loads(args.mapping.read_bytes())
     print(json.dumps(rehearse(args.operator, args.local, args.account, expected["origin"],
-                              expected["routes"], args.output, account_id=expected["account_id"])))
+                              expected["routes"], args.output, account_id=expected["account_id"],
+                              legacy_origin=expected.get("legacy_origin"))))

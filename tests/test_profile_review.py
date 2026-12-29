@@ -141,3 +141,120 @@ def test_cli_checks_explicit_mapping_and_never_uses_home(case, monkeypatch, caps
     assert len(report["assignment_sha256"]) == 64
     assert "fixture-secret" not in json.dumps(report)
     assert report == json.loads((case["output"] / "verified.json").read_text())
+
+
+LOOPBACK = "http://127.0.0.1:18446"
+
+
+def legacy_copy(case):
+    _, tid, *_ = case["routes"][1]
+    file = case["local"] / "server-sync-private" / (tid + ".json")
+    file.write_text(json.dumps({**json.loads(file.read_bytes()), "url": LOOPBACK, "token": ""}))
+    return file
+
+
+def test_two_origins_single_address_cannot_authorize_both(case, monkeypatch):
+    legacy_copy(case)
+    monkeypatch.delenv("THREADDESK_SYNC_ALLOW_HTTP", raising=False)
+    for origin in (case["origin"], LOOPBACK):
+        with pytest.raises((BackupError, InvalidState)):
+            review.rehearse(**dict(case, origin=origin))
+        assert not case["output"].exists()
+
+
+def test_mixed_inventory_cli(case, monkeypatch, capsys):
+    import runpy
+    import sys
+
+    legacy_copy(case)
+    db = SyncStore(case["account"] / "sync")
+    server = ThreadService(JsonStore(case["account"] / "core"))
+    for name, count in (("operator", 10), ("local", 34)):
+        core = ThreadService(JsonStore(case[name]))
+        book = BindingBook(core)
+        for n in range(1, count):
+            tid = core.create("Duplicate title").id
+            pid = server.create("Duplicate title").id
+            db.create_project("Duplicate title", pid)
+            root = case[name].parent / f"files-{name}-{n}"
+            root.mkdir()
+            config = book.save(tid, url=case["origin"], project_id=pid,
+                               root=root, token="fixture-secret-" * 3)
+            if name == "local":
+                file = book.root / (tid + ".json")
+                file.write_text(json.dumps({**config, "url": LOOPBACK, "token": ""}))
+            case["routes"].append([name, tid, pid, config["config_id"], str(root)])
+    monkeypatch.delenv("THREADDESK_SYNC_ALLOW_HTTP", raising=False)
+    with pytest.raises(InvalidState):
+        review.check_origin(LOOPBACK)
+    original = inventory(case["operator"].parent)
+    mapping = case["output"].parent / "mixed.json"
+    expected = {key: case[key] for key in ("account_id", "origin", "routes")}
+    mapping.write_text(json.dumps({**expected, "legacy_origin": LOOPBACK}))
+    argv = ["profile_review", "--mapping", str(mapping)]
+    for name in ("operator", "local", "account", "output"):
+        argv.extend(["--" + name, str(case[name])])
+    monkeypatch.setattr(sys, "argv", argv)
+    runpy.run_path(review.__file__, run_name="__main__")
+    report = json.loads(capsys.readouterr().out)
+    assert report == json.loads((case["output"] / "verified.json").read_text())
+    assert report["groups"]["operator"]["count"] == 10
+    assert report["groups"]["operator"]["kind"] == "https"
+    assert report["groups"]["local"]["count"] == 34
+    assert report["groups"]["local"]["kind"] == "legacy_loopback_unconfirmed"
+    assert report["unassigned_projects"] == ["unassigned"]
+    assert report["groups"]["local"]["sha256"] != report["groups"]["operator"]["sha256"]
+    assert inventory(case["operator"].parent) == original
+    assert "fixture-secret" not in json.dumps(report)
+    for name in ("operator", "local", "server"):
+        source = case["account"] / "core" if name == "server" else case[name]
+        restored, _ = selected_profile(case["output"] / name)
+        assert inventory(source / "whiteboard") == inventory(restored / "whiteboard")
+    with pytest.raises(InvalidState):
+        review.check_origin(LOOPBACK)
+
+
+@pytest.mark.parametrize("problem", [
+    "operator_loopback", "local_https", "port", "token", "swapped", "missing_local",
+    "duplicate_target", "duplicate_root", "developer_mode", "external_http", "userinfo",
+])
+def test_mixed_misassignment_leaves_no_receipt(case, problem, monkeypatch):
+    legacy = legacy_copy(case)
+    a, b = case["routes"]
+    operator = case["operator"] / "server-sync-private" / (a[1] + ".json")
+    case["legacy_origin"] = LOOPBACK
+
+    def change(file, **fields):
+        file.write_text(json.dumps({**json.loads(file.read_bytes()), **fields}))
+
+    if problem == "operator_loopback":
+        change(operator, url=LOOPBACK, token="")
+    elif problem == "local_https":
+        change(legacy, url=case["origin"])
+    elif problem == "port":
+        case["legacy_origin"] = "http://127.0.0.1:18447"
+    elif problem == "token":
+        change(legacy, token="unexpected-fixture-credential")
+    elif problem == "swapped":
+        a[0], b[0] = b[0], a[0]
+    elif problem == "missing_local":
+        case["routes"].pop()
+        legacy.unlink()
+    elif problem == "duplicate_target":
+        b[2] = a[2]
+        change(legacy, project_id=b[2])
+    elif problem == "duplicate_root":
+        b[4] = a[4]
+        change(legacy, root=b[4])
+    elif problem == "developer_mode":
+        monkeypatch.setenv("THREADDESK_SYNC_ALLOW_HTTP", "1")
+        case["origin"] = LOOPBACK
+        change(operator, url=LOOPBACK, token="")
+    else:
+        address = ("http://other.invalid:18446" if problem == "external_http"
+                   else "http://127.0.0.1:18446@other.invalid")
+        case["legacy_origin"] = address
+        change(legacy, url=address)
+    with pytest.raises((BackupError, InvalidState)):
+        review.rehearse(**case)
+    assert not case["output"].exists()
