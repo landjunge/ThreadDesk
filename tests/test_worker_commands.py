@@ -8,6 +8,7 @@ import pytest
 
 from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import ManagementError
+from threaddesk.server_sync.desktop import BindingBook
 from threaddesk.services.commands import CommandApplication
 from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.sqlite_store import SQLiteStore
@@ -43,18 +44,34 @@ def board(tmp_path, request):
         store.connection.close()
 
 
-def test_context_exact_one_way_binding_and_no_disclosure(board):
+def test_context_exact_one_way_binding_and_no_disclosure(board, tmp_path):
     app, call, create, _, _, binding = board
-    root = app.store.workspace_path / "server-sync-private"
-    root.mkdir(exist_ok=True)
-    file = root / (binding["id"] + ".json")
-    file.write_text(json.dumps({"project_id": "other-id", "token": "private-value", "root": "/private"}))
-    file.chmod(0o600)
+    root = tmp_path / "private-files"
+    root.mkdir()
+    BindingBook(app.service).save(binding["id"], project_id="other-id", root=root,
+                                  url="https://test.invalid", token="private-value-" * 2)
     a = call("worker.context", {"id": binding["id"]})
     b = call("worker.context", {"id": create()["id"]})
     assert a["mirror_id"] == "other-id" and b["mirror_id"] is None
     assert a["context_sha256"] == b["context_sha256"] and a["id"] != b["id"]
     assert "private" not in str(a) and a["workspace_id"] == app.workspace_id
+
+
+@pytest.mark.parametrize("foreign", [False, True], ids=["missing-id", "foreign-id"])
+def test_worker_context_rejects_misplaced_private_binding(board, foreign):
+    app, call, create, _, _, binding = board
+    root = app.store.workspace_path / "server-sync-private"
+    root.mkdir(exist_ok=True)
+    file = root / (binding["id"] + ".json")
+    config = {"project_id": "other-id", "token": "private-value", "root": "/private"}
+    if foreign:
+        config["thread_id"] = create()["id"]
+    file.write_text(json.dumps(config))
+    file.chmod(0o600)
+    with pytest.raises(ManagementError, match="Sync binding does not belong") as error:
+        call("worker.context", {"id": binding["id"]})
+    assert error.value.code == "invalid_state"
+    assert "private" not in str(error.value) and "other-id" not in str(error.value)
 
 
 def test_exact_assignment_replay_no_rebind_and_no_missing_tail(board):

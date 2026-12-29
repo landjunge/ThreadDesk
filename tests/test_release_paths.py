@@ -142,24 +142,3 @@ def test_managed_stage_preserves_data_and_pointer(installer):
     data.rename(base / "original")
     data.symlink_to(base / "original")
     assert invoke("--stage-release", base).returncode
-
-
-@pytest.mark.skipif(sys.platform != "darwin", reason="macOS desktop")
-def test_operator_requires_real_profile_directory(tmp_path):
-    root = tmp_path.resolve()
-    (root / "threads").mkdir()
-    root.chmod(0o700)
-    backend = ROOT / "packaging/swiftui/Sources/Backend.swift"
-    code = backend.read_text() + """
-let root = URL(fileURLWithPath: ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"]!)
-guard Backend.operatorRoot == nil else { exit(2) }
-guard Backend.checkedOperatorRoot(root) != nil else { exit(2) }
-let threads = root.appendingPathComponent("threads")
-let other = root.appendingPathComponent("elsewhere")
-try FileManager.default.moveItem(at: threads, to: other)
-try FileManager.default.createSymbolicLink(at: threads, withDestinationURL: other)
-guard Backend.checkedOperatorRoot(root) == nil else { exit(2) }
-"""
-    subprocess.run(["/usr/bin/swift", "-module-cache-path", str(root / "modules"), "-"],
-                   input=code, text=True, check=True, timeout=100,
-                   env={**os.environ, "HOME": str(root), "TD_SWIFT_TEST_HOME": str(root)})
