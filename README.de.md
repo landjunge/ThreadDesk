@@ -83,6 +83,7 @@ Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Mi
 - **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
+- **Profile getrennt prüfen.** Die [Offline-Prüfung](docs/SERVER-SYNC.md#getrennte-profilprüfung) vergleicht HTTPS-Bindungen und lokale Altbindungen auf getrennten Kopien. Sie verbindet sich mit keinem Server und erteilt keine Zugriffsrechte.
 
 **GitHub, KirOS und Synchronisierung im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
 

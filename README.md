@@ -86,6 +86,7 @@ The graph overview adjusts to the space available when the inspector opens. The 
 - **Search project context.** Unified MCP search combines thread fields and whiteboard entries in one bounded response and reports coverage limitations.
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
+- **Review profiles separately.** The [offline check](docs/SERVER-SYNC.md#getrennte-profilprüfung) verifies HTTPS and legacy loopback bindings on separate copies. It contacts no server and grants no access.
 
 **GitHub, KirOS and sync in development** · These changes describe the source code. The released download may differ.
 
@@ -152,6 +153,7 @@ Die Graphübersicht passt sich beim Öffnen des Inspektors an den verfügbaren P
 - **Projektkontext durchsuchen.** Die einheitliche MCP-Suche bündelt Thread-Felder und Whiteboard-Einträge in einer begrenzten Antwort und weist Abdeckungslücken aus.
 - **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
 - **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
+- **Profile getrennt prüfen.** Die [Offline-Prüfung](docs/SERVER-SYNC.md#getrennte-profilprüfung) vergleicht HTTPS-Bindungen und lokale Altbindungen auf getrennten Kopien. Sie verbindet sich mit keinem Server und erteilt keine Zugriffsrechte.
 
 **GitHub, KirOS und Synchronisierung im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
 
