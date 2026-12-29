@@ -24,6 +24,8 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 
+from threaddesk.storage.maintenance import participant
+
 from threaddesk.server_sync.store import SyncError, validate_path
 from threaddesk.server_sync.discovery import DiscoveryError, DiscoveryPlan, SourceFile, discover_project
 from threaddesk.server_sync.identity import validate_device_id, validate_initial_bases
@@ -103,6 +105,7 @@ def scan_project(root: Path, references=()) -> tuple[list[dict], list[str]]:
 
 
 class SyncClient:
+    @participant()
     def __init__(self, base_url, token, project_id, root, *, state_dir=None,
                  transport=None, allow_insecure_loopback=False, metadata_replica=None,
                  local_references=(), approved_roots=(), required_references=(), device_id=None,
@@ -206,6 +209,7 @@ class SyncClient:
         self.required_references = tuple(required_references)
         self.owns_http = transport is None
 
+    @participant()
     def close(self):
         self.db.close()
         if self.owns_http:
@@ -686,6 +690,7 @@ class SyncClient:
                     external_file_count=sum(path.startswith('_external/') for path in self.inventory.sources),
                     discovery_limitations=list(self.inventory.limitations))
 
+    @participant()
     def sync_once(self, *, after_metadata=None):
         root_stat = os.stat(self.root, follow_symlinks=False)
         if not stat.S_ISDIR(root_stat.st_mode) or (root_stat.st_dev, root_stat.st_ino) != self.root_identity:

@@ -596,4 +596,6 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
     if handoff_rpc:
         from threaddesk.server_sync.handoffs import register
         register(app, project, body)
+    from threaddesk.storage.maintenance import RequestGuard
+    app.add_middleware(RequestGuard)
     return app

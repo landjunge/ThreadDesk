@@ -21,6 +21,11 @@ class LibraryRuntime:
         self.activity_error = ""
 
     def tick(self):
+        from threaddesk.storage.maintenance import participant
+        with participant():
+            self._tick()
+
+    def _tick(self):
         store = None
         try:
             store = self.store_factory()
