@@ -514,7 +514,13 @@ class DesktopSyncManager:
     def run_once(self, core, thread_id):
         if self._only is not None:
             raise InvalidState('Single binding worker owns this pass')
-        with BindingBook(core).sync_lease(thread_id):
+        book = BindingBook(core)
+        with book.sync_lease(thread_id):
+            # A scheduled pass may have waited while the owner paused sync.
+            if threading.current_thread() is self.worker and (
+                self.stop_event.is_set() or (book.load(thread_id) or {}).get('automatic') is not True
+            ):
+                return {'state': 'paused'}
             return self._run_once(core, thread_id)
 
     def _run_once(self, core, thread_id, *, scope=None):
