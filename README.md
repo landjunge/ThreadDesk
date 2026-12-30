@@ -22,19 +22,6 @@
 </p>
 
 <!-- README-MEDIA:START -->
-## Screenshots
-
-Screenshots from the running macOS application and earlier backend web views. Image previews open the full-size originals.
-
-_ThreadDesk 0.2.2 · native workspace screenshot (28 December 2026) with isolated synthetic demo data. The other three previews are earlier backend web views (26 December), awaiting native replacements._
-
-<p align="center">
-  <a href="assets/readme/media/threaddesk-01-workspace-native-20261228.png" title="Workspace"><img src="assets/readme/media/threaddesk-01-workspace-native-20261228.png" alt="Workspace" width="220"></a>
-  <a href="assets/readme/media/threaddesk-02-graph-webdemo.png" title="Graph"><img src="assets/readme/media/threaddesk-02-graph-webdemo.png" alt="Graph" width="220"></a>
-  <a href="assets/readme/media/threaddesk-03-knowledge-webdemo.png" title="Knowledge"><img src="assets/readme/media/threaddesk-03-knowledge-webdemo.png" alt="Knowledge" width="220"></a>
-  <a href="assets/readme/media/threaddesk-04-data-webdemo.png" title="Backup and restore"><img src="assets/readme/media/threaddesk-04-data-webdemo.png" alt="Backup and restore" width="220"></a>
-</p>
-
 <!-- README-MEDIA:END -->
 
 
