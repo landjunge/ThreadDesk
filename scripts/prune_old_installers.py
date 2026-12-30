@@ -27,6 +27,7 @@ import json
 import os
 import re
 import sys
+import runpy
 import tempfile
 import time
 import urllib.error
@@ -139,7 +140,8 @@ def pinned_tags(root="."):
     tags = set()
     root = Path(root)
     paths = (
-        list(root.glob("scripts/install*"))
+        list(root.glob("README*.md"))
+        + list(root.glob("scripts/install*"))
         + list(root.glob(".github/workflows/*.yml"))
         + list(root.glob("docs/INSTALL*.md"))
         + list(root.glob("site/*.html"))
@@ -159,7 +161,7 @@ def pinned_tags(root="."):
             tag = _pin_tag(match.group(1))
             if tag:
                 tags.add(tag)
-        if path.parent.name == "site":
+        if path.parent.name == "site" or path.name.startswith("README"):
             for match in PIN_RELEASE_URL.finditer(text):
                 tag = _pin_tag(match.group(1))
                 if tag:
@@ -171,6 +173,12 @@ def plan(releases, extra_keep_tags=()):
     kept = newest_kept(releases)
     keep_tags = {r["tag_name"] for r in kept.values()}
     keep_tags.update(extra_keep_tags)
+    # A Mac-only release can still advertise older Linux/Windows downloads.
+    # Load the exact local selector even under python -I. Never call its network CLI.
+    selector = runpy.run_path(str(Path(__file__).with_name("update_readme_downloads.py")))
+    selected = selector["td_downloads"](releases)
+    keep_tags.update(tag for tag, asset in selected.values()
+                     if asset.get("name", "").lower().startswith("threaddesk-"))
     delete = []
     keep_installers = []
     evidence = []

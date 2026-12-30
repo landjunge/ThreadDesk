@@ -119,3 +119,18 @@ def test_arm_repack_is_bound_to_the_tag_and_existing_archive():
     assert '"$chip" == AppleSilicon' in script_text
     assert 'git diff --exit-code "$source_commit" HEAD' in script_text
     assert '--bundle-commit "$source_commit"' in script_text
+
+
+def test_mac_only_release_cannot_prune_linux_fallback(tmp_path):
+    old = release("0.2.2", ["AppleSilicon.dmg"])
+    server = "ThreadDesk-0.2.2-Linux-Server.tar.gz"
+    old["assets"].append(dict(name=server, id=100, state="uploaded", size=1024))
+    new = release("0.2.3", ["Intel.pkg", "Intel.pkg.sha256", "Intel.pkg.build.json"])
+    releases = [new, old]
+    assert downloads.td_downloads(releases)["Debian Server"][1]["name"] == server
+    result = prune.plan(releases)
+    assert ("v0.2.2", server) in {(r["tag"], r["name"]) for r in result["keep_installers"]}
+    assert not result["delete"]
+    (tmp_path / "README.de.md").write_text(
+        "https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/" + server)
+    assert "v0.2.2" in prune.pinned_tags(tmp_path)
