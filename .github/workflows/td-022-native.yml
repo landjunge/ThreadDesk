@@ -9,7 +9,7 @@ env:
   SOURCE: d393578052c217387875ec694be01c2958a9be9b
 jobs:
   apple-silicon:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -59,41 +59,5 @@ jobs:
         with:
           name: ThreadDesk-AppleSilicon
           path: dist-arm/
-          if-no-files-found: error
-          retention-days: 14
-  linux-server:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: d393578052c217387875ec694be01c2958a9be9b
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Package server installer from the exact clean source
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE"
-          python scripts/write_build_info.py
-          python -c "import json; d=json.load(open('src/threaddesk/_build_info.json')); assert not d['dirty'] and d['source_commit']=='$SOURCE'"
-          base=ThreadDesk-0.2.2-Linux-Server
-          mkdir -p "$RUNNER_TEMP/$base" dist-server
-          git archive "$SOURCE" LICENSE README.md pyproject.toml src/threaddesk packaging/server/install.sh docs/SERVER-SYNC.md | tar -xf - -C "$RUNNER_TEMP/$base"
-          cp src/threaddesk/_build_info.json "$RUNNER_TEMP/$base/src/threaddesk/"
-          tar czf "dist-server/$base.tar.gz" -C "$RUNNER_TEMP" "$base"
-          mkdir "$RUNNER_TEMP/test"
-          tar xzf "dist-server/$base.tar.gz" -C "$RUNNER_TEMP/test"
-          sh "$RUNNER_TEMP/test/$base/packaging/server/install.sh" "$RUNNER_TEMP/server" https://example.invalid
-          "$RUNNER_TEMP/server/venv/bin/python" -m pip check
-          "$RUNNER_TEMP/server/venv/bin/threaddesk-server" --help
-          "$RUNNER_TEMP/server/venv/bin/python" -c "import importlib.resources as r,json; assert json.loads(r.files('threaddesk').joinpath('_build_info.json').read_text())['source_commit']=='$SOURCE'"
-          cd dist-server
-          sha256sum *.tar.gz > SHA256SUMS-Linux-Server.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ThreadDesk-Linux-Server
-          path: dist-server/
           if-no-files-found: error
           retention-days: 14
