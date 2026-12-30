@@ -256,16 +256,88 @@ ASGI ohne aktivierten Lebenszyklus darf keine API-Anfragen bedienen.
 Grenzen: 4 GiB Sicherungsinhalt, 100000 Einträge und 16 MiB Manifest; ein
 überschrittener Umfang wird abgewiesen, nie still gekürzt. Ausreichender freier
 Platz für Archiv und vollständige Prüf-/Restore-Kopie wird vorab geprüft.
-Vor Aktualisierungen zuerst sichern, dann in einem neuen Installationspräfix
-installieren und den Dienstpfad nach Prüfung umstellen. Keine Datenverzeichnisse
-oder Docker-Volumes beim Update löschen.
+### Aktualisierung und Rückweg bei vorhandenen Daten
 
-Die vorhandene portable Desktop-Sicherung enthält nach Codex 2s geprüftem Stand
-`library-files` noch nicht. Dieser neue Serverstand behebt diese separate
-Desktop-Sicherungslücke nicht. Die vollständige Server-Sicherung ist davon
-unabhängig. Desktop-Zugangsdaten und Sync-Checkpoints liegen im privaten
-Arbeitsbereich; die bisherige portable Desktop-Sicherung übernimmt diese
-Verbindungskonfiguration nicht automatisch.
+Die Erstinstallation oben braucht ein neues Ziel. Sie darf kein zweites
+Datenverzeichnis neben einer verwalteten Installation anlegen. Bei der
+verwalteten Variante zeigt `current` relativ auf `releases/<Git-Commit>`.
+Der Dienst und die Bridge behalten ihre vorhandenen Pfade unter `current/venv`
+und verwenden weiterhin dasselbe `data` mit `users/<Konto>/core` und
+`users/<Konto>/sync`. Die Paketablage unter `/opt` allein belegt keinen
+aktiven Stand.
+
+Erst nach einer geprüften kalten Sicherung und Wiederherstellung in ein
+neues Ziel den bisherigen Link, die Unit samt Overrides, Interpreter und
+Datenpfad festhalten. `sh packaging/server/install.sh --stage-release "$BASE"`
+bereitet aus einem sauberen Git-Checkout ausschließlich einen neuen
+Releaseordner vor. BASE bezeichnet die bestehende private Installation.
+Das Skript wechselt keinen Link und startet keinen Dienst. Nach einem Fehler
+einen unvollständigen Ordner ohne Abschlussmarker nicht aktivieren.
+
+Den Wechsel erst im vereinbarten Leerlauf vornehmen. Bei gestoppten Schreibern
+den geprüften relativen Link atomar austauschen. Nach Start Dienstprozess,
+Bridge-Kind, Nutzerkonto, Kernprofil und Projektindex prüfen. Bei Abweichung
+neue Schreibvorgänge sichern, angehalten zum protokollierten Link zurückkehren
+und die Datenverträglichkeit erneut prüfen. Eine ältere Sicherung nur in ein
+separates Ziel wiederherstellen und neuere Beiträge getrennt erhalten.
+
+### Getrennte Profilprüfung
+
+Nur ruhende, isolierte Kopien verwenden. Die Zuordnung unabhängig nachprüfen.
+Eine private JSON-Datei enthält `origin`, `account_id` und `routes`.
+Jede Zeile in `routes` ist ein Array aus Profilname (`operator` oder `local`),
+lokaler Thread-ID, Serverprojekt-ID, config_id und ursprünglichem absolutem
+Dateistamm. Keine Tokens eintragen. Projekttitel können abweichen.
+
+Für getrennte Altbindungen zusätzlich `legacy_origin` angeben. Beispielsweise
+bleibt `origin` auf `https://test.invalid` und `legacy_origin` ist
+`http://127.0.0.1:18446`. Die Adresse mit dem exakt geprüften Port gilt nur
+für das Profil `local` ohne Token. Beide Gruppen müssen dann vorhanden sein.
+Ohne das Zusatzfeld gilt die bisherige gemeinsame HTTPS-Adresse. Die Prüfung
+stellt keine Verbindung her und ändert weder Adressen noch Zugriffsrechte.
+`verified.json` enthält unter `groups` für jedes Profil Anzahl, Art und
+eine eigene Prüfsumme über Konto, Profil, Adresse und zugehörige Zeilen.
+`legacy_loopback_unconfirmed` bestätigt nur den lokalen Bestand. Ob ein
+Zugriff zulässig ist, bleibt für beide Gruppen gesondert zu klären.
+
+```sh
+PYTHONPATH=src python3 -m threaddesk.storage.profile_review \
+  --operator "$COPY/operator" --local "$COPY/local" \
+  --account "$COPY/data/users/$ACCOUNT" --mapping "$COPY/assignment.json" \
+  --output "$NEW_OUTPUT"
+```
+
+Alle Pfade müssen absolut und frei von Symlinks sein. Ein frisches Ausgabeziel
+außerhalb der Profile wählen. Die Prüfung erwartet JSON und eine abgeschlossene
+SQLite-Kopie ohne offenes Journal. Sie vergleicht Zuordnungen, exportiert drei
+getrennte Archive und vergleicht nach isolierter Wiederherstellung jedes
+Thread- und Whiteboard-Dokument bytegenau. Die temporäre `.append.lock` bleibt
+ausgenommen. Nur ein vollständiger Durchlauf erzeugt `verified.json`.
+Die Prüfsumme der Zuordnung bindet den Nachweis an die geprüfte Eingabe.
+Ungebundene Projekte bleiben separat. Die Prüfung führt keine Inhalte zusammen.
+
+Portable Archive ersetzen weder die kalte Serversicherung noch die separate
+geschützte Sicherung der lokalen Bindungen, Zugangsdaten, Checkpoints und
+externen Dateien. Vor einem Wechsel auch Historien, Bibliotheksdateien,
+Konflikte und Freigaben mit den Quellinventaren abgleichen.
+
+### Mac
+
+Die SwiftUI-App gehört nach `/Applications/ThreadDesk.app`. Das gewählte
+Operatorprofil muss dem Benutzer gehören und einen echten Ordner `threads`
+besitzen. Lokales Profil, Operatorprofil und Verzeichnis der Fensterinstanz
+bleiben getrennt. Einstellungen einschließlich der Auswahl des Arbeitsbereichs
+bei einem Bundle-Wechsel erhalten.
+
+`python3 scripts/mac_bundle_plan.py --inspect` erfasst die installierte Identität.
+Für den lesenden Vergleich den absoluten Kandidatenpfad, erwarteten vollen
+Commit und bei bestehender Installation `--previous datei.json` mit der
+zuvor erfassten Identität angeben. Beim Rückweg die inzwischen aktive Identität
+als previous und die ursprüngliche Identität als `--rollback original.json`
+angeben. Signatur und Paket separat prüfen. Der Vergleich ersetzt kein Bundle.
+Nach jedem Wechsel Pfad und Hash der tatsächlich geladenen GUI und Serverdatei,
+Profilwahl sowie bekannte Thread-IDs mit der Bridge abgleichen. Alte Kopien
+erst nach erfolgreichem Rückwegtest bewerten.
 
 Metadatenkonflikte sind sowohl im Desktop als auch im Server-Browser auflösbar.
 Jede Auswahl ist an den gelesenen Stand gebunden und erhält vorherige Fassungen

@@ -86,6 +86,7 @@ The graph overview adjusts to the space available when the inspector opens. The 
 - **Search project context.** Unified MCP search combines thread fields and whiteboard entries in one bounded response and reports coverage limitations.
 - **Hand work over.** The CLI and MCP share the same project context. ThreadDesk records handoffs, questions and returns. KiraBridge or another configured client executes work under its own permissions.
 - **Back up data.** Portable backups include project state and library copies. Files linked outside the workspace are excluded.
+- **Review profiles separately.** The [offline check](docs/SERVER-SYNC.md#getrennte-profilprüfung) verifies HTTPS and legacy loopback bindings on separate copies. It contacts no server and grants no access.
 
 **GitHub, KirOS and sync in development** · These changes describe the source code. The released download may differ.
 

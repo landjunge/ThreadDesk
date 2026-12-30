@@ -158,7 +158,12 @@ class BindingBook:
 
     def load(self, thread_id):
         with _BOOK_LOCK:
-            return _read(self.root / (_id(thread_id) + '.json'))
+            config = _read(self.root / (_id(thread_id) + '.json'))
+            # A renamed or misplaced binding must never route another thread.
+            if config is not None and (not isinstance(config, dict)
+                                       or config.get('thread_id') != thread_id):
+                raise InvalidState('Sync binding does not belong to this thread')
+            return config
 
     def view(self, thread_id):
         from threaddesk.server_sync.lifecycle import conflict_view
@@ -171,7 +176,7 @@ class BindingBook:
             config = self.load(thread_id)
             if config is not None and not isinstance(config, dict):
                 raise ValueError("Invalid binding")
-        except (OSError, ValueError, ManagementError):
+        except (OSError, ValueError, ManagementError, InvalidState):
             return {**common, 'configured': False, 'owner_references': [], 'owner_references_text': '',
                     'status': {'state': 'blocked', 'error': 'sync_binding_unreadable'}}
         if not config:

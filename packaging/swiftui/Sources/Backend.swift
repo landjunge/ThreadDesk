@@ -9,11 +9,16 @@ final class Backend {
         guard ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil else { return nil }
         let root = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent(".local/share/threaddesk/kirabridge-operator")
+        return checkedOperatorRoot(root)
+    }
+
+    static func checkedOperatorRoot(_ root: URL) -> URL? {
         var info = stat()
         guard root.resolvingSymlinksInPath().standardizedFileURL.path == root.standardizedFileURL.path,
               lstat(root.path, &info) == 0, info.st_uid == geteuid(),
               info.st_mode & S_IFMT == S_IFDIR, info.st_mode & 0o077 == 0,
-              FileManager.default.fileExists(atPath: root.appendingPathComponent("threads").path) else { return nil }
+              lstat(root.appendingPathComponent("threads").path, &info) == 0,
+              info.st_uid == geteuid(), info.st_mode & S_IFMT == S_IFDIR else { return nil }
         return root
     }
     static let usingOperator = ProcessInfo.processInfo.environment["TD_SWIFT_TEST_HOME"] == nil
