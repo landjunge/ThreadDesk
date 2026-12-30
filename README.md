@@ -29,7 +29,7 @@
 
 <!-- AUTO-DOWNLOADS:START -->
 <p align="center">
-  <img src="assets/readme/download-macos-apple-silicon.svg" alt="macOS Apple Silicon: In Vorbereitung / Coming soon" width="190" height="52">
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.dmg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.dmg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2" width="190" height="52"></a>
   &nbsp;
   <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.dmg" title="ThreadDesk-0.2.2-macOS-Intel.dmg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2" width="190" height="52"></a>
   &nbsp;
