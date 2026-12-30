@@ -5,13 +5,9 @@ Every button links straight to the installation file (``browser_download_url``),
 never to a release page, so one click starts the download. Drafts are ignored;
 prereleases count because the products currently ship previews only.
 
-Shared by KiraBridge, ThreadDesk and 4AllPass; the three copies are identical
-(see TOOL_VERSION). Desktop buttons come from the newest unprefixed ``v*``
-release. KiraBridge's Debian server track (``linux-*`` tags) is a second lane
-and shows as optional ``Debian Remote``. ``windows-*`` tags stay unused.
-Only the block between the AUTO-DOWNLOADS markers in README.md / README.de.md
-and the generated ``assets/readme/download-<platform>.svg`` buttons are
-touched. Other ``download-*.svg`` files are never removed.
+ThreadDesk selects each Mac architecture independently. Only the two published
+0.2.2 disk images are eligible as legacy fallbacks. Install instructions are
+generated with the matching buttons. Other platforms retain the shared lanes.
 
 Before anything is written, every chosen asset is confirmed through the
 Releases API and, for public repositories, the download URL itself must answer.
@@ -24,6 +20,7 @@ Usage:
 Environment: GITHUB_REPOSITORY (owner/name) and GITHUB_TOKEN or GH_TOKEN.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -198,6 +195,50 @@ def choose(releases):
     return chosen
 
 
+def td_downloads(releases):
+    chosen = choose(releases)
+    # A separate Mac publication must not hide an existing Linux or Windows download.
+    for release in published(releases):
+        if lane(release["tag_name"]) == "desktop":
+            for label, item in pick_from(release).items():
+                if not label.startswith("macOS "):
+                    chosen.setdefault(label, item)
+    for chip, label in (("AppleSilicon", "macOS Apple Silicon"), ("Intel", "macOS Intel")):
+        chosen.pop(label, None)
+        for release in published(releases):
+            tag = release["tag_name"]
+            if not re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+(?:(?:a|b|rc)[0-9]+)?", tag):
+                continue
+            stem = f"ThreadDesk-{tag[1:]}-macOS-{chip}"
+            assets = {a["name"]: a for a in release["assets"] if a.get("state") == "uploaded"}
+            if all(stem + suffix in assets for suffix in (".pkg", ".pkg.sha256", ".pkg.build.json")):
+                chosen[label] = (tag, assets[stem + ".pkg"])
+                break
+            if tag == "v0.2.2" and stem + ".dmg" in assets:
+                chosen[label] = (tag, assets[stem + ".dmg"])
+    return chosen
+
+
+def public_pkg_ok(repo, tag, asset):
+    """Check the exact public bytes and digest without credentials or disk writes."""
+    url = f"https://github.com/{repo}/releases/download/{tag}/{asset['name']}"
+    if asset.get("browser_download_url") != url or not asset.get("digest"):
+        return False
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(url, timeout=60) as response:
+        if response.status != 200 or not response.geturl().startswith("https://"):
+            return False
+        header = response.read(4)
+        if header != b"xar!":
+            return False
+        digest.update(header)
+        size = len(header)
+        while chunk := response.read(1024 * 1024):
+            digest.update(chunk)
+            size += len(chunk)
+    return size == asset["size"] and asset["digest"] == "sha256:" + digest.hexdigest()
+
+
 # --- network -----------------------------------------------------------------
 
 
@@ -268,7 +309,10 @@ def verify(repo, private, chosen):
         if current.get("browser_download_url") != asset["browser_download_url"]:
             problems.append(f"{label}: asset {asset['name']} changed while checking")
             continue
-        if not private and not public_download_ok(asset["browser_download_url"]):
+        if asset["name"].endswith(".pkg"):
+            if private or current.get("name") != asset["name"] or not public_pkg_ok(repo, _tag, current):
+                problems.append(f"{label}: public PKG verification failed")
+        elif not private and not public_download_ok(asset["browser_download_url"]):
             problems.append(f"{label}: {asset['browser_download_url']} does not answer")
     return problems
 
@@ -299,6 +343,8 @@ def render(repo, chosen):
             continue
         tag, asset = chosen[label]
         version = version_of(tag)
+        if label.startswith("macOS "):
+            version += " · " + Path(asset["name"]).suffix[1:].upper()
         buttons[path] = button_svg(label, version, color)
         url = escape(asset["browser_download_url"], quote=True)
         title = escape(f"{asset['name']} herunterladen / download", quote=True)
@@ -316,12 +362,33 @@ def replace_block(text, block, page):
     return head + START + "\n" + block + "\n" + END + tail
 
 
-def write(buttons, block):
+def instructions(text, page, chosen):
+    start, end = "<!-- MAC-INSTALL:START -->", "<!-- MAC-INSTALL:END -->"
+    if text.count(start) != 1 or text.count(end) != 1 or text.index(start) >= text.index(end):
+        raise SystemExit(f"Invalid Mac install markers in {page}")
+    de = page.name == "README.de.md"
+    lines = []
+    for label in ("macOS Apple Silicon", "macOS Intel"):
+        if label not in chosen:
+            continue
+        pkg = chosen[label][1]["name"].endswith(".pkg")
+        if pkg:
+            step = ("Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**."
+                    if de else "Open the PKG and follow the installer to install ThreadDesk in **Applications**.")
+        else:
+            step = ("Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**."
+                    if de else "Open the DMG and drag `ThreadDesk.app` to **Applications**.")
+        lines.append(f"- **{label}** — {step}")
+    return text.split(start)[0] + start + "\n" + "\n".join(lines) + "\n" + end + text.split(end)[1]
+
+
+def write(buttons, block, chosen):
     pages = [p for p in (Path("README.md"), Path("README.de.md")) if p.exists()]
     if not pages:
         raise SystemExit("No README.md in the current directory")
     # Validate every page before touching any file.
-    updated = {page: replace_block(page.read_text(encoding="utf-8"), block, page) for page in pages}
+    updated = {page: instructions(replace_block(page.read_text(encoding="utf-8"), block, page),
+                                  page, chosen) for page in pages}
     BUTTON_DIR.mkdir(parents=True, exist_ok=True)
     for path, svg in buttons.items():
         if not path.exists() or path.read_text(encoding="utf-8") != svg:
@@ -471,7 +538,7 @@ def main(argv):
     if not repo:
         raise SystemExit("GITHUB_REPOSITORY (owner/name) is required")
     private = bool(api(f"/repos/{repo}").get("private"))
-    chosen = choose(all_releases(repo))
+    chosen = td_downloads(all_releases(repo))
     if not chosen:
         print("No platform-specific release assets; keeping existing buttons unchanged.")
         summary(["### README downloads", "", "No platform release assets; nothing changed."])
@@ -491,7 +558,7 @@ def main(argv):
         print("Dry run: all links verified, no files written.")
         return
     buttons, block = render(repo, chosen)
-    write(buttons, block)
+    write(buttons, block, chosen)
     summary(["### README downloads", "", *table])
     print(f"Verified {len(chosen)} direct download buttons for {repo} (tool {TOOL_VERSION})")
 

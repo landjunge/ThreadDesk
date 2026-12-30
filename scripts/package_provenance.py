@@ -78,9 +78,10 @@ def write_macos_info_plist(path: Path, settings: dict[str, object]) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("artifact", type=Path)
+    parser.add_argument("--bundle-commit")
     args = parser.parse_args()
     artifact = args.artifact
-    if artifact.is_symlink() or not artifact.is_file() or artifact.suffix not in {".exe", ".dmg"}:
+    if artifact.is_symlink() or not artifact.is_file() or artifact.suffix not in {".exe", ".pkg"}:
         parser.error("Expected one native application artifact")
     digest = hashlib.sha256()
     with artifact.open("rb") as handle:
@@ -96,6 +97,11 @@ def main() -> None:
         "build_tools": {name: version(name) for name in ("pyinstaller", "pywebview")},
         "status": "unpublished release candidate; native user-device acceptance remains separate",
     }
+    if args.bundle_commit:
+        if artifact.suffix != ".pkg" or not re.fullmatch("[a-f0-9]{40}", args.bundle_commit):
+            parser.error("Expected exact packaged source commit")
+        result["packaging_commit"] = result["source_commit"]
+        result["source_commit"] = args.bundle_commit
     Path(str(artifact) + ".sha256").write_text(f"{digest.hexdigest()}  {artifact.name}\n", encoding="utf-8")
     Path(str(artifact) + ".build.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2))

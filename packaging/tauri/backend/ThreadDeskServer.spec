@@ -1,5 +1,6 @@
 """PyInstaller server-only bundle; must run from the ThreadDesk project root."""
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from PyInstaller.utils.hooks import collect_submodules
@@ -26,6 +27,6 @@ a = Analysis(
 pyz = PYZ(a.pure)
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [], name="ThreadDeskServer",
-    console=True, strip=False, upx=False, target_arch="x86_64",
+    console=True, strip=False, upx=False, target_arch=platform.machine(),
 )
 
