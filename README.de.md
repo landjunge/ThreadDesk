@@ -29,9 +29,9 @@
 
 <!-- AUTO-DOWNLOADS:START -->
 <p align="center">
-  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.dmg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.dmg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.dmg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.dmg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2 · DMG" width="190" height="52"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.dmg" title="ThreadDesk-0.2.2-macOS-Intel.dmg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.dmg" title="ThreadDesk-0.2.2-macOS-Intel.dmg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2 · DMG" width="190" height="52"></a>
   &nbsp;
   <img src="assets/readme/download-windows.svg" alt="Windows: In Vorbereitung / Coming soon" width="190" height="52">
   &nbsp;
@@ -98,13 +98,19 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 
 ## Installation
 
-**SwiftUI-Vorschau für Intel-Macs ab macOS 13.** Der [separate Entwicklungsbuild](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Oben rechts blendest du die Seitenleisten einzeln aus. Ziehe an einer Trennlinie, um beide Seitenleisten gleich breit einzustellen. Auf dem Schreibtisch öffnet „Showbox“ links die Story und rechts die Filme. Beide Seiten lassen sich unabhängig bedienen. Ein grüner Magnet verbindet die Fenster. Unter „Karte 2D / 3D“ wechselst du zwischen Fläche, räumlicher Ansicht und Liste. Ziehen dreht die 3D-Karte, ⌥ und Ziehen verschiebt sie. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI. Die Vorschau ist im veröffentlichten DMG noch nicht enthalten.
+**SwiftUI ab macOS 13.** Der [native Client](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Oben rechts blendest du die Seitenleisten einzeln aus. Ziehe an einer Trennlinie, um beide Seitenleisten gleich breit einzustellen. Auf dem Schreibtisch öffnet „Showbox“ links die Story und rechts die Filme. Beide Seiten lassen sich unabhängig bedienen. Ein grüner Magnet verbindet die Fenster. Unter „Karte 2D / 3D“ wechselst du zwischen Fläche, räumlicher Ansicht und Liste. Ziehen dreht die 3D-Karte, ⌥ und Ziehen verschiebt sie. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI.
 
 Öffne „Kontext“ im Thread für Änderungen, Quellen, Rückverweise und Aufgabenplanung. Unter „Daten“ siehst du die Serverbindungen und wählst das Profil für den nächsten Start. Der [Standvergleich](docs/DEPLOYMENT-CHECK.md) zeigt Unterschiede zwischen Arbeitskopie, GitHub, App und Server. Die Projektkarte zeigt Aufgaben, Entscheidungen und Abhängigkeiten. „?“ kennzeichnet ungeprüfte Hinweise. Mit „Alle Quellen“ kehrst du zur Dokumentenkarte zurück.
 
-1. Lade das DMG aus dem offiziellen Release und vergleiche die SHA-256-Prüfsumme. Öffne es auf einem Intel-Mac ab macOS 11 und ziehe `ThreadDesk.app` nach **Programme**. Die App bringt ihren lokalen Server mit.
-2. Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
-3. Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Sichere vor dem Ersetzen der App deinen Arbeitsbereich. Im Entwicklungsstand verwenden neue Mac-Installationen `~/Documents/KiraBridge Family/ThreadDesk/` für Arbeitsdateien und `~/Library/Application Support/KiraBridge Family/ThreadDesk/` für interne Daten. Bestehende Arbeitsbereiche in `~/.threaddesk` und konfigurierte Pfade in `THREADDESK_HOME` bleiben erhalten.
+Wähle oben den Download für deinen Mac und prüfe die SHA-256-Summe. Beende ThreadDesk vor dem Update.
+
+<!-- MAC-INSTALL:START -->
+- **macOS Apple Silicon** — Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**.
+- **macOS Intel** — Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**.
+<!-- MAC-INSTALL:END -->
+
+Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
+Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Sichere vor dem Ersetzen der App deinen Arbeitsbereich. Im Entwicklungsstand verwenden neue Mac-Installationen `~/Documents/KiraBridge Family/ThreadDesk/` für Arbeitsdateien und `~/Library/Application Support/KiraBridge Family/ThreadDesk/` für interne Daten. Bestehende Arbeitsbereiche in `~/.threaddesk` und konfigurierte Pfade in `THREADDESK_HOME` bleiben erhalten.
 
 ## Dokumentation
 

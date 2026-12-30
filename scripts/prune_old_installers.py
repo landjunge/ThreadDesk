@@ -186,7 +186,8 @@ def plan(releases, extra_keep_tags=()):
                 "draft": bool(release.get("draft")),
             }
             if is_installer(name):
-                if tag in keep_tags or release.get("draft"):
+                if (tag in keep_tags or release.get("draft")
+                        or (is_shipping_asset(asset) and re.fullmatch(r"ThreadDesk-.*macOS.*[.](?:dmg|zip|pkg)", name, re.I))):
                     keep_installers.append(row)
                 else:
                     delete.append(row)

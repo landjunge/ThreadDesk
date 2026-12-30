@@ -53,6 +53,7 @@ PACKAGE_JSON_FIXED = (
     "packaging/tauri/package.json",
 )
 PACKAGERS = (
+    "packaging/swiftui/build.sh",
     "scripts/build_release.py",
     "scripts/make-dmg.sh",
     "scripts/check-release-license.py",
@@ -222,10 +223,8 @@ def check_tauri(repo: Path) -> list[str]:
 
 # Concrete source-recipe guards, not proof of a built artifact. Unknown recipes fail closed.
 PACKAGER_PROOFS = {
-    ".github/workflows/desktop-build.yml": (
-        "cp LICENSE dist/ThreadDesk.app/Contents/Resources/LICENSE",
-        "cp LICENSE dmg/LICENSE",
-    ),
+    ".github/workflows/desktop-build.yml": ("bash packaging/swiftui/package.sh",),
+    "packaging/swiftui/build.sh": ("cp LICENSE packaging/tauri/src-tauri/icons/icon.icns",),
     "packaging/server/Dockerfile": ("COPY pyproject.toml README.md LICENSE ./",),
 }
 
