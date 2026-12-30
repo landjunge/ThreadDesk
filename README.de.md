@@ -31,7 +31,7 @@
 <p align="center">
   <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.dmg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.dmg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2 · DMG" width="190" height="52"></a>
   &nbsp;
-  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.dmg" title="ThreadDesk-0.2.2-macOS-Intel.dmg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2 · DMG" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.pkg" title="ThreadDesk-0.2.2-macOS-Intel.pkg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2 · PKG" width="190" height="52"></a>
   &nbsp;
   <img src="assets/readme/download-windows.svg" alt="Windows: In Vorbereitung / Coming soon" width="190" height="52">
   &nbsp;
@@ -106,7 +106,7 @@ Wähle oben den Download für deinen Mac und prüfe die SHA-256-Summe. Beende Th
 
 <!-- MAC-INSTALL:START -->
 - **macOS Apple Silicon** — Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**.
-- **macOS Intel** — Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**.
+- **macOS Intel** — Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**.
 <!-- MAC-INSTALL:END -->
 
 Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
