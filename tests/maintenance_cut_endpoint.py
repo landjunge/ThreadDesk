@@ -1,27 +1,28 @@
 """Disposable paired cut. Uses only synthetic workspaces and one-use tickets."""
 
 import os
-import sqlite3
-import threading
-import shutil
-from contextlib import closing
-from threaddesk.server_sync.store import SyncStore
-from pathlib import Path
 import select
+import sqlite3
 import sys
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, closing, nullcontext
+from pathlib import Path
 
 from kirabridge.whiteboard_read import append_whiteboard
-from threaddesk.storage.maintenance import ENV, binding, capture
-from threaddesk.storage.maintenance_window import Census, window
-from threaddesk.storage.maintenance_stage import stage, working_copy
-from threaddesk.storage.json_store import JsonStore
+
 from threaddesk.api.service import ThreadService
 from threaddesk.server_sync.auth import provision
 from threaddesk.server_sync.backup import backup, restore, server_lock
+from threaddesk.server_sync.store import SyncStore
 from threaddesk.storage import portable_backup
-from contextlib import nullcontext
+from threaddesk.storage.json_store import JsonStore
+from threaddesk.storage.maintenance import ENV, binding, capture
+from threaddesk.storage.maintenance_launch import birth, build, observe
+from threaddesk.storage.maintenance_precopy import Precopy
+from threaddesk.storage.maintenance_stage import working_copy
+from threaddesk.storage.maintenance_window import Census, window
 
 
 def command():
@@ -40,7 +41,9 @@ def run():
         gate.mkdir(mode=0o700)
         domain = binding(gate)
         os.environ[ENV] = domain
-        cohort = Census(1, (("session", os.getpid(), "session-1", domain),), (), True)
+        cohort = Census(
+            1, (("session", os.getpid(), birth(os.getpid()), domain),), (), True
+        )
         source = base / "source"
         profile = source
         if server:
@@ -49,6 +52,7 @@ def run():
         svc = ThreadService(JsonStore(profile))
         tid = svc.create("Original").id
 
+        spec = build(base / "bin", domain, profile, profiles=(source,))
         entered = threading.Event()
 
         def append(key):
@@ -70,6 +74,7 @@ def run():
         with (
             server_lock(source) if server else nullcontext(),
             closing(sqlite3.connect(sync.db_path)) if server else nullcontext() as db,
+            ExitStack() as copies,
             ThreadPoolExecutor(1) as pool,
         ):
             if server:
@@ -79,6 +84,8 @@ def run():
                 db.commit()
             print("ready", flush=True)
             for phase in ["complete", "lost"]:
+                obj = copies.enter_context(Precopy(source, base, server=server))
+                obj.prepare()
                 ticket = command()
                 assert len(ticket) == 32 and ticket.isalnum()
                 raw = base / ticket
@@ -86,7 +93,7 @@ def run():
                     with window(
                         domain,
                         {"session"},
-                        lambda: cohort,
+                        lambda: observe(spec, cohort),
                         seconds=3 if phase == "lost" else 8,
                     ) as validate:
                         print("held " + ticket, flush=True)
@@ -95,7 +102,7 @@ def run():
                         pending = pool.submit(append, phase)
                         assert entered.wait(1)
                         assert not pending.done()
-                        receipt = stage(source, raw, validate, server=server)
+                        index = obj.finish(validate)
                         assert not pending.done()
                         print("staged " + ticket, flush=True)
                         if phase == "lost":
@@ -117,14 +124,14 @@ def run():
                     assert pending.result(timeout=3)["appended"]
                     with capture(domain):
                         pass
-                    assert not receipt.cut.confirmed
+                    assert not index.cut.confirmed
                     try:
-                        working_copy(raw, base / "invalid", receipt)
+                        obj.materialize(index, raw)
                     except ValueError:
                         assert not (base / "invalid").exists()
                     else:
                         raise AssertionError("aborted stage accepted")
-                    shutil.rmtree(raw)
+                    assert not raw.exists()
                     assert append("resumed")["appended"]
                     assert len(svc.whiteboard(tid)) == 5
                     print("discard " + ticket, flush=True)
@@ -132,6 +139,7 @@ def run():
                 assert pending.result(timeout=3)["appended"]
                 print("released " + ticket, flush=True)
                 assert command() == "verify " + ticket
+                receipt = obj.materialize(index, raw)
                 work = working_copy(raw, base / "private", receipt)
                 archive = base / "archive"
                 target = base / "recovered"

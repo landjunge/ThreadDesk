@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass
 import math
 import os
-from pathlib import Path
 import select
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Callable
 
 from threaddesk.storage.maintenance import ENV, capture
@@ -25,6 +25,9 @@ class Census:
     writers: tuple[tuple[str, int, str, str], ...]
     legacy_pids: tuple[int, ...]
     launchers_bound: bool
+    launches: tuple[tuple[int, str, str], ...] = ()
+
+    profiles: tuple = ()
 
     def check(self, domain, roles):
         if not self.launchers_bound or not roles or self.generation < 0:
@@ -49,6 +52,8 @@ class Census:
 class Cut:
     check: Callable[[], None]
     confirmed: bool = False
+    domain: str = ""
+    profiles: tuple = ()
 
     def __call__(self):
         self.check()
@@ -119,7 +124,7 @@ def window(domain, roles, observe, *, seconds):
                     raise TimeoutError("Discard expired staging")
 
             validate()
-            cut = Cut(validate)
+            cut = Cut(validate, domain=domain, profiles=before.profiles)
             yield cut
             validate()
             guard.stdin.write(b"F")

@@ -171,3 +171,52 @@ keine Portöffnung. tests/maintenance_cut_driver.py enthält rehearse(mac, debia
 für beide Popen-Handles. Die zweite Phase schließt absichtlich nur den
 Steuereingang des Debian-Testprozesses. Nach der lokalen Frist muss auch der
 Mac den Stand verwerfen. Beide Prozesse müssen clean melden und regulär enden.
+
+## Vorabkopie und Startgenerationen (Rev275)
+
+Das Verfahren gilt nur für die isolierte Einzelabnahme. Die Produktionsstarter
+bleiben unverändert. Kein Eingriff in laufende Agenten.
+
+1. Pro Host einen privaten lokalen Domänenordner und ein neues Verzeichnis
+   für Starter außerhalb aller Profile reservieren. In maintenance_launch.build
+   die kontrollierte Laufzeit, den Arbeitsbereich und die vollständige Liste
+   profiles übergeben. Auf dem Mac sind dies Altprofil und Operator getrennt,
+   auf Debian das Serververzeichnis mit dem zugeordneten Core darunter.
+   Keine zusätzlichen externen Ordner einschließen. Den bekannten
+   bigplan-loop-Starter als launch_chain und sein entferntes Ziel als retired
+   angeben. Bei Rückkehr des Ziels oder geändertem Starter abbrechen.
+2. Die erzeugten td-, bigplan-report- und bigplan-delegate-Starter verwenden
+   eine festgelegte Python-Umgebung. Registrierung und Abmeldung unter
+   geteilter Sperre erhöhen die lokale Startgeneration. Die eigentlichen
+   Schreibabschnitte benötigen weiterhin die geprüften TD- und KB-Teilnehmer.
+   Eine verwaiste Registrierung sperrt neue Sicherungen bis zur getrennten
+   Klärung. Keine automatische Löschung. Der Dienst-Supervisor muss für jede
+   Beobachtung seine aktuelle Generation und vollständige Prozessliste
+   liefern. observe prüft zusätzlich die Startzeit des Kernels, die
+   CLI-Generation, Programmdateien und die Identität der Profilwurzeln.
+   Ein statischer Test-Census genügt ausschließlich für synthetische Prozesse.
+   Ungedeckte Direktaufrufe, Altprozesse oder fehlende Startbelege schließen
+   eine produktive Freigabe aus. Die Registrierung entdeckt keine beliebigen
+   fremden Schreiber.
+3. Pro Profil eine Precopy in einem separaten Wegwerfprozess öffnen und
+   prepare vor dem Fenster ausführen. Platz für Vorlauf, vollständiges Delta,
+   abgetrennte Kopie und spätere Archive vorhalten. Bei Dateirennen im
+   Vorlauf die Probe verwerfen. Der Vorlauf allein ist keine Sicherung.
+4. Über einen gemeinsamen einmaligen Vorgang beide lokalen Fenster erwerben.
+   Erst nach beiden held-Belegen finish für alle Profile ausführen. Je Datei
+   den Inhalt erneut hashen, auch bei gleicher Länge und Zeit. Ausschließlich
+   das Schlussinventar zählt. Beim Fehlen eines staged-Belegs kein finish
+   an die Endpunkte senden. Nach beiden released-Belegen erst im verify-Schritt
+   materialize und working_copy auf neuen privaten Zielen aufrufen. Der
+   lokale Cut bestätigt allein keine gemeinsame Freigabe. Bei jedem Fehler
+   beide Teilstände einschließlich unvollständiger privater Ziele verwerfen.
+   Externe Linkziele bleiben außerhalb der Kopie. Weder alte Daten überlagern
+   noch im Live-Profil eine SQLite-Wiederherstellung ausführen.
+5. Tests wie oben mit tests/test_maintenance_precopy.py und
+   tests/test_maintenance_cut.py starten. Für den Mac-Test KB_PYTHON auf
+   den geprüften KiraBridge-Interpreter setzen. tests/maintenance_scale.py
+   separat im leeren Test-HOME ausführen. Das Skript wählt synthetische
+   Größen nach Betriebssystem, erzwingt zuerst einen Fristverlust und prüft
+   anschließend in einem eigenen Fenster die abgetrennten Inhalte. Die
+   gekoppelte kleinere Probe prüft zusätzlich Archiv und fachlichen Restore.
+   Die Frist bleibt bei höchstens 30 Sekunden, unabhängig von Messwerten.
