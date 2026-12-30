@@ -7,10 +7,35 @@ Service and legacy-process admission still belongs to the host supervisor.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 from pathlib import Path
 
 from .maintenance_launch import build, fingerprint, observe
+
+
+def _site_tail(local, pth, tail):
+    """Recognise only the two installed release layouts. Never evaluate .pth code."""
+    if not tail:
+        return True
+    if len(tail) != 1:
+        return False
+    version = pth.parent.parent.name
+    if not re.fullmatch(r"python3\.\d+", version):
+        return False
+    layouts = [
+        (
+            local.parent / "KiraBridge/LocalData/runtime/install/releases",
+            r"[0-9][A-Za-z0-9.]*-[a-f0-9]{12}/source",
+        ),
+        (local / "share/kirabridge/staged", r"[a-f0-9]{12}-[A-Za-z0-9-]+/release"),
+    ]
+    for root, release in layouts:
+        prefix = f"import site; site.addsitedir('{root}/"
+        suffix = f"/.venv/lib/{version}/site-packages')"
+        if re.fullmatch(re.escape(prefix) + release + re.escape(suffix), tail[0]):
+            return True
+    return False
 
 
 def inventory(local, *, bound=None):
@@ -35,6 +60,7 @@ def inventory(local, *, bound=None):
         lines = pths[0].read_text().splitlines()
         if (
             lines[:2] != [str(folder / "kiros/src"), str(source)]
+            or not _site_tail(local, pths[0], lines[2:])
             or (folder / "kiros/src/threaddesk").exists()
         ):
             raise ValueError("Unknown direct Python path")

@@ -99,6 +99,18 @@ def test_installed(tmp_path, monkeypatch):
         p.write_text(str(td))
         p.chmod(0o700)
     pth.write_text(str(inner / "kiros/src") + "\n" + str(inner / "td/src"))
+    normal = pth.read_text()
+    extra = f"import site; site.addsitedir('{local}/share/kirabridge/staged/abcdef123456-fixture/release/.venv/lib/python3.12/site-packages')"
+    for tail in [
+        "import sys",
+        extra + "; import sys",
+        extra + "\nimport sys",
+        "/unbound",
+    ]:
+        pth.write_text(normal + "\n" + tail)
+        with pytest.raises(ValueError, match="Unknown direct Python path"):
+            inventory(local)
+    pth.write_text(normal + "\n" + extra)
     gate = local / "gate"
     gate.mkdir(mode=0o700)
     with pytest.raises(ValueError, match="Separate gate"):
