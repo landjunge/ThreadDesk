@@ -182,3 +182,12 @@ def test_http_control_reconciles_cli_without_sync(tmp_path, monkeypatch):
     assert http.post(uri, data=resume).status_code == 409
     assert http.post(uri, data=dict(resume, pause_id=new["id"])).status_code == 200
     assert read() == gate
+
+
+def test_broken_selected_profile_never_pauses_parent(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("THREADDESK_HOME", str(tmp_path))
+    (tmp_path / "active-profile.json").write_text("{}")
+    args = SimpleNamespace(action="pause", workspace=None, expected=None)
+    assert pause.command(args) == 2
+    assert json.loads(capsys.readouterr().out) == {"state": "unknown"}
+    assert not (tmp_path / "server-sync-private").exists()

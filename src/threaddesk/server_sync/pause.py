@@ -188,6 +188,7 @@ def overview(workspace):
 
 def command(args):
     from threaddesk.storage.portable_backup import base_root, selected_profile
+    from threaddesk.storage.workspace_backup import BackupError
 
     try:
         workspace = (
@@ -203,7 +204,7 @@ def command(args):
         result = control(workspace, args.action, expected=args.expected)
         print(json.dumps(dict(result, profile=profile_id(workspace))))
         return 2 if result["state"] == "draining" else 0
-    except (OSError, ValueError, TypeError, KeyError, ImportError):
+    except (OSError, ValueError, TypeError, KeyError, ImportError, BackupError):
         print(json.dumps({"state": "unknown"}))
         return 2
 
