@@ -61,9 +61,9 @@ _ThreadDesk 0.2.2 · native Arbeitsbereichsansicht vom 28. Dezember 2026 mit iso
 
 Wenn du Notion kennst, kennst du den Ausgangspunkt: einen Ort für Notizen, Dateien und Projekte. ThreadDesk ist dafür gebaut, dass nach dem Ende eines Gesprächs nichts zusammengesucht werden muss. Im Projektthread stehen die ursprüngliche Idee, Entscheidungen, offene Fragen und der nächste Schritt zusammen.
 
-ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fest, [KirOS](https://github.com/landjunge/KirOS) koordiniert die CLI-Sitzungen und über [KiraBridge](https://github.com/landjunge/KiraBridge) kannst du per Sprache oder Text darauf zugreifen. Ein geplanter Hausmeister soll zusammengehörige Threads künftig leichter auffindbar machen. Den Arbeitsbereich kannst du heute ausprobieren; der veröffentlichte Installer ist für Intel-Macs. Die automatische Aufräumhilfe ist noch in Entwicklung.
+ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fest, [KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md) koordiniert die CLI-Sitzungen und über [KiraBridge](https://github.com/landjunge/KiraBridge/blob/main/README.de.md) kannst du per Sprache oder Text darauf zugreifen. Ein geplanter Hausmeister soll zusammengehörige Threads künftig leichter auffindbar machen. Den Arbeitsbereich kannst du heute ausprobieren; der veröffentlichte Installer ist für Intel-Macs. Die automatische Aufräumhilfe ist noch in Entwicklung.
 
-[KiraBridge Family: Übersicht](https://github.com/landjunge/KiraBridge#the-kirabridge-family)
+[KiraBridge Family: Übersicht](https://github.com/landjunge/KiraBridge-Family#readme)
 
 **Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/ThreadDesk/issues).
 
