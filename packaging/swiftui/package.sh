@@ -23,11 +23,23 @@ if [[ $# == 1 ]]; then
     bash packaging/swiftui/build.sh "$out/build" --test
     bundle="$out/build/ThreadDesk.app"
 else
-    # Repackage a previously tested local Intel app only with independent pins.
-    [[ $# == 4 && "$chip" == Intel ]]
-    bundle=$2
-    source_commit=$3
-    [[ "$source_commit" =~ ^[0-9a-f]{40}$ && "$4" =~ ^[0-9a-f]{64}$ ]]
+    if [[ $# == 2 && "$2" == --arm-022 && "$chip" == AppleSilicon ]]; then
+        source_commit=d393578052c217387875ec694be01c2958a9be9b
+        [[ "$(git rev-parse 'refs/tags/v0.2.2^{commit}')" == "$source_commit" ]]
+        archive=ThreadDesk-0.2.2-macOS-AppleSilicon.zip
+        digest=5e610329ed4e5492c2dc16407a0c26283ffa2e99500c3a5cb720a567469726da
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            "https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/$archive" -o "$out/$archive"
+        [[ "$(shasum -a 256 "$out/$archive" | cut -d' ' -f1)" == "$digest" ]]
+        ditto -x -k "$out/$archive" "$out/reference"
+        bundle="$out/reference/ThreadDesk.app"
+    else
+        # Repackage a previously tested local Intel app only with independent pins.
+        [[ $# == 4 && "$chip" == Intel ]]
+        bundle=$2
+        source_commit=$3
+        [[ "$source_commit" =~ ^[0-9a-f]{40}$ && "$4" =~ ^[0-9a-f]{64}$ ]]
+    fi
     git diff --exit-code "$source_commit" HEAD -- src pyproject.toml LICENSE scripts/write_build_info.py \
         packaging/swiftui/{Sources,Assets,Tests,build.sh} packaging/tauri/backend/server.py packaging/tauri/src-tauri/icons
     codesign --verify --deep --strict "$bundle"

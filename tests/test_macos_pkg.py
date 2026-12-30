@@ -106,3 +106,16 @@ def test_unfinished_upload_keeps_verified_download():
     old = release("0.2.2", ["Intel.dmg"])
     incomplete = release("0.2.3", ["Intel.pkg", "Intel.pkg.sha256"])
     assert downloads.td_downloads([old, incomplete])["macOS Intel"][0] == "v0.2.2"
+
+
+def test_arm_repack_is_bound_to_the_tag_and_existing_archive():
+    workflow = (ROOT / ".github/workflows/desktop-build.yml").read_text()
+    script_text = (ROOT / "packaging/swiftui/package.sh").read_text()
+    assert "inputs.reuse_022" in workflow and "fetch-depth: 0" in workflow
+    assert "--arm-022" in workflow and "refs/tags/v0.2.2^{commit}" in script_text
+    assert "source_commit=d393578052c217387875ec694be01c2958a9be9b" in script_text
+    assert "digest=5e610329ed4e5492c2dc16407a0c26283ffa2e99500c3a5cb720a567469726da" in script_text
+    assert script_text.index("shasum -a 256") < script_text.index("ditto -x -k")
+    assert '"$chip" == AppleSilicon' in script_text
+    assert 'git diff --exit-code "$source_commit" HEAD' in script_text
+    assert '--bundle-commit "$source_commit"' in script_text

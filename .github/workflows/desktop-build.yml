@@ -1,6 +1,11 @@
 name: ThreadDesk Apple Silicon PKG
 on:
   workflow_dispatch:
+    inputs:
+      reuse_022:
+        description: Repackage the verified Apple Silicon 0.2.2 release from d3935780
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,6 +20,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
@@ -28,7 +34,11 @@ jobs:
       - name: Build SwiftUI, test and verify the PKG
         run: |
           version="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
-          bash packaging/swiftui/package.sh "$RUNNER_TEMP/td-pkg"
+          options=()
+          if [[ "${{ inputs.reuse_022 }}" == true ]]; then
+            options+=(--arm-022)
+          fi
+          bash packaging/swiftui/package.sh "$RUNNER_TEMP/td-pkg" "${options[@]}"
           test -s "$RUNNER_TEMP/td-pkg/release/ThreadDesk-$version-macOS-AppleSilicon.pkg"
       - uses: actions/upload-artifact@v4
         with:

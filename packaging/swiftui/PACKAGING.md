@@ -37,3 +37,8 @@ output directory. Compute the fingerprint with
 directory containing only ThreadDesk.app with the required modes. The receipt
 separates the application commit from the packaging recipe. A release tag may
 also point to the exact same Git tree via a merge commit.
+
+For Apple Silicon 0.2.2 only, select `reuse_022` in the manual GitHub workflow.
+It checks the release tag, exact public archive digest before extraction, product
+sources, embedded commit and signature. Only the PKG and its evidence leave the
+runner. The default remains a clean native build of the dispatched revision.
