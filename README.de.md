@@ -29,7 +29,7 @@
 
 <!-- AUTO-DOWNLOADS:START -->
 <p align="center">
-  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.dmg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.dmg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2 · DMG" width="190" height="52"></a>
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-AppleSilicon.pkg" title="ThreadDesk-0.2.2-macOS-AppleSilicon.pkg herunterladen / download"><img src="assets/readme/download-macos-apple-silicon.svg" alt="Download macOS Apple Silicon 0.2.2 · PKG" width="190" height="52"></a>
   &nbsp;
   <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-macOS-Intel.pkg" title="ThreadDesk-0.2.2-macOS-Intel.pkg herunterladen / download"><img src="assets/readme/download-macos-intel.svg" alt="Download macOS Intel 0.2.2 · PKG" width="190" height="52"></a>
   &nbsp;
@@ -105,7 +105,7 @@ Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/relea
 Wähle oben den Download für deinen Mac und prüfe die SHA-256-Summe. Beende ThreadDesk vor dem Update.
 
 <!-- MAC-INSTALL:START -->
-- **macOS Apple Silicon** — Öffne das DMG und ziehe `ThreadDesk.app` nach **Programme**.
+- **macOS Apple Silicon** — Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**.
 - **macOS Intel** — Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**.
 <!-- MAC-INSTALL:END -->
 
