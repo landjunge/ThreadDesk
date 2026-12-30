@@ -136,41 +136,74 @@ def test_delta(case):
             obj.materialize(index, base / "bad")
 
 
-@pytest.mark.skipif(
-    "KB_PYTHON" not in os.environ, reason="isolated Mac Bigplan fixture only"
-)
-def test_bigplan(case):
-    base, p, d, c = case
-    runtime = base / "runtime"
-    runtime.write_text("{}")
-    spec = build(
-        base / "bin",
-        d,
-        p,
-        delegate=(
-            Path(os.environ["TD_KB_TEST_SOURCE"]),
-            Path(os.environ["KB_PYTHON"]),
-            runtime,
-            "fixture",
-        ),
-    )
-    start = observe(spec, c)
-
-    def run(role, *args):
-        return subprocess.run(
-            [base / "bin" / role, *args],
-            capture_output=True,
-            check=False,
-            text=True,
-            timeout=15,
+def test_local_report_refresh(case):
+    """Exercise the actual TD report writer independently of the KB delegate."""
+    base, profile, domain, cohort = case
+    root = Path(__file__).resolve().parents[1]
+    with window(domain, {"session"}, lambda: cohort, seconds=8):
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-B",
+                root / "scripts/agent_reports.py",
+                "--workspace",
+                profile,
+                "refresh",
+            ],
             cwd=base,
+            env={**os.environ, "PYTHONPATH": str(root / "src")},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
         )
+        with pytest.raises(subprocess.TimeoutExpired):
+            process.wait(timeout=0.35)
+        assert not list(profile.iterdir())
+    output, error = process.communicate(timeout=12)
+    assert process.returncode == 0, error
+    assert JsonStore(profile).get_thread(output.strip()).id == output.strip()
 
-    r = run("bigplan-report", "refresh")
-    assert r.returncode == 0, r.stderr
-    assert "Operator-owned" in run("bigplan-report", "--work=/", "refresh").stderr
-    r = run("bigplan-delegate", "--help")
-    assert r.returncode == 0 and "--matrix-thread" in r.stdout, r.stderr
-    r = run("bigplan-delegate", "--task", str(runtime))
-    assert r.returncode == 2 and json.loads(r.stdout)["starts_model"] is False, r.stderr
-    assert observe(spec, c).generation == start.generation + 8
+
+# This opt-in integration also needs the real KiraBridge source tree.
+if "KB_PYTHON" in os.environ:
+
+    def test_bigplan(case):
+        base, p, d, c = case
+        assert os.environ.get("TD_KB_TEST_SOURCE"), (
+            "KB_PYTHON requires TD_KB_TEST_SOURCE"
+        )
+        runtime = base / "runtime"
+        runtime.write_text("{}")
+        spec = build(
+            base / "bin",
+            d,
+            p,
+            delegate=(
+                Path(os.environ["TD_KB_TEST_SOURCE"]),
+                Path(os.environ["KB_PYTHON"]),
+                runtime,
+                "fixture",
+            ),
+        )
+        start = observe(spec, c)
+
+        def run(role, *args):
+            return subprocess.run(
+                [base / "bin" / role, *args],
+                capture_output=True,
+                check=False,
+                text=True,
+                timeout=15,
+                cwd=base,
+            )
+
+        r = run("bigplan-report", "refresh")
+        assert r.returncode == 0, r.stderr
+        assert "Operator-owned" in run("bigplan-report", "--work=/", "refresh").stderr
+        r = run("bigplan-delegate", "--help")
+        assert r.returncode == 0 and "--matrix-thread" in r.stdout, r.stderr
+        r = run("bigplan-delegate", "--task", str(runtime))
+        assert r.returncode == 2 and json.loads(r.stdout)["starts_model"] is False, (
+            r.stderr
+        )
+        assert observe(spec, c).generation == start.generation + 8

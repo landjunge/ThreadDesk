@@ -220,3 +220,48 @@ bleiben unverändert. Kein Eingriff in laufende Agenten.
    anschließend in einem eigenen Fenster die abgetrennten Inhalte. Die
    gekoppelte kleinere Probe prüft zusätzlich Archiv und fachlichen Restore.
    Die Frist bleibt bei höchstens 30 Sekunden, unabhängig von Messwerten.
+
+## Installierte Einstiegspunkte im Abnahmekandidaten
+
+Das Modul `threaddesk.storage.maintenance_install` trennt das Lesen der
+bestehenden Starter von der Vorbereitung der neuen Starter. Es schreibt
+keine Dateien in die Installation und startet keine dort gefundenen Programme.
+
+* `inventory(local)` liest unter der lokalen Installationswurzel den
+  öffentlichen td-Starter, die direkten td-Starter jeder KirOS-Umgebung,
+  deren Python-Einstiege und kiros-direct.pth, Report-Starter und
+  Report-Skripte, ältere Report-Kopien und Delegate-Einstiege. Der Loop
+  bleibt inaktiv. Eine unbekannte Variante oder das Wiedererscheinen
+  seines entfernten Skripts verhindert die Sicherungsfreigabe.
+* `candidate(local, destination, domain, workspace, profiles=..., delegate=...)`
+  benötigt einen leeren, separaten Sperrordner und ein neues privates Ziel.
+  Die geprüften TD- und KB-Quellen sowie deren Python-Umgebungen müssen
+  danach an festen Pfaden verbleiben. Der Betreiber legt die Profilbindung
+  und für Bigplan zusätzlich KB-Quelle, Interpreter, Laufzeitdatei und
+  Matrix-ID fest. Niemals Testparameter für ein echtes Konto verwenden.
+  Unter `image` liegen die relativen Einstiegspfade, unter `bound` die
+  gemeinsamen Starter. Beide gehören zur selben Generation. Die Adapter
+  sind Einstiegspunkte und kein Ersatz für allgemeine Python-Bibliotheken.
+* `check(local, prepared, supervisor, staged=True)` prüft nur das Abbild
+  gegen den unveränderten Ausgangsbestand. Für eine spätere separate
+  Einzelabnahme gilt ausschließlich `check(local, prepared, supervisor)`
+  ohne Testflag mit frischer Dienstbeobachtung vor und während des
+  Fensters. Die Prüfung erwartet dann an allen erfassten Pfaden die
+  erzeugten Programme. Gemischte Generationen, weitere Starter oder
+  fehlende Programme verhindern die Freigabe. Die Probe simuliert diesen
+  Wechsel ausschließlich in einem temporären Verzeichnis.
+* Vor einer echten Aktivierung ursprüngliche Starter samt Rechten und
+  Paketzuordnung sichern. Den Bestand nur im abgestimmten Installationsfenster
+  wechseln. Keine gemeinsam genutzten fremden Pakete ungeprüft überschreiben.
+  Bei Abweichung die Sicherung aussetzen, die bisherigen Pakete vollständig
+  wiederherstellen und die ursprüngliche Inventarliste prüfen. Der Supervisor
+  muss auch unabhängige Python-Importe, persönliche Entwicklungsumgebungen
+  und alte Prozesse berücksichtigen. Aus einem Verzeichnisscan allein
+  folgt keine lückenlose Prozesskontrolle.
+
+Die eigenständige Probe `python -B tests/test_maintenance_install.py LOCAL`
+verwendet ein leeres HOME, TMPDIR und THREADDESK_HOME sowie PYTHONPATH zum
+geprüften TD-src. LOCAL ist die absolute bestehende Installationswurzel.
+Bei Bigplan zusätzlich TD_KB_TEST_SOURCE und KB_PYTHON für die geprüfte
+Gegenstelle angeben. Die Probe setzt eine ungültige synthetische Laufzeit
+ein und prüft beim Delegate die Ablehnung vor einem Modellstart.

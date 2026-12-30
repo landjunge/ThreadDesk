@@ -1,15 +1,19 @@
 """An isolated maintenance rehearsal, never a production activation."""
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor, TimeoutError
 import io
 import os
 import shutil
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
+from pathlib import Path
+
 import pytest
 
+from threaddesk.api.service import ThreadService
+from threaddesk.storage.json_store import JsonStore
 from threaddesk.storage.maintenance import (
     ENV,
     RequestGuard,
@@ -17,8 +21,6 @@ from threaddesk.storage.maintenance import (
     capture,
     participant,
 )
-from threaddesk.storage.json_store import JsonStore
-from threaddesk.api.service import ThreadService
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX rehearsal")
 
@@ -28,6 +30,7 @@ def domain(tmp_path, monkeypatch):
     folder = tmp_path / "domain"
     folder.mkdir(mode=0o700)
     identity = binding(folder)
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.setenv(ENV, identity)
     return identity
 
@@ -128,9 +131,10 @@ def test_library_and_stdio(domain, monkeypatch, tmp_path):
 
 def test_http_live_cold_restore(domain, tmp_path):
     from fastapi.testclient import TestClient
+
     from threaddesk.server_sync.app import create_app
     from threaddesk.server_sync.auth import provision
-    from threaddesk.server_sync.backup import backup, restore, BackupError
+    from threaddesk.server_sync.backup import BackupError, backup, restore
 
     root = tmp_path / "data"
     token = provision(root, "fixture")
@@ -167,61 +171,6 @@ def test_http_live_cold_restore(domain, tmp_path):
         assert not before.list_whiteboard(tid)
 
 
-def test_real_bridge_contract(domain, tmp_path, monkeypatch):
-    source = os.environ.get("TD_KB_TEST_SOURCE")
-    if not source:
-        pytest.skip("requires local KB reference")
-    monkeypatch.syspath_prepend(source)
-    from kirabridge import whiteboard_read as kb
-
-    root = tmp_path / "desk"
-    svc = ThreadService(JsonStore(root))
-    tid = svc.create("Synthetic").id
-
-    def append(key):
-        return kb.append_whiteboard(
-            str(root),
-            tid,
-            actor="fixture",
-            actor_type="human",
-            entry_type="note",
-            content="synthetic",
-            external_key=key,
-        )
-
-    # Negative control: an unbound peer can bypass a TD-only barrier.
-    with capture(domain), monkeypatch.context() as legacy:
-        legacy.delenv(ENV)
-        assert append("unguarded")["appended"]
-    reached, release = threading.Event(), threading.Event()
-    original = kb._touch_thread
-
-    def gap(*args):
-        reached.set()
-        assert release.wait(10)
-        return original(*args)
-
-    monkeypatch.setattr(kb, "_touch_thread", gap)
-    # Exercise the actual Bridge entry point, without installing a test guard.
-    with ThreadPoolExecutor(1) as pool:
-        job = pool.submit(append, "guarded")
-        try:
-            assert reached.wait(10)
-            with pytest.raises(BlockingIOError), capture(domain):
-                pytest.fail("admitted half-append")
-        finally:
-            release.set()
-        assert job.result(timeout=10)["appended"]
-        with capture(domain):
-            waiting = pool.submit(append, "delayed")
-            with pytest.raises(TimeoutError):
-                waiting.result(timeout=0.1)
-            assert len(svc.store.list_whiteboard(tid)) == 2
-        assert waiting.result(timeout=10)["appended"]
-    assert not append("delayed")["appended"]
-    assert len(svc.store.list_whiteboard(tid)) == 3
-
-
 def test_http_cancel_after_admission(domain):
     async def attempt():
         started = asyncio.Event()
@@ -250,9 +199,10 @@ def test_http_cancel_after_admission(domain):
 
 def test_provision_and_refresh(domain, monkeypatch, tmp_path):
     from types import SimpleNamespace
+
     from threaddesk.server_sync import cli as admin
-    from threaddesk.ui import cli
     from threaddesk.services import library_refresh
+    from threaddesk.ui import cli
 
     calls = []
     monkeypatch.setattr(admin, "provision", lambda *_: calls.append("init"))
@@ -361,8 +311,8 @@ def test_server_creation_and_lifespan(domain, tmp_path):
 
 
 def test_desktop_setup_releases_before_serving(domain, tmp_path):
-    from threaddesk.storage.maintenance import starting
     from threaddesk.services.desktop_runtime import desktop_listener
+    from threaddesk.storage.maintenance import starting
 
     root = tmp_path / "desktop"
     ready, close = threading.Event(), threading.Event()
@@ -383,29 +333,6 @@ def test_desktop_setup_releases_before_serving(domain, tmp_path):
         finally:
             close.set()
         task.result(timeout=5)
-
-
-def test_bridge_local_source(domain, tmp_path, monkeypatch):
-    source = os.environ.get("TD_KB_TEST_SOURCE")
-    if not source:
-        pytest.skip("requires local KB reference")
-    monkeypatch.syspath_prepend(source)
-    from kirabridge.capability_routing.source import local_source
-
-    root = tmp_path / "source"
-    with ThreadPoolExecutor(1) as pool:
-        with capture(domain):
-            opening = pool.submit(local_source, root, "fixture")
-            with pytest.raises(TimeoutError):
-                opening.result(timeout=0.15)
-            assert not root.exists()
-        reader = opening.result(timeout=5)
-        tid = ThreadService(JsonStore(root)).create("Fixture").id
-        with capture(domain):
-            read = pool.submit(reader.get_thread, tid)
-            with pytest.raises(TimeoutError):
-                read.result(timeout=0.15)
-        assert read.result(timeout=5).id == tid
 
 
 def test_desktop_asgi_start(domain, tmp_path, monkeypatch):
@@ -450,3 +377,88 @@ def test_desktop_asgi_start(domain, tmp_path, monkeypatch):
             await task
 
     asyncio.run(verify())
+
+
+# External integration is collected only with an explicit KB checkout.
+if "TD_KB_TEST_SOURCE" in os.environ:
+
+    @pytest.fixture
+    def bridge_source(monkeypatch):
+        source = Path(os.environ["TD_KB_TEST_SOURCE"])
+        assert source.is_absolute() and (source / "kirabridge").is_dir()
+        monkeypatch.syspath_prepend(str(source))
+        return source.resolve()
+
+    def test_real_bridge_contract(domain, tmp_path, monkeypatch, bridge_source):
+        from kirabridge import whiteboard_read as kb
+
+        assert Path(kb.__file__).resolve().is_relative_to(bridge_source)
+        root = tmp_path / "desk"
+        svc = ThreadService(JsonStore(root))
+        tid = svc.create("Synthetic").id
+
+        def append(key):
+            return kb.append_whiteboard(
+                str(root),
+                tid,
+                actor="fixture",
+                actor_type="human",
+                entry_type="note",
+                content="synthetic",
+                external_key=key,
+            )
+
+        # Negative control: an unbound peer can bypass a TD-only barrier.
+        with capture(domain), monkeypatch.context() as legacy:
+            legacy.delenv(ENV)
+            assert append("unguarded")["appended"]
+        reached, release = threading.Event(), threading.Event()
+        original = kb._touch_thread
+
+        def gap(*args):
+            reached.set()
+            assert release.wait(10)
+            return original(*args)
+
+        monkeypatch.setattr(kb, "_touch_thread", gap)
+        # Exercise the actual Bridge entry point, without installing a test guard.
+        with ThreadPoolExecutor(1) as pool:
+            job = pool.submit(append, "guarded")
+            try:
+                assert reached.wait(10)
+                with pytest.raises(BlockingIOError), capture(domain):
+                    pytest.fail("admitted half-append")
+            finally:
+                release.set()
+            assert job.result(timeout=10)["appended"]
+            with capture(domain):
+                waiting = pool.submit(append, "delayed")
+                with pytest.raises(TimeoutError):
+                    waiting.result(timeout=0.1)
+                assert len(svc.store.list_whiteboard(tid)) == 2
+            assert waiting.result(timeout=10)["appended"]
+        assert not append("delayed")["appended"]
+        assert len(svc.store.list_whiteboard(tid)) == 3
+
+    def test_bridge_local_source(domain, tmp_path, bridge_source):
+        from kirabridge.capability_routing.source import local_source
+
+        assert (
+            Path(local_source.__code__.co_filename)
+            .resolve()
+            .is_relative_to(bridge_source)
+        )
+        root = tmp_path / "source"
+        with ThreadPoolExecutor(1) as pool:
+            with capture(domain):
+                opening = pool.submit(local_source, root, "fixture")
+                with pytest.raises(TimeoutError):
+                    opening.result(timeout=0.15)
+                assert not root.exists()
+            reader = opening.result(timeout=5)
+            tid = ThreadService(JsonStore(root)).create("Fixture").id
+            with capture(domain):
+                read = pool.submit(reader.get_thread, tid)
+                with pytest.raises(TimeoutError):
+                    read.result(timeout=0.15)
+            assert read.result(timeout=5).id == tid

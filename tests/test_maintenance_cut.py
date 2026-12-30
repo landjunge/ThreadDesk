@@ -1,8 +1,5 @@
 """Isolated test data only. No process signals except zero for existence checks."""
 
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
-from dataclasses import replace
 import hashlib
 import json
 import os
@@ -10,18 +7,22 @@ import sqlite3
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from threaddesk.storage.maintenance import ENV, binding, capture, participant
-from threaddesk.storage.maintenance_window import Census, window
-from threaddesk.storage.maintenance_stage import stage, working_copy
-from threaddesk.storage.json_store import JsonStore
-from threaddesk.storage import portable_backup
 from threaddesk.api.service import ThreadService
-from threaddesk.server_sync.auth import provision, Credentials
-from threaddesk.server_sync.backup import backup, restore, server_lock, BackupError
+from threaddesk.server_sync.auth import Credentials, provision
+from threaddesk.server_sync.backup import BackupError, backup, restore, server_lock
 from threaddesk.server_sync.store import SyncStore
+from threaddesk.storage import portable_backup
+from threaddesk.storage.json_store import JsonStore
+from threaddesk.storage.maintenance import ENV, binding, capture, participant
+from threaddesk.storage.maintenance_stage import stage, working_copy
+from threaddesk.storage.maintenance_window import Census, window
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="POSIX only")
 
@@ -32,6 +33,7 @@ def setup(tmp_path, monkeypatch):
     gate = base / "guard"
     gate.mkdir(mode=0o700)
     domain = binding(gate)
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.setenv(ENV, domain)
     registry = [Census(1, (("session", os.getpid(), "synthetic-1", domain),), (), True)]
 
@@ -83,9 +85,8 @@ for command in sys.stdin:
         registry[0] = replace(current, generation=2)
     with participant(), pytest.raises(BlockingIOError), cut():
         pytest.fail()
-    with cut():
-        with pytest.raises(BlockingIOError), capture(domain):
-            pytest.fail()
+    with cut(), pytest.raises(BlockingIOError), capture(domain):
+        pytest.fail()
     with participant():
         assert os.getpid() == current.writers[0][1]
 
@@ -97,14 +98,13 @@ def test_timeout_and_exception(setup):
         with participant():
             (base / "after").touch()
 
-    with ThreadPoolExecutor(1) as pool:
-        with pytest.raises(TimeoutError), cut(1):
-            task = pool.submit(write)
-            time.sleep(0.1)
-            assert not task.done()
-            # Coordinator does nothing. Guard must free the writer independently.
-            task.result(timeout=3)
-            assert (base / "after").exists()
+    with ThreadPoolExecutor(1) as pool, pytest.raises(TimeoutError), cut(1):
+        task = pool.submit(write)
+        time.sleep(0.1)
+        assert not task.done()
+        # Coordinator does nothing. Guard must free the writer independently.
+        task.result(timeout=3)
+        assert (base / "after").exists()
     with pytest.raises(ValueError), cut():
         raise ValueError("aborted")
     with capture(domain):
@@ -250,10 +250,9 @@ def test_aborted_stage_is_ineligible(setup):
     source = base / "fixture"
     source.mkdir()
     raw = base / "detached"
-    with pytest.raises(RuntimeError, match="cohort"):
-        with cut() as validate:
-            receipt = stage(source, raw, validate)
-            registry[0] = replace(registry[0], generation=5)
+    with pytest.raises(RuntimeError, match="cohort"), cut() as validate:
+        receipt = stage(source, raw, validate)
+        registry[0] = replace(registry[0], generation=5)
     with pytest.raises(ValueError, match="Unconfirmed"):
         working_copy(raw, base / "refused", receipt)
     assert not (base / "refused").exists()
@@ -263,7 +262,7 @@ def test_aborted_stage_is_ineligible(setup):
 
 
 def test_natural_legacy_handoff(setup):
-    base, domain, registry, cut = setup
+    base, _, registry, cut = setup
     root = base / "shared"
     svc = ThreadService(JsonStore(root))
     tid = svc.create("Original session").id
