@@ -8,7 +8,8 @@
 {% if gate %}
 <section class="block" id="profile-sync" data-phase="{{ gate.state }}" data-generation="{{ gate.id|default('') }}" data-profile="{{ gate.profile|default('') }}" data-change="{{ t('sync.refresh') }}">
 <strong>{{ t('sync.profile') }}</strong>
-<span role="status">{{ t('sync.profile.' ~ gate.state) }}</span>
+{% set profile_labels = {'running': t('sync.profile.running'), 'draining': t('sync.profile.draining'), 'paused': t('sync.profile.paused')} %}
+<span role="status">{{ profile_labels.get(gate.state, t('sync.profile.unknown')) }}</span>
 {% if gate.state in ['running','paused'] %}
 <form method="post" action="/threads/{{ current.id }}/server-sync">
 <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
