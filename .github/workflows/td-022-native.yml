@@ -1,0 +1,99 @@
+name: ThreadDesk 0.2.2 native packages
+on:
+  push:
+    branches: [build/td-022-arm-004]
+    paths: [.github/workflows/td-022-native.yml]
+permissions:
+  contents: read
+env:
+  SOURCE: d393578052c217387875ec694be01c2958a9be9b
+jobs:
+  apple-silicon:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d393578052c217387875ec694be01c2958a9be9b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - name: Build and verify native SwiftUI and server
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          python -m pip install -e '.[dev,ui,desktop]' pyinstaller
+          test -z "$(git status --porcelain)"
+          # Adapt only the external packaging recipe. Keep the product checkout clean.
+          spec=packaging/tauri/backend/ThreadDeskServer.spec
+          test "$(grep -c 'target_arch="x86_64"' "$spec")" = 1
+          sed 's/target_arch="x86_64"/target_arch="arm64"/' "$spec" > "$RUNNER_TEMP/arm.spec"
+          sed 's|packaging/tauri/backend/ThreadDeskServer.spec|"$RUNNER_TEMP/arm.spec"|;s|cd "$(dirname "$0")/../.."|cd "$GITHUB_WORKSPACE"|' packaging/swiftui/build.sh > "$RUNNER_TEMP/arm.sh"
+          bash "$RUNNER_TEMP/arm.sh" "$RUNNER_TEMP/out" --test
+          app="$RUNNER_TEMP/out/ThreadDesk.app"
+          bin="$app/Contents/Resources/bin/ThreadDeskServer"
+          test "$(lipo -archs "$bin")" = arm64
+          test "$(lipo -archs "$app/Contents/MacOS/ThreadDesk")" = arm64
+          test "$(plutil -extract ThreadDeskSourceCommit raw -o - "$app/Contents/Info.plist")" = "$SOURCE"
+          "$bin" --self-test
+          codesign --verify --deep --strict "$app"
+          mkdir package dist-arm
+          ditto "$app" package/ThreadDesk.app
+          cp LICENSE package/
+          ln -s /Applications package/Applications
+          base=ThreadDesk-0.2.2-macOS-AppleSilicon
+          hdiutil create -srcfolder package -format UDZO "dist-arm/$base.dmg"
+          hdiutil verify "dist-arm/$base.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mounted" "dist-arm/$base.dmg"
+          diff -qr "$app" "$RUNNER_TEMP/mounted/ThreadDesk.app"
+          hdiutil detach "$RUNNER_TEMP/mounted"
+          ditto -c -k --keepParent "$app" "dist-arm/$base.zip"
+          ditto -x -k "dist-arm/$base.zip" "$RUNNER_TEMP/unzip"
+          diff -qr "$app" "$RUNNER_TEMP/unzip/ThreadDesk.app"
+          cd dist-arm
+          shasum -a 256 *.zip *.dmg > SHA256SUMS-AppleSilicon.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThreadDesk-AppleSilicon
+          path: dist-arm/
+          if-no-files-found: error
+          retention-days: 14
+  linux-server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d393578052c217387875ec694be01c2958a9be9b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package server installer from the exact clean source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          python scripts/write_build_info.py
+          python -c "import json; d=json.load(open('src/threaddesk/_build_info.json')); assert not d['dirty'] and d['source_commit']=='$SOURCE'"
+          base=ThreadDesk-0.2.2-Linux-Server
+          mkdir -p "$RUNNER_TEMP/$base" dist-server
+          git archive "$SOURCE" LICENSE README.md pyproject.toml src/threaddesk packaging/server/install.sh docs/SERVER-SYNC.md | tar -xf - -C "$RUNNER_TEMP/$base"
+          cp src/threaddesk/_build_info.json "$RUNNER_TEMP/$base/src/threaddesk/"
+          tar czf "dist-server/$base.tar.gz" -C "$RUNNER_TEMP" "$base"
+          mkdir "$RUNNER_TEMP/test"
+          tar xzf "dist-server/$base.tar.gz" -C "$RUNNER_TEMP/test"
+          sh "$RUNNER_TEMP/test/$base/packaging/server/install.sh" "$RUNNER_TEMP/server" https://example.invalid
+          "$RUNNER_TEMP/server/venv/bin/python" -m pip check
+          "$RUNNER_TEMP/server/venv/bin/threaddesk-server" --help
+          "$RUNNER_TEMP/server/venv/bin/python" -c "import importlib.resources as r,json; assert json.loads(r.files('threaddesk').joinpath('_build_info.json').read_text())['source_commit']=='$SOURCE'"
+          cd dist-server
+          sha256sum *.tar.gz > SHA256SUMS-Linux-Server.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ThreadDesk-Linux-Server
+          path: dist-server/
+          if-no-files-found: error
+          retention-days: 14
