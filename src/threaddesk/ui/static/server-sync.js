@@ -58,6 +58,17 @@
       if (response.status === 401) failure = detail.dataset.statusDenied;
       if (!response.ok) throw new Error();
       const value = await response.json();
+      const gate = document.getElementById('profile-sync');
+      if (gate && (gate.dataset.phase !== value.profile_sync?.state ||
+          gate.dataset.generation !== (value.profile_sync?.id || '') ||
+          gate.dataset.profile !== (value.profile_sync?.profile || ''))) {
+        if (gate.dataset.phase === 'draining' && value.profile_sync?.state === 'paused') {
+          window.location.replace(window.location.href);
+          return;
+        }
+        update(gate.querySelector('[role="status"]'), gate.dataset.change);
+        document.querySelectorAll('.sync-detail form button').forEach(button => { button.disabled = true; });
+      }
       const observed = value.status || {state:'unconfigured'};
       update(state, labels[value.once_state ? 'once_' + value.once_state : observed.state] || labels.pending);
       worker.hidden = !value.worker_missing;

@@ -81,10 +81,9 @@ jobs:
   test:
     name: Complete suite including browser, twice
     runs-on: ubuntu-latest
-    # CI 41003824290 measured 1242s for the previous whole acceptance run.
-    # New cases measured 94.086s UI/observation + 3.890s conflict tests locally.
-    # Budget both runs, setup and jitter; individual deadlines/gates unchanged.
-    timeout-minutes: 55
+    # Run 52705804298 took 28m20s for the first pass and hit 55m during the repeat.
+    # Allow 2 x 28m20s plus setup, reporting and runner variation.
+    timeout-minutes: 70
     env:
       PYTHONPATH: src:tests
       PYTEST_PLUGINS: http_navigation_diagnostics

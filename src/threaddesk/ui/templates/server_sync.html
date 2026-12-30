@@ -4,6 +4,23 @@
   {% include "partials/workspace_actions.html" %}
 <article class="panel detail sync-detail">
 <header class="panel-head"><h1>{{ t('sync.title') }}</h1><a class="btn btn-ghost" href="/?thread={{ current.id }}">{{ t('sync.back') }}</a></header>
+{% set gate = sync_binding.profile_sync %}
+{% if gate %}
+<section class="block" id="profile-sync" data-phase="{{ gate.state }}" data-generation="{{ gate.id|default('') }}" data-profile="{{ gate.profile|default('') }}" data-change="{{ t('sync.refresh') }}">
+<strong>{{ t('sync.profile') }}</strong>
+{% set profile_labels = {'running': t('sync.profile.running'), 'draining': t('sync.profile.draining'), 'paused': t('sync.profile.paused')} %}
+<span role="status">{{ profile_labels.get(gate.state, t('sync.profile.unknown')) }}</span>
+{% if gate.state in ['running','paused'] %}
+<form method="post" action="/threads/{{ current.id }}/server-sync">
+<input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+<input type="hidden" name="profile" value="{{ gate.profile }}">
+<input type="hidden" name="pause_id" value="{{ gate.id|default('') }}">
+<button class="btn btn-ghost" name="action" value="{{ 'pause_profile' if gate.state == 'running' else 'resume_profile' }}">{{ t('sync.pause' if gate.state == 'running' else 'sync.resume') }}</button>
+</form>
+{% endif %}
+<a class="btn btn-ghost" href="/threads/{{ current.id }}/server-sync">{{ t('sync.refresh') }}</a>
+</section>
+{% endif %}
 <h2>{{ current.title }}</h2><p class="muted">{{ t('sync.intro') }}</p>
 {% if sync_binding.trashed %}<p role="status">{{ t('trash.title') }} · {{ t('trash.explain') }}</p>{% endif %}
 <section class="block" aria-live="polite"><h3>{{ t('sync.status') }}</h3>
@@ -28,7 +45,7 @@
 {% for field,label in [('last_sync_at','sync.manifest_time'),('metadata_confirmed_at','sync.confirmed_time')] %}
 <p data-sync-time="{{ field }}"{% if not status[field] %} hidden{% endif %}>{{ t(label) }}: <time>{{ status[field]|default('',true) }}</time></p>
 {% endfor %}
-{% if not sync_binding.once_state %}
+{% if not sync_binding.once_state and (not gate or gate.state == 'running') %}
 {% if sync_binding.trashed and sync_binding.configured %}
 <p>{{ t('trash.sync_metadata_explain') }}</p>
 <form method="post" action="/threads/{{ current.id }}/server-sync">
@@ -44,7 +61,7 @@
 {% endif %}
 {% endif %}
 </section>
-{% if not sync_binding.once_state %}
+{% if not sync_binding.once_state and (not gate or gate.state == 'running') %}
 {% include "partials/server_conflicts.html" %}
 {% if sync_binding.local_metadata_conflicts|default([]) %}
 <section class="block"><h3>{{ t('sync.local_conflicts') }}</h3>

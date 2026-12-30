@@ -265,3 +265,60 @@ geprüften TD-src. LOCAL ist die absolute bestehende Installationswurzel.
 Bei Bigplan zusätzlich TD_KB_TEST_SOURCE und KB_PYTHON für die geprüfte
 Gegenstelle angeben. Die Probe setzt eine ungültige synthetische Laufzeit
 ein und prüft beim Delegate die Ablehnung vor einem Modellstart.
+
+## Profilpause und Gesamtsicherung / Profile pause and joint capture
+
+Auf macOS und Debian je lokalem Desktop-Profil den absoluten, realen Pfad
+verwenden. Vorherigen Zustand und Pausen-ID getrennt im geschützten Journal
+festhalten. Bestehende Pausen gehören ihrem ursprünglichen Betreiber.
+
+```sh
+td sync-control status --workspace "$PROFILE"
+td sync-control pause --workspace "$PROFILE"
+td sync-control status --workspace "$PROFILE"
+# Erst nach koordinierter Rückgabe, nur für die selbst angelegte Pause
+td sync-control resume --workspace "$PROFILE" --expected "$PAUSE_ID"
+td sync-control status --workspace "$PROFILE"
+```
+
+Der Marker in server-sync-private bleibt bei Prozesswechsel erhalten. Bei
+`draining` nur Status abfragen. Fehler, unklare Identität oder ein kopiertes
+Verzeichnis mit neuer Inode verhindern die Freigabe. Weder Marker löschen
+noch Profile neu konfigurieren. Die Pause betrifft die teilnehmenden
+Sync-Clients. Server-API, lokale Bearbeitung, Altprozesse und externe Schreiber
+brauchen eine eigene bestätigte Grenze. Ausstehende unklare Sendungen anhand
+vorhandener Belege klären, niemals zur Probe erneut senden.
+
+1. Vor dem Fenster je Host Starter, Generationen, Altprozesse, reale Wurzeln,
+   Zugriffsrechte, freie Kapazität, unabhängigen Schlüsselzugriff und Wiederanlauf
+   bestätigen. Nach dem letzten Disconnect 60 Sekunden ununterbrochene Stabilität
+   von DB, WAL, SHM, Suchindex, Begleitdateien und Schreiberbestand nachweisen.
+   Die Beobachtung ergänzt die kooperative Sperre. Nur bestätigte Schreiber zulassen.
+2. Im geschützten verschlüsselten Staging mit Modus 0700 ein neues ProfileCut
+   mit dem vollständigen aktiven Profil, expliziten Begleitwurzeln, separatem
+   Suchindex, separater WAL-Datenbank, ACL-/xattr-Leser und bestätigter Pausen-ID
+   anlegen. Nur lokale, eigene, linkfreie Bäume. Altprofil und externe Ziele
+   getrennt mit eigener Zuordnung behandeln. Der Aufrufer prüft Verschlüsselung,
+   vollständige Wurzelliste und Mount. Der Helfer erteilt keine Betriebsfreigabe.
+3. Im registrierten window bis 30 Sekunden stage(cut) aufrufen. Die kurze
+   SQLite-Schreibreservierung bindet den Lesestand. Nur nach bestätigtem
+   Fensteraustritt detach() und verify() ausführen. Auf der isolierten Rückprobe
+   zusätzlich Index samt WAL, fachliche Zuordnung, ausstehende Vorgänge und
+   Berechtigungen prüfen. Nie die normalisierte SQLite-Kopie mit alten WAL-/SHM-
+   Dateien kombinieren. Die extrahierte Probe niemals als Live-Profil starten.
+4. Vor Freigabe im zweiten bestätigten Fenster check_origin(cut) ausführen.
+   Beide Hostjournale, statische Teilmengen und unabhängige Schreiberüberwachung
+   müssen bis zur Übergabe unverändert passen. Bei neuer Generation, Zeitablauf,
+   fehlender Datei, Aktivität oder Prüffehler abbrechen. Keine Installation oder
+   automatische Rückkopie. Nur zuvor aktive Dienste koordiniert wiederherstellen.
+   Vorhandene Pausen beibehalten. Eigene Pause mit exakter ID freigeben, Status,
+   Generationen und ausbleibende doppelte Übertragung prüfen.
+
+On each host record the initial state, wait for a confirmed drain and independently
+establish writer quiescence. Stage inside the bounded maintenance window, detach
+the pinned SQLite snapshot and verify on private encrypted scratch. Check restored
+application state there. Revalidate origins and both journals before handoff.
+On uncertainty discard the candidate, preserve previous backups and return only
+the services and sync state changed by this operation. Never retry pending sends.
+The synthetic harness in tests/profile_cut_scale.py accepts a fresh empty base,
+private encrypted scratch and a platform-specific metadata reader.

@@ -28,7 +28,10 @@ def replica_state(book, thread_id, config):
 def synchronize_lifecycle(core, thread_id, *, background=False):
     from threaddesk.server_sync.desktop import BindingBook
 
-    with BindingBook(core).sync_lease(thread_id):
+    book = BindingBook(core)
+    with book.sync_lease(thread_id):
+        if background and (book.load(thread_id) or {}).get('automatic') is not True:
+            return {'state': 'paused'}
         return _synchronize_lifecycle(core, thread_id, background=background)
 
 

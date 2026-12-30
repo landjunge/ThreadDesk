@@ -596,6 +596,13 @@ def build_parser(language: str = i18n.DEFAULT_LANGUAGE,
     )
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    from threaddesk.server_sync.pause import command as sync_control
+    sync = sub.add_parser("sync-control", help=t("sync.profile"))
+    sync.add_argument("action", choices=("status", "pause", "resume"))
+    sync.add_argument("--workspace", type=Path)
+    sync.add_argument("--expected")
+    sync.set_defaults(func=sync_control)
+
     n = sub.add_parser("new", help=t("cli.help.new"))
     n.add_argument("title")
     n.add_argument("-d", "--description", default="")
@@ -854,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
 def _invoke(args):
     try:
         result = int(args.func(args))
-        if result == 0 and args.cmd not in {"library", "command"}:
+        if result == 0 and args.cmd not in {"library", "command", "sync-control"}:
             from threaddesk.services.library_refresh import refresh_existing
             from threaddesk.storage.maintenance import participant
             with participant():

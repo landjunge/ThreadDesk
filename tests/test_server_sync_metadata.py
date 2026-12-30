@@ -1,4 +1,5 @@
 """Core metadata sync: restart, conflict and scope checks, JSON and SQLite."""
+import os
 from copy import deepcopy
 from pathlib import Path
 
@@ -783,3 +784,34 @@ def test_local_id_collision_cannot_redirect_a_replica_edit(pair):
     with pytest.raises(SyncError, match='Unresolved correction'):
         export_document(core, tid)
     assert [r.to_dict() for r in core.whiteboard(tid)] == [r.to_dict() for r in entries]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX profile pause")
+def test_resume_preserves_unconfirmed_checkpoint(pair, tmp_path):
+    from threaddesk.server_sync.pause import control
+    local, tid, remote, pid = pair
+    profile = Path(local.store.workspace_path).resolve()
+    wire = Wire(remote, pid)
+    wire.lose = True
+    change(local, tid, notes="only once")
+    checkpoint = tmp_path / "checkpoint"
+    first = MetadataReplica(local, tid, checkpoint, remote_identity=pid, background=True)
+    try:
+        first.seed_base(export_document(remote, pid))
+        with pytest.raises(httpx.ReadError):
+            first.sync_once(wire.http, pid, "token")
+        pending = first.db.execute("SELECT pending FROM checkpoint").fetchone()
+        assert pending[0]
+    finally:
+        first.close()
+    gate = control(profile, "pause")
+    assert gate["state"] == "paused"
+    assert control(profile, "resume", expected=gate["id"])["state"] == "running"
+    next_pass = MetadataReplica(local, tid, checkpoint, remote_identity=pid, background=True)
+    try:
+        with pytest.raises(SyncError, match="Unconfirmed metadata write"):
+            next_pass.sync_once(wire.http, pid, "token")
+        assert next_pass.db.execute("SELECT pending FROM checkpoint").fetchone() == pending
+        assert len(wire.calls) == len(wire.get_codes) == 1
+    finally:
+        next_pass.close()

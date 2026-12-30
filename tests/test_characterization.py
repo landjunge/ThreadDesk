@@ -100,7 +100,7 @@ def test_cli_and_mcp_publish_the_current_command_and_tool_contracts(tmp_path: Pa
         if isinstance(action, argparse._SubParsersAction)
     )
     assert tuple(commands) == (
-        "new", "list", "switch", "current", "note", "describe", "status",
+        "sync-control", "new", "list", "switch", "current", "note", "describe", "status",
         "files", "rename", "archive", "unarchive", "delete", "snap", "prompt",
         "handoff", "inbox", "mcp", "grok", "gnom", "gnom-job", "module", "workshop", "gate", "dash", "graph", "whiteboard", "authority", "serve", "ui", "search", "search-entries", "library", "command",
     )

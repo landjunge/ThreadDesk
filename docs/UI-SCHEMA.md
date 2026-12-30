@@ -423,3 +423,18 @@ letzten Zwischenstand, ersatzweise die Endmeldung. Auf dem Spiegel bleiben
 die importierten Meldungen schreibgeschützt für die Worker-Befehle.
 
 Prüfnachweis für beide Speicherarten in `tests/test_worker_commands.py`.
+
+## Profilweite Sync-Pause / Profile-wide sync pause
+
+In der Server-Synchronisation zeigt die lokale Webansicht bzw. SwiftUI den Zustand
+des gesamten gewählten Profils. „Pausieren“ sperrt neue Durchläufe. Bei
+`draining` laufen bereits zugelassene Vorgänge aus. Erst `paused` bestätigt die
+Ruhe der teilnehmenden Sync-Prozesse. „Fortsetzen“ gilt nur für die angezeigte
+Pause. Bei unbekanntem Status neu laden und die Bindung prüfen.
+
+The local status API returns `profile_sync` with a profile fingerprint, state
+and, during a pause, its generation ID. Owner controls use the existing protected
+POST with `profile`, action `pause_profile` or `resume_profile`, and the latter
+requires `pause_id`. Stale requests fail closed. Refresh status after any uncertain
+result. A resume allows future scheduled passes without submitting a sync request.
+Single-use workers have no manual controls. See [maintenance](maintenance-rehearsal.md).
