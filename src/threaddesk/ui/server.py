@@ -608,10 +608,12 @@ def create_app() -> FastAPI:
         # Startup is separate from HTTP GET. Restored/selected profiles are
         # refreshed by their protected POST actions, never by rendering a view.
         from threaddesk.storage.paths import prepare_workspace
-        app.state.working_directory = prepare_workspace(base_root())
-        bootstrap_profile()
-        app.state.server_sync_manager.start()
-        app.state.library_runtime.start()
+        from threaddesk.storage.maintenance import async_participant
+        async with async_participant():
+            app.state.working_directory = prepare_workspace(base_root())
+            bootstrap_profile()
+            app.state.server_sync_manager.start()
+            app.state.library_runtime.start()
         try:
             yield
         finally:
@@ -1468,6 +1470,8 @@ def create_app() -> FastAPI:
             },
         )
 
+    from threaddesk.storage.maintenance import RequestGuard
+    app.add_middleware(RequestGuard)
     return app
 
 

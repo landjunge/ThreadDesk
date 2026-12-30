@@ -467,41 +467,49 @@ class DesktopSyncManager:
                     self._confirmed = {**result, 'config_id': scope[4]}
 
     def _loop(self):
+        from threaddesk.storage.maintenance import participant
         while not self.stop_event.is_set():
-            core = None
-            try:
-                core = self.service_factory()
-                if self._only is not None:
-                    self._single_pass(core)
+            with participant():
+                if self.stop_event.is_set() or self._cycle():
                     return
-                book = BindingBook(core)
-                for tid in book.configured_threads():
-                    if self.stop_event.is_set():
-                        break
-                    try:
-                        config = book.load(tid)
-                        if config and config.get('automatic'):
-                            if core.store.object_in_trash('thread', tid):
-                                self.reconcile_lifecycle(core, tid)
-                            else:
-                                self.run_once(core, tid)
-                    except Exception as exc:
-                        # Keep a broken binding out of the other projects' paths.
-                        # Do not log configuration values or exception text.
-                        tag = hashlib.sha256(tid.encode()).hexdigest()[:12]
-                        _LOG.warning("sync_binding_failed %s %s", tag, type(exc).__name__)
-                        continue
-            except Exception:
-                if self._only is not None:
-                    _LOG.warning('single_binding_stopped')
-                    return
-                # Each bound run records its bounded error; workspace selection
-                # errors retry on the next loop without starting any other task.
-                pass
-            finally:
-                if core and hasattr(core.store, 'connection'):
-                    core.store.connection.close()
             self.stop_event.wait(5)
+
+    def _cycle(self):
+        # Include service creation, binding reads and cleanup, never idle sleep.
+        core = None
+        try:
+            core = self.service_factory()
+            if self._only is not None:
+                self._single_pass(core)
+                return True
+            book = BindingBook(core)
+            for tid in book.configured_threads():
+                if self.stop_event.is_set():
+                    break
+                try:
+                    config = book.load(tid)
+                    if config and config.get('automatic'):
+                        if core.store.object_in_trash('thread', tid):
+                            self.reconcile_lifecycle(core, tid)
+                        else:
+                            self.run_once(core, tid)
+                except Exception as exc:
+                    # Keep a broken binding out of the other projects' paths.
+                    # Do not log configuration values or exception text.
+                    tag = hashlib.sha256(tid.encode()).hexdigest()[:12]
+                    _LOG.warning("sync_binding_failed %s %s", tag, type(exc).__name__)
+                    continue
+        except Exception:
+            if self._only is not None:
+                _LOG.warning('single_binding_stopped')
+                return True
+            # Each bound run records its bounded error; workspace selection
+            # errors retry on the next loop without starting any other task.
+            pass
+        finally:
+            if core and hasattr(core.store, 'connection'):
+                core.store.connection.close()
+        return False
 
     def run_once(self, core, thread_id):
         if self._only is not None:

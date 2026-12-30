@@ -844,11 +844,21 @@ def main(argv: list[str] | None = None) -> int:
     register = resolve_register(items)
     parser = build_parser(language, register)
     args = parser.parse_args(items)
+    if args.func in (cmd_serve, cmd_mcp):
+        return _invoke(args)
+    from threaddesk.storage.maintenance import participant
+    with participant():
+        return _invoke(args)
+
+
+def _invoke(args):
     try:
         result = int(args.func(args))
         if result == 0 and args.cmd not in {"library", "command"}:
             from threaddesk.services.library_refresh import refresh_existing
-            refresh_existing(_svc().store)
+            from threaddesk.storage.maintenance import participant
+            with participant():
+                refresh_existing(_svc().store)
         return result
     except ThreadDeskError as exc:
         print(i18n.translate("cli.error", args.lang, args.mode, message=exc),

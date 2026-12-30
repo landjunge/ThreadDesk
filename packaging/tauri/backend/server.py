@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 from threaddesk.storage.portable_backup import base_root
 from threaddesk.storage.json_store import JsonStore
+from threaddesk.storage.maintenance import starting
 from threaddesk.services.desktop_runtime import desktop_listener
 from packaging_desktop_entry import running_server, self_test
 
@@ -33,7 +34,7 @@ def main() -> int:
     except Exception:
         print("Single binding startup refused", file=sys.stderr)
         return 78
-    with desktop_listener(JsonStore(base_root())) as listener:
+    with starting(lambda: desktop_listener(JsonStore(base_root()))) as listener:
         with running_server(listener) as url:
             print("THREADDESK_URL " + url, flush=True)
             sys.stdin.buffer.read(1)

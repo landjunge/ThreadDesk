@@ -11,6 +11,7 @@ from urllib.request import ProxyHandler, build_opener
 
 from threaddesk.storage.portable_backup import base_root
 from threaddesk.storage.json_store import JsonStore
+from threaddesk.storage.maintenance import starting
 from threaddesk.services.desktop_runtime import desktop_listener, isolated_self_test
 
 
@@ -70,7 +71,7 @@ def running_server(listener):
 def self_test() -> int:
     with isolated_self_test():
         # Resolve the store only after replacing the real data-directory setting.
-        with desktop_listener(JsonStore(base_root())) as listener, running_server(listener) as url:
+        with starting(lambda: desktop_listener(JsonStore(base_root()))) as listener, running_server(listener) as url:
             with urlopen(url + "/migration?lang=en", timeout=3) as response:
                 page = response.read().decode("utf-8")
                 assert response.status == 200
@@ -99,7 +100,7 @@ def main() -> int:
     import webview
 
     try:
-        with desktop_listener(JsonStore(base_root())) as listener, running_server(listener) as url:
+        with starting(lambda: desktop_listener(JsonStore(base_root()))) as listener, running_server(listener) as url:
             webview.create_window(
                 "ThreadDesk", url + "/", width=1360, height=900,
                 min_size=(940, 640), background_color="#0d0e13",

@@ -6,6 +6,8 @@ import ipaddress
 import sys
 from pathlib import Path
 
+from threaddesk.storage.maintenance import participant
+
 from threaddesk.server_sync.auth import provision
 from threaddesk.server_sync.backup import backup, restore, server_lock
 
@@ -34,7 +36,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            with server_lock(args.data_dir):
+            with participant(), server_lock(args.data_dir):
                 print(provision(args.data_dir, args.user))
             return 0
         if args.command == 'backup':

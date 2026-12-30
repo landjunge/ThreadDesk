@@ -34,13 +34,23 @@ def handle(bridge: McpBridge, req: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(params, dict):
         return _err(rid, -32602, "params must be an object")
     if method == "initialize":
+        import hashlib
+        import os
+        from threaddesk.storage.maintenance import ENV
+
+        extra = {"threaddesk.kirabridge_auth": {"version": 1}}
+        identity = os.environ.get(ENV)
+        if identity is not None:
+            extra["threaddesk.maintenance.v1"] = {
+                "domain": hashlib.sha256(identity.encode()).hexdigest()
+            }
         return _msg(
             rid,
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {
                     "tools": {"listChanged": True},
-                    "experimental": {"threaddesk.kirabridge_auth": {"version": 1}},
+                    "experimental": extra,
                 },
                 "serverInfo": {"name": "threaddesk", "version": _package_version()},
             },
@@ -76,7 +86,9 @@ def handle(bridge: McpBridge, req: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def serve(svc: ThreadService | None = None) -> None:
-    bridge = McpBridge(svc or ThreadService())
+    from threaddesk.storage.maintenance import participant
+    with participant():
+        bridge = McpBridge(svc or ThreadService())
     from threaddesk.services.library_runtime import LibraryRuntime
     runtime = LibraryRuntime(lambda: type(bridge.svc.store)(bridge.svc.store.workspace_path))
     from threaddesk.services.library_refresh import deferred_to_runtime
@@ -103,7 +115,8 @@ def serve(svc: ThreadService | None = None) -> None:
         sys.stdout.flush()
 
     try:
-        revision = bridge.tools_revision()
+        with participant():
+            revision = bridge.tools_revision()
     except Exception:
         revision = None
     ready = False
@@ -123,7 +136,8 @@ def serve(svc: ThreadService | None = None) -> None:
                     write(_err(None, -32700, "parse error"))
                     continue
                 try:
-                    out = handle(bridge, req)
+                    with participant():
+                        out = handle(bridge, req)
                 except Exception:
                     # Domain errors are already tool results. Discovery errors
                     # remain protocol errors, without leaking local paths/data.
@@ -136,7 +150,8 @@ def serve(svc: ThreadService | None = None) -> None:
             if not ready:
                 continue
             try:
-                current = bridge.tools_revision()
+                with participant():
+                    current = bridge.tools_revision()
             except Exception:
                 # A failed optional observation neither fabricates a revision
                 # nor stops ordinary request processing. tools/list will expose
