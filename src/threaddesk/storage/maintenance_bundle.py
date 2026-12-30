@@ -190,7 +190,7 @@ class ProfileCut:
                 _check((str(p), *_stamp(p.lstat())[:2]) in cut.profiles)
         require_drained(self.profile, self.pause_id)
         self.identity = self._identity()
-        self.writer_state = self._writer_state()
+        initial = self._writer_state()
         w = self.stack.enter_context(closing(_connect(self.writer, "rw")))
         r = self.stack.enter_context(closing(_connect(self.writer, "ro")))
         self.monitor = w
@@ -207,6 +207,14 @@ class ProfileCut:
         finally:
             w.rollback()
         self.reservation = time.monotonic() - start
+        # Some SQLite builds touch WAL ctime during observer initialization.
+        # Keep file identities, modes, sizes, mtimes and all other ctimes pinned.
+        self.writer_state = self._writer_state()
+        _check(
+            initial[0] == self.writer_state[0] and initial[2] == self.writer_state[2]
+        )
+        _check(initial[1][:-1] == self.writer_state[1][:-1])
+        _check(self._identity() == self.identity)
         cut()
         fd = os.open(self.archive, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         with os.fdopen(fd, "wb") as out:

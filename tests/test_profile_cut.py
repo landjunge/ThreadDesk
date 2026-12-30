@@ -166,3 +166,30 @@ def test_final_veto(case, change):
                 check.profiles = ()
             capture.check_origin(check)
         assert not check.confirmed
+
+
+def test_observer_wal_ctime_only_during_initialization(case, monkeypatch):
+    base, _, guard, stage, *_ = case
+    wal = base / "writer.db-wal"
+    real = bundle._connect
+
+    def observe(path, mode):
+        db = real(path, mode)
+        if path == base / "writer.db" and mode == "rw":
+            wal.chmod(0o600)
+        return db
+
+    monkeypatch.setattr(bundle, "_connect", observe)
+    with stage() as capture:
+        with guard() as cut:
+            capture.stage(cut)
+        capture.detach()
+        capture.verify()
+        with guard() as check:
+            capture.check_origin(check)
+        assert check.confirmed
+        previous = wal.stat().st_ctime_ns
+        wal.chmod(0o600)
+        assert wal.stat().st_ctime_ns != previous
+        with pytest.raises(ValueError), guard() as check:
+            capture.check_origin(check)
