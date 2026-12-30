@@ -156,7 +156,9 @@ def _sync(svc, args):
 
 
 def _offline(svc, args):
-    _bindings(svc).update(args["thread_id"], {"offline_enabled": args["enabled"], "offline_pending": True})
+    book = _bindings(svc)
+    with book.sync_lease(args["thread_id"], blocking=False):
+        book.update(args["thread_id"], {"offline_enabled": args["enabled"], "offline_pending": True})
     return _bindings(svc).view(args["thread_id"])
 
 

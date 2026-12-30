@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from threaddesk.core.errors import InvalidState, ManagementError, NotFound
 from threaddesk.server_sync.store import SyncError, _id
+from threaddesk.server_sync.pause import admission, paused, control, profile_id, overview as pause_overview
 from threaddesk.server_sync.identity import (recover_binding_device_id, recover_binding_bases,
     recover_binding_transfers, validate_retired_transfers)
 
@@ -124,6 +125,8 @@ class BindingBook:
         identity = _id(thread_id)
         if self.root.is_symlink():
             raise InvalidState("Unsafe sync directory")
+        if paused(self.root):
+            raise ManagementError("sync_busy", "Synchronization is paused")
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         no_follow = getattr(os, "O_NOFOLLOW", None)
         if no_follow is None:
@@ -152,7 +155,8 @@ class BindingBook:
                         'sync_busy', 'A synchronization pass is active; retry Configure when it finishes'
                     ) from None
             try:
-                yield
+                with admission(self.root):
+                    yield
             finally:
                 _unlock(lock)
 
@@ -418,6 +422,7 @@ class DesktopSyncManager:
                 phase = 'stopped'
             view['once_state'] = phase
             return view
+        view['profile_sync'] = pause_overview(book.workspace)
         view['worker_missing'] = bool(
             view.get('automatic') and not view['trashed']
             and (self.stop_event.is_set() or worker is None or not worker.is_alive())
@@ -479,6 +484,8 @@ class DesktopSyncManager:
         core = None
         try:
             core = self.service_factory()
+            if paused(BindingBook(core).root):
+                return self._only is not None
             if self._only is not None:
                 self._single_pass(core)
                 return True
@@ -703,6 +710,18 @@ def install_routes(app, service_factory, render):
             raise HTTPException(409, 'Manual actions disabled for single binding')
         with worker_service() as core:
             action = form.get('action')
+            if action in ('pause_profile','resume_profile'):
+                core.store.get_thread(thread_id, include_trashed=True)
+                workspace = BindingBook(core).workspace
+                if os.name != 'posix' or form.get('profile') != profile_id(workspace):
+                    raise HTTPException(409, 'Profile changed')
+                try:
+                    control(workspace, 'pause' if action == 'pause_profile' else 'resume',
+                            expected=form.get('pause_id'), seconds=0)
+                except (OSError, ValueError, TypeError, KeyError):
+                    raise HTTPException(409, 'Check profile sync status') from None
+                return render(request, {'sync_binding':manager.view(core, thread_id),
+                                        'lifecycle_operation_id':secrets.token_hex(16)})
             core.store.get_thread(thread_id, include_trashed=action in {'resolve_local', 'lifecycle_sync'})
             book = BindingBook(core)
             if action in ('review_remote', 'resolve_remote'):
@@ -745,7 +764,8 @@ def install_routes(app, service_factory, render):
             elif action == 'offline':
                 if not book.load(thread_id):
                     raise HTTPException(409,'Configure project first')
-                book.update(thread_id, {'offline_enabled':form.get('offline')=='on','offline_pending':True})
+                with book.sync_lease(thread_id, blocking=False):
+                    book.update(thread_id, {'offline_enabled':form.get('offline')=='on','offline_pending':True})
                 manager.run_once(core,thread_id)
             elif action == 'resolve_local':
                 from threaddesk.server_sync.metadata import resolve_conflict
@@ -774,4 +794,9 @@ def install_routes(app, service_factory, render):
         form = await request.form()
         # Inventory hashing, SQLite and remote HTTP all belong to the worker;
         # unrelated desktop requests must keep their event loop available.
-        return await run_in_threadpool(perform_action, thread_id, request, dict(form))
+        try:
+            return await run_in_threadpool(perform_action, thread_id, request, dict(form))
+        except ManagementError as exc:
+            if exc.code != 'sync_busy':
+                raise
+            raise HTTPException(409, str(exc)) from None

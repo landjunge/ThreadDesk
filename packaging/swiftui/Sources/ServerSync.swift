@@ -91,7 +91,39 @@ struct SyncReview {
     }
 }
 
+struct ProfileSync: Equatable {
+    let state, profile, pauseID: String
+
+    init(_ value: Any?) {
+        let row = value as? [String: Any]
+        state = row?["state"] as? String ?? "unknown"
+        profile = row?["profile"] as? String ?? ""
+        pauseID = row?["id"] as? String ?? ""
+    }
+
+    var label: String {
+        switch state {
+        case "running": return "Freigegeben"
+        case "draining": return "Laufende Vorgänge werden abgeschlossen"
+        case "paused": return "Pausiert bis zur Freigabe"
+        default: return "Pausenstatus nicht bestätigt"
+        }
+    }
+
+    var request: [String: String]? {
+        guard !profile.isEmpty else { return nil }
+        switch state {
+        case "running": return ["action": "pause_profile", "profile": profile]
+        case "paused" where !pauseID.isEmpty:
+            return ["action": "resume_profile", "profile": profile, "pause_id": pauseID]
+        default: return nil
+        }
+    }
+}
+
 struct SyncSnapshot {
+    let gate: ProfileSync?
+    var allowsSync: Bool { gate == nil || gate?.state == "running" }
     let settings: SyncConfiguration
     let configID: String
     let revision: Int
@@ -107,6 +139,7 @@ struct SyncSnapshot {
               !configured || row["thread_id"] as? String == thread else {
             throw SyncFailure("Projektstatus konnte nicht bestätigt werden.")
         }
+        gate = row["profile_sync"].map { ProfileSync($0) }
         self.revision = revision
         self.configured = configured
         self.trashed = trashed
@@ -236,7 +269,12 @@ final class SyncSession: ObservableObject {
             guard fresh.once.isEmpty, old.configID == fresh.configID, old.trashed == fresh.trashed else {
                 throw SyncFailure("Die Projektbindung hat sich geändert. Bitte erneut prüfen.")
             }
+            let control = action == "pause_profile" || action == "resume_profile"
+            guard fresh.gate == old.gate, control ? fresh.gate?.request == fields : fresh.allowsSync else {
+                throw SyncFailure("Profilstatus geändert. Bitte erneut prüfen.")
+            }
             switch action {
+            case "pause_profile", "resume_profile": break
             case "configure":
                 guard !fresh.trashed, !changedElsewhere, fields == draft.fields(token: token) else {
                     throw SyncFailure("Geänderte Einstellungen bitte zuerst neu laden.")
@@ -280,6 +318,12 @@ final class SyncSession: ObservableObject {
                 }
             } else {
                 install(result, reset: action == "configure")
+            }
+            if control {
+                let allowed = action == "pause_profile" ? ["draining", "paused"] : ["running"]
+                guard result.gate?.profile == fresh.gate?.profile, allowed.contains(result.gate?.state ?? "") else {
+                    throw SyncFailure("Profilstatus nicht bestätigt. Bitte aktualisieren.")
+                }
             }
             if action == "review_remote" || action == "resolve_remote" {
                 guard result.permitsRemote, result.configID == fresh.configID else {
@@ -334,8 +378,19 @@ private struct SyncPanel: View {
             ScrollView {
                 if let snapshot = model.snapshot {
                     VStack(alignment: .leading, spacing: 14) {
+                        if let gate = snapshot.gate, snapshot.once.isEmpty {
+                            GroupBox("Serverabgleich für das gesamte Profil") {
+                                HStack {
+                                    Text(gate.label)
+                                    Spacer()
+                                    if let fields = gate.request {
+                                        action(gate.state == "paused" ? "Abgleich fortsetzen" : "Profil pausieren") { fields }
+                                    }
+                                }.padding(6)
+                            }
+                        }
                         status(snapshot)
-                        if snapshot.once.isEmpty {
+                        if snapshot.once.isEmpty && snapshot.allowsSync {
                             if snapshot.configured && !snapshot.trashed && !snapshot.settings.project.isEmpty {
                                 remote(snapshot)
                             }
@@ -389,7 +444,7 @@ private struct SyncPanel: View {
                 if let date = row["last_sync_at"] as? String { Text("Neuestes Gerätemanifest · " + date).font(.caption) }
                 if let date = row["metadata_confirmed_at"] as? String { Text("Metadaten lokal bestätigt · " + date).font(.caption) }
                 ForEach(issues.indices, id: \.self) { i in Text(issues[i]).textSelection(.enabled) }
-                if value.once.isEmpty && value.configured {
+                if value.once.isEmpty && value.configured && value.allowsSync {
                     if value.trashed {
                         Text("Der Abgleich überträgt nur Metadaten und den Papierkorbstatus. Originaldateien bleiben unberührt.")
                         action("Metadaten abgleichen") {

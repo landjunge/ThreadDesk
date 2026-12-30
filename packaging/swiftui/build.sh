@@ -51,6 +51,8 @@ if [[ "${2:-}" == --test ]]; then
     compile "$ui/Sources/Backend.swift" "$ui/Tests/DataTests.swift" -o "$out/DataTests"
     compile "$ui"/Sources/{Backend,ServerSync}.swift "$ui/Tests/SyncTests.swift" -o "$out/SyncTests"
     "$out/SyncTests"
+    compile "$ui"/Sources/{Backend,ServerSync}.swift "$ui/Tests/ProfilePauseTests.swift" -o "$out/ProfilePauseTests"
+    "$out/ProfilePauseTests"
     compile "$ui/Sources/Showbox.swift" "$ui/Tests/ShowboxTests.swift" -o "$out/ShowboxTests"
     TD_SWIFT_TEST_HOME="$out" "$out/ShowboxTests" "$out/Showbox"
     compile -D DESK_TEST "$ui"/Sources/*.swift "$ui/Tests/DeskTests.swift" -o "$out/DeskTests"
