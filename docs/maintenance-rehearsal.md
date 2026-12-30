@@ -101,3 +101,73 @@ PY
   check → still empty, release → one cleaned. Fünf Sekunden Frist pro Eingabe,
   beide Exitcodes müssen null sein. Bei EOF, fehlender Antwort oder Abweichung
   verwerfen. Es werden weder Kontodaten noch Profile zwischen Hosts übertragen.
+
+## Folgeprobe für 004 auf Basis von 1a248ac und KB 26de1283
+
+Nur isolierter Prüfstand. Keine automatische Aktivierung und keine Änderung
+der installierten Startumgebungen. Die folgenden Grenzen gelten auch bei
+bestandener Paarprobe.
+
+### Erstaktivierung
+
+1. Pro Host alle Startwege und Prozesse einschließlich alter MCP-Kinder,
+   Direktzugriffe, Timer, Importe, lokaler Profile und Dienstkonten ermitteln.
+   Nur künftig gestartete Schreiber an die jeweilige Domäne binden. Bestehende
+   Sitzungen weiterlaufen lassen. Ein Supervisor muss die vollständige Menge,
+   Startidentitäten, bestätigte Bindung und lückenlose Startgeneration liefern.
+   Census ist die Schnittstelle zu dieser Beobachtung. Die Probe kontrolliert
+   ihre eigenen Kindprozesse. Sie inventarisiert keine Produktivsysteme.
+2. Solange ein alter Schreiber lebt, keinen Schnitt zulassen. Der PID-Test sendet
+   Signal 0. Unklare Rechte, ersetzte Prozesse, PID-Wiederverwendung und fehlende
+   Bindungen konservativ behandeln. Kein Beenden, Einfrieren oder Umlenken
+   laufender Aufträge. Alte Prozesse regulär auslaufen lassen, laufende Aufträge
+   und Journale abgleichen. Ein endlos lebender Altprozess kann nicht durch
+   eine neue Umgebungsvariable nachträglich zur Teilnahme gezwungen werden.
+   Ohne belegte Übergabe bleibt der Schnitt offen.
+3. Neue Generation und Rollen vor, unter und am Ende der Exklusivnahme prüfen.
+   Ein unabhängiger lokaler Python-Prozess hält allein die Sperre. EOF, Fehler
+   oder die monotone Frist geben sie frei. Der Halter wartet auf genau ein
+   Abschlussbyte. Ein verspäteter oder abgebrochener Schnitt kann keine gültige
+   Arbeitskopie liefern. Test mit ausführbarem Python ab 3.11. Ein gepackter
+   GUI-Launcher ist kein Ersatz für diesen Interpreter.
+
+### Sicherung und Rückweg
+
+* Beide Seiten bestätigen dieselbe frische Fenster-ID. Erst nach beidseitigem
+  held mit stage beginnen. Nur wenn beide staged melden, finish senden. Keine
+  Arbeitskopie freigeben, bevor beide released vorliegen. Bei Verlust einer
+  Seite alle Teilstände verwerfen. Ein fehlender Abschluss wird nie wiederholt.
+* Nur ein separater Kopierprozess ohne eigene offene SQLite-Schreibverbindungen
+  darf den echten Bestand lesen. Private neue Stagingziele getrennt von Quellen,
+  keine Symlinkverfolgung, Zugang nur für den Betreiber. Rohdaten, WAL, SHM,
+  Journale und Prüfsummen zusammenhalten. Zeitüberschreitung macht den Stand
+  ungültig. Der Test belegt keine Laufzeitgarantie für große Profile.
+* Die Rohkopie bleibt unverändert. SHA-256 und Inventar in eine separate
+  Arbeitskopie prüfen. Nur dort den temporären WAL-Index neu aufbauen,
+  SQLite-Checkpoint, Journalmodus und Integrität prüfen. Server-Backup und
+  Restore ausschließlich auf der getrennten Arbeitskopie und in neue Ziele.
+  Die Lebenszyklussperre am Original bleibt bestehen. Mac-Profile einzeln
+  exportieren und in leere, isolierte Wurzeln restaurieren. Rohkopie ergänzend
+  erhalten, da der portable Export absichtlich nicht alle Laufzeitdaten enthält.
+  Linktexte bleiben inert. Die 44 externen Referenzen unterliegen dem bisherigen
+  separaten Manifest. Keine implizite Sicherung ihrer externen Zielverzeichnisse.
+* Vor einer echten Veröffentlichung dauerhaft gesicherte und geschützte
+  Belege beider Seiten, freie Kapazität, alle Referenzen sowie fachlichen
+  Readback belegen. Die Probe publiziert keine Archive. Bei Fehler Original
+  weiterverwenden, wartende Aufträge anhand der IDs kontrollieren und nur
+  eigene ungültige Testziele entfernen. Keine Rücksicherung über Bestand.
+  Vor Rücknahme der Bindung Sicherungsaufträge deaktivieren und das aktuelle
+  Fenster auslaufen lassen. Gemischte Generationen sperren nur neue Sicherungen.
+
+### Reproduktion
+
+Mit leerem HOME, TMPDIR und THREADDESK_HOME sowie PYTHONPATH zum TD-src
+tests/test_maintenance_cut.py über pytest ohne Cache auf beiden Hosts prüfen.
+Für die Paarprobe je einen eigenen Prozess mit binären ungepufferten Pipes
+und separatem temporären HOME, TMPDIR und beiden src-Verzeichnissen starten.
+Mac verwendet tests/maintenance_cut_endpoint.py first, Debian denselben
+Test mit second über den bereits geprüften privaten SSH-Transport. Kein -O,
+keine Portöffnung. tests/maintenance_cut_driver.py enthält rehearse(mac, debian)
+für beide Popen-Handles. Die zweite Phase schließt absichtlich nur den
+Steuereingang des Debian-Testprozesses. Nach der lokalen Frist muss auch der
+Mac den Stand verwerfen. Beide Prozesse müssen clean melden und regulär enden.
