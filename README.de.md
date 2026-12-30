@@ -35,9 +35,9 @@
   &nbsp;
   <img src="assets/readme/download-windows.svg" alt="Windows: In Vorbereitung / Coming soon" width="190" height="52">
   &nbsp;
-  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-Linux-Server.tar.gz" title="ThreadDesk-0.2.2-Linux-Server.tar.gz herunterladen / download"><img src="assets/readme/download-linux-desktop.svg" alt="Download Linux Desktop 0.2.2" width="190" height="52"></a>
+  <img src="assets/readme/download-linux-desktop.svg" alt="Linux Desktop: In Vorbereitung / Coming soon" width="190" height="52">
   &nbsp;
-  <img src="assets/readme/download-debian-server.svg" alt="Debian Server: In Vorbereitung / Coming soon" width="190" height="52">
+  <a href="https://github.com/landjunge/ThreadDesk/releases/download/v0.2.2/ThreadDesk-0.2.2-Linux-Server.tar.gz" title="ThreadDesk-0.2.2-Linux-Server.tar.gz herunterladen / download"><img src="assets/readme/download-debian-server.svg" alt="Download Debian Server 0.2.2" width="190" height="52"></a>
 </p>
 <!-- AUTO-DOWNLOADS:END -->
 

@@ -51,7 +51,7 @@ BRAND = {
     "blockdesign": "#ebc33f",
 }
 
-# Display order of the buttons. "Debian Server" is filled only from linux-* tags.
+# Display order of the buttons. "Debian Server" also accepts explicit ThreadDesk server archives.
 ORDER = ["macOS Apple Silicon", "macOS Intel", "Windows", "Linux Desktop", "Debian Server"]
 
 PACKAGE = re.compile(r"\.(?:dmg|pkg|exe|msi|appimage|deb|rpm|zip|tar\.gz)$", re.IGNORECASE)
@@ -80,6 +80,8 @@ def platforms(name):
         return []
     if WINDOWS.search(name):
         return ["Windows"]
+    if re.fullmatch(r"ThreadDesk-[0-9][A-Za-z0-9.-]*-Linux-Server[.]tar[.]gz", name, re.I):
+        return ["Debian Server"]
     if LINUX.search(name):
         return ["Linux Desktop"]
     if MAC.search(name):
@@ -346,6 +348,7 @@ def self_test():
         "4AllPass_0.1.2-rc.2_amd64.AppImage": ["Linux Desktop"],
         "ThreadDesk-macOS-AppleSilicon.dmg": ["macOS Apple Silicon"],
         "ThreadDesk-macOS.dmg": ["macOS Intel"],
+        "ThreadDesk-0.2.2-Linux-Server.tar.gz": ["Debian Server"],
         "ThreadDesk-Windows.exe": ["Windows"],
         "KiraBridge-0.8.0rc36-Intel-Installer.zip": ["macOS Intel"],
         "KiraBridge-0.8.0rc37.dev1-Windows-Dev-Kit.zip": ["Windows"],
