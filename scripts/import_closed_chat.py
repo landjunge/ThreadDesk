@@ -17,6 +17,7 @@ from threaddesk.api.service import ThreadService
 from threaddesk.core.errors import ThreadDeskError
 from threaddesk.services.closed_chat_import import import_closed_chat
 from threaddesk.storage.json_store import JsonStore
+from threaddesk.storage.maintenance import participant
 from threaddesk.storage.portable_backup import BackupError, selected_profile
 from threaddesk.storage.sqlite_store import SQLiteStore
 
@@ -41,6 +42,7 @@ def _service(root: Path) -> ThreadService:
     return ThreadService(store=JsonStore(root))
 
 
+@participant()
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(

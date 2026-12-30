@@ -7,7 +7,7 @@ participants must use the same binding. This is advisory, never authorization.
 from __future__ import annotations
 
 import asyncio
-from contextlib import contextmanager, ExitStack
+from contextlib import asynccontextmanager, contextmanager, ExitStack
 import os
 from pathlib import Path
 import stat
@@ -82,6 +82,33 @@ def capture(*identities):
                 raise ValueError("Discard capture after domain change")
 
 
+@contextmanager
+def starting(factory):
+    """Guard setup including factory evaluation, release before serving."""
+    with ExitStack() as stack:
+        with participant():
+            resource = stack.enter_context(factory())
+        yield resource
+
+
+@asynccontextmanager
+async def async_participant():
+    identity = os.environ.get(ENV)
+    if identity is None:
+        yield
+        return
+    with _descriptor(identity) as (fd, locks):
+        while True:
+            try:
+                locks.flock(fd, locks.LOCK_SH | locks.LOCK_NB)
+                break
+            except BlockingIOError:
+                await asyncio.sleep(0.025)
+        if binding(identity.split(":", 2)[2]) != identity:
+            raise ValueError("Maintenance domain replaced")
+        yield
+
+
 class RequestGuard:
     """Hold until the entire ASGI call including its background work returns."""
 
@@ -92,15 +119,7 @@ class RequestGuard:
         identity = os.environ.get(ENV)
         if scope["type"] != "http" or identity is None:
             return await self.app(scope, receive, send)
-        with _descriptor(identity) as (fd, locks):
-            while True:
-                try:
-                    locks.flock(fd, locks.LOCK_SH | locks.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    await asyncio.sleep(0.025)
-            if binding(identity.split(":", 2)[2]) != identity:
-                raise ValueError("Maintenance domain replaced")
+        async with async_participant():
             # Cancellation of the caller must not release the descriptor
             # while an admitted synchronous handler is still in a worker.
             work = asyncio.create_task(self.app(scope, receive, send))

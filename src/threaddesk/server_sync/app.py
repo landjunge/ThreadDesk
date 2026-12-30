@@ -13,7 +13,7 @@ import json
 import threading
 import time
 from copy import deepcopy
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, ExitStack
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -210,11 +210,16 @@ def create_app(data_dir: Path, *, public_origin: str, allow_http_loopback: bool 
     if origin.scheme != "https" and not (allow_http_loopback and local_origin):
         raise ValueError("HTTPS required; explicit loopback mode is development only")
     public_origin = public_origin.rstrip("/")
-    creds = Credentials(data_dir)
+    from threaddesk.storage.maintenance import async_participant, participant
+    with participant():
+        creds = Credentials(data_dir)
+
     @asynccontextmanager
     async def lifespan(app):
-        with server_lock(data_dir):
-            app.state.server_locked = True
+        with ExitStack() as resources:
+            async with async_participant():
+                resources.enter_context(server_lock(data_dir))
+                app.state.server_locked = True
             try:
                 yield
             finally:

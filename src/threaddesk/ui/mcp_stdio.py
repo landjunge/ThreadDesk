@@ -34,13 +34,23 @@ def handle(bridge: McpBridge, req: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(params, dict):
         return _err(rid, -32602, "params must be an object")
     if method == "initialize":
+        import hashlib
+        import os
+        from threaddesk.storage.maintenance import ENV
+
+        extra = {"threaddesk.kirabridge_auth": {"version": 1}}
+        identity = os.environ.get(ENV)
+        if identity is not None:
+            extra["threaddesk.maintenance.v1"] = {
+                "domain": hashlib.sha256(identity.encode()).hexdigest()
+            }
         return _msg(
             rid,
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {
                     "tools": {"listChanged": True},
-                    "experimental": {"threaddesk.kirabridge_auth": {"version": 1}},
+                    "experimental": extra,
                 },
                 "serverInfo": {"name": "threaddesk", "version": _package_version()},
             },

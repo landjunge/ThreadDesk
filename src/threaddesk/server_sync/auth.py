@@ -11,6 +11,8 @@ import stat
 import time
 from pathlib import Path
 
+from threaddesk.storage.maintenance import participant
+
 USER = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}\Z")
 SESSION_SECONDS = 8 * 3600
 
@@ -35,6 +37,7 @@ def _load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@participant()
 def provision(data_dir: Path, user: str) -> str:
     if not USER.fullmatch(user):
         raise ValueError("User must match [a-z0-9][a-z0-9_-]{0,63}")

@@ -189,8 +189,9 @@ def test_real_bridge_contract(domain, tmp_path, monkeypatch):
             external_key=key,
         )
 
-    # Negative control: raw Bridge ignores a TD-only barrier.
-    with capture(domain):
+    # Negative control: an unbound peer can bypass a TD-only barrier.
+    with capture(domain), monkeypatch.context() as legacy:
+        legacy.delenv(ENV)
         assert append("unguarded")["appended"]
     reached, release = threading.Event(), threading.Event()
     original = kb._touch_thread
@@ -201,7 +202,7 @@ def test_real_bridge_contract(domain, tmp_path, monkeypatch):
         return original(*args)
 
     monkeypatch.setattr(kb, "_touch_thread", gap)
-    monkeypatch.setattr(kb, "append_whiteboard", participant()(kb.append_whiteboard))
+    # Exercise the actual Bridge entry point, without installing a test guard.
     with ThreadPoolExecutor(1) as pool:
         job = pool.submit(append, "guarded")
         try:
@@ -313,3 +314,139 @@ def test_missing_binding_is_not_proof(domain, monkeypatch):
     monkeypatch.setenv(ENV, "")
     with pytest.raises(ValueError), participant():
         pytest.fail()
+
+
+def test_server_creation_and_lifespan(domain, tmp_path):
+    from threaddesk.server_sync.app import create_app
+    from threaddesk.server_sync.auth import provision
+    from threaddesk.server_sync.backup import BackupError, server_lock
+
+    root = tmp_path / "server"
+    provision(root, "fixture")
+    root.chmod(0o750)
+    with ThreadPoolExecutor(1) as pool:
+        with capture(domain):
+            creation = pool.submit(create_app, root, public_origin="https://testserver")
+            with pytest.raises(TimeoutError):
+                creation.result(timeout=0.15)
+            assert root.stat().st_mode & 0o777 == 0o750
+        app = creation.result(timeout=10)
+    assert root.stat().st_mode & 0o777 == 0o700
+
+    async def verify():
+        entered, close = asyncio.Event(), asyncio.Event()
+
+        async def run():
+            async with app.router.lifespan_context(app):
+                entered.set()
+                await close.wait()
+
+        with capture(domain):
+            task = asyncio.create_task(run())
+            await asyncio.sleep(0.1)
+            assert not entered.is_set() and not (root / ".server.lock").exists()
+        try:
+            await asyncio.wait_for(entered.wait(), 3)
+            assert app.state.server_locked
+            with capture(domain):
+                assert app.state.server_locked
+            with pytest.raises(BackupError), server_lock(root):
+                pytest.fail()
+        finally:
+            close.set()
+            await task
+        assert not app.state.server_locked
+
+    asyncio.run(verify())
+
+
+def test_desktop_setup_releases_before_serving(domain, tmp_path):
+    from threaddesk.storage.maintenance import starting
+    from threaddesk.services.desktop_runtime import desktop_listener
+
+    root = tmp_path / "desktop"
+    ready, close = threading.Event(), threading.Event()
+
+    def start():
+        with starting(lambda: desktop_listener(JsonStore(root))):
+            ready.set()
+            assert close.wait(5)
+
+    with ThreadPoolExecutor(1) as pool:
+        try:
+            with capture(domain):
+                task = pool.submit(start)
+                assert not ready.wait(0.1) and not root.exists()
+            assert ready.wait(3)
+            with capture(domain):
+                assert ready.is_set()
+        finally:
+            close.set()
+        task.result(timeout=5)
+
+
+def test_bridge_local_source(domain, tmp_path, monkeypatch):
+    source = os.environ.get("TD_KB_TEST_SOURCE")
+    if not source:
+        pytest.skip("requires local KB reference")
+    monkeypatch.syspath_prepend(source)
+    from kirabridge.capability_routing.source import local_source
+
+    root = tmp_path / "source"
+    with ThreadPoolExecutor(1) as pool:
+        with capture(domain):
+            opening = pool.submit(local_source, root, "fixture")
+            with pytest.raises(TimeoutError):
+                opening.result(timeout=0.15)
+            assert not root.exists()
+        reader = opening.result(timeout=5)
+        tid = ThreadService(JsonStore(root)).create("Fixture").id
+        with capture(domain):
+            read = pool.submit(reader.get_thread, tid)
+            with pytest.raises(TimeoutError):
+                read.result(timeout=0.15)
+        assert read.result(timeout=5).id == tid
+
+
+def test_desktop_asgi_start(domain, tmp_path, monkeypatch):
+    from threaddesk.ui.server import create_app
+
+    root = tmp_path / "synthetic-ui"
+    monkeypatch.setenv("THREADDESK_HOME", str(root))
+    monkeypatch.setenv("THREADDESK_STORAGE", "json")
+    app = create_app()
+
+    async def verify():
+        entered, close = asyncio.Event(), asyncio.Event()
+
+        async def run():
+            async with app.router.lifespan_context(app):
+                entered.set()
+                await close.wait()
+
+        with capture(domain):
+            cancelled = asyncio.create_task(run())
+            await asyncio.sleep(0.1)
+            cancelled.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled
+            assert not root.exists()
+            task = asyncio.create_task(run())
+            await asyncio.sleep(0.1)
+            assert not entered.is_set() and not root.exists()
+        try:
+            await asyncio.wait_for(entered.wait(), 5)
+            assert root.is_dir()
+            for _ in range(100):
+                try:
+                    with capture(domain):
+                        break
+                except BlockingIOError:
+                    await asyncio.sleep(0.02)
+            else:
+                pytest.fail("idle desktop still holds the startup guard")
+        finally:
+            close.set()
+            await task
+
+    asyncio.run(verify())

@@ -18,6 +18,8 @@ import tarfile
 import tempfile
 import unicodedata
 
+from threaddesk.storage.maintenance import participant
+
 FORMAT = "threaddesk.server.backup.v1"
 MAX_BYTES = 4 * 1024**3
 MAX_FILES = 100000
@@ -164,6 +166,7 @@ def _check_content(root, manifest):
                 raise BackupError("Database needs recovery; restart and cleanly stop server first") from exc
 
 
+@participant()
 def backup(data_dir, output, *, max_bytes=MAX_BYTES, max_files=MAX_FILES):
     """Write a new uncompressed private tar; never replace an older artifact."""
     root, destination = _plain_path(data_dir), _plain_path(output)
@@ -329,6 +332,7 @@ def _extract(source, stage, *, max_bytes, max_files):
 
 
 
+@participant()
 def restore(archive, data_dir, *, max_bytes=MAX_BYTES, max_files=MAX_FILES):
     """Validate in a private staging directory, then publish to a NEW path only."""
     source, destination = _plain_path(archive), _plain_path(data_dir)
