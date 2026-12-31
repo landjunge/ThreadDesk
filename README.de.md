@@ -44,83 +44,56 @@
 <!-- family-discovery-v1 -->
 ## Einstieg
 
-**Halte fest, was entschieden ist und wo ein Mensch oder eine KI weitermachen kann.**
+**ThreadDesk ist das lokale Projektgedächtnis für dich und deine KI-Werkzeuge.** Jedes Projekt hat einen Thread mit Notizen, Entscheidungen, Dateien, offenen Fragen und dem nächsten Schritt. Ist ein Gespräch beendet, kannst du oder eine andere KI dort weitermachen, ohne alte Chats zu durchsuchen.
 
-Wenn du Notion kennst, kennst du den Ausgangspunkt: einen Ort für Notizen, Dateien und Projekte. ThreadDesk ist dafür gebaut, dass nach dem Ende eines Gesprächs nichts zusammengesucht werden muss. Im Projektthread stehen die ursprüngliche Idee, Entscheidungen, offene Fragen und der nächste Schritt zusammen.
+Wenn du Notion kennst, kennst du den Ausgangspunkt: ein Ort für Notizen, Dateien und Projekte. Deine Daten bleiben auf deinem Rechner. Der Abgleich mit einem Server ist freiwillig.
 
-ThreadDesk lässt sich allein nutzen. In der Family hält es den Arbeitsstand fest, [KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md) koordiniert die CLI-Sitzungen und über [KiraBridge](https://github.com/landjunge/KiraBridge/blob/main/README.de.md) kannst du per Sprache oder Text darauf zugreifen. Ein geplanter Hausmeister soll zusammengehörige Threads künftig leichter auffindbar machen. Den Arbeitsbereich kannst du heute ausprobieren; der veröffentlichte Installer ist für Intel-Macs. Die automatische Aufräumhilfe ist noch in Entwicklung.
-
-[KiraBridge Family: Übersicht](https://github.com/landjunge/KiraBridge-Family#readme)
-
-**Mitmachen:** [Offene Aufgaben und Fehler ansehen](https://github.com/landjunge/ThreadDesk/issues).
-
-**Erste Aufgaben zum Mitmachen:** [Ersten lokalen Thread anlegen](https://github.com/landjunge/ThreadDesk/issues/178) · [Lokale Nutzung von Sync trennen](https://github.com/landjunge/ThreadDesk/issues/179).
-
-## Für Nutzer
-
-**ThreadDesk ist das lokale Projektgedächtnis für deine KI-Arbeit.** Halte fest, was entschieden ist, welche Dateien dazugehören und wo es weitergeht. Beim Wiedereinstieg findest du den Arbeitsstand im Thread, auch wenn das ursprüngliche Gespräch längst beendet ist.
+ThreadDesk funktioniert allein. In der KiraBridge Family merkt es sich den Arbeitsstand, [KirOS](https://github.com/landjunge/KirOS/blob/main/README.de.md) koordiniert die KI-Sitzungen und über [KiraBridge](https://github.com/landjunge/KiraBridge/blob/main/README.de.md) bedienst du es per Sprache oder Text. [Übersicht der Family](https://github.com/landjunge/KiraBridge-Family#readme)
 
 ## Funktionen
 
-Im Quellstand bieten die Showboxen neben den Kampagnen die Reiter Filme (jede Minute eine zufällige Demo: allgemeine und eigene der App), Hilfe, News und Extras. Veröffentlichte Installer enthalten das noch nicht.
-- **KiraBridge-Referenzen nachschlagen.** „Aktueller Stand“ zeigt auf Mac, Web und Server höchstens zwei Kennungen aus der angezeigten Aufgabe und dem letzten fachlichen Beitrag. Frühere Kennungen bleiben im Whiteboard-Verlauf. Ein Whiteboard-Eintrag kann in `metadata.work_id` eine Kennung aus `tw-` und 32 kleinen Hexadezimalzeichen mitführen. Bei einer offenen lokalen Aufgabe bleiben importierte Beiträge im Verlauf und ändern weder deren Referenz noch den nächsten Schritt. Offene Sync-Konflikte werden gezählt. Bei einem Whiteboard-Konflikt bleibt die Zuordnung offen. Aufgaben, Versuche und Sync-Operationen behalten eigene Kennungen. Die Referenz erteilt keine Rechte und löst weder Auftrag noch Weckruf, Zahlung oder Freigabe aus. Neue Sync-Vorgänge lassen ungültige alte Auftragskennungen aus der Vergleichsbasis weg. Ungültige offene Anfragen bleiben für den Abgleich unverändert gespeichert und werden nicht erneut gesendet.
-- **Threads für KiraBridge sammeln (in Entwicklung).** Markiere Threads mit K1, K2 oder K3, um sie und ihre Whiteboards in der passenden KiraBridge-Sammlung zu finden. [Oberflächenbeschreibung](docs/UI-SCHEMA.md)
+- **Projekte in Threads festhalten.** Sammle Notizen, Entscheidungen und Whiteboard-Einträge. Oben im Thread steht, was gilt, was zuletzt herauskam und was als Nächstes offen ist.
+- **Wiederfinden.** Durchsuche Threads, Whiteboards und deine Dateibibliothek. Die Suche erfasst Dateinamen, Herkunft und Text aus unterstützten Formaten.
+- **Zusammenhänge sehen.** Eine Karte in 2D oder 3D zeigt, wie Aufgaben, Entscheidungen und Dateien zusammenhängen.
+- **Dateien sammeln.** Importiere Ordner, einzelne Dateien oder ZIP-Archive in die lokale Bibliothek.
+- **Arbeit übergeben.** KI-Werkzeuge lesen denselben Projektstand über MCP oder die Kommandozeile. ThreadDesk hält Übergaben, Rückfragen und Ergebnisse fest. Ausgeführt wird die Arbeit in KiraBridge oder einem anderen Werkzeug, das du eingerichtet hast.
+- **Sichern und wiederherstellen.** Eine portable Sicherung enthält Projektstände und Bibliothekskopien. Dateien, die nur von außerhalb verknüpft sind, gehören nicht dazu. Entfernte Threads holst du aus dem Papierkorb zurück.
+- **Abgleichen, wenn du willst.** Verbinde deinen eigenen Server und pausiere den Abgleich jederzeit für ein ganzes Profil.
 
-- **Projekte organisieren.** Ordne Notizen, Entscheidungen und Whiteboard-Einträge Threads zu. Verfolge Zusammenhänge im Aktivitätsgraphen und stelle versehentlich entfernte Threads aus dem Papierkorb wieder her.
-- **Dateien und Wissen finden.** Importiere vollständige Dateien aus Ordnern, Auswahlen oder ZIPs in die lokale Bibliothek. Der Index erfasst Dateinamen, Herkunft und Textauszüge aus unterstützten Textformaten.
-- **Arbeitsstände übergeben.** CLI und MCP greifen auf denselben Projektkontext zu. ThreadDesk dokumentiert Übergaben, Rückfragen und Rückgaben. KiraBridge oder ein anderer eingerichteter Client führt die Arbeit mit eigenen Berechtigungen aus.
-- **Daten sichern.** Die portable Backup-Funktion sichert Projektstände und Bibliothekskopien. Externe Dateiverweise außerhalb des Arbeitsbereichs sind nicht Teil der Sicherung.
-- **Profile getrennt prüfen.** Die [Offline-Prüfung](docs/SERVER-SYNC.md#getrennte-profilprüfung) vergleicht HTTPS-Bindungen und lokale Altbindungen auf getrennten Kopien. Sie verbindet sich mit keinem Server und erteilt keine Zugriffsrechte.
-
-**GitHub, KirOS und Synchronisierung im Entwicklungsstand** · Diese Angaben gelten für den Quellcode. Der veröffentlichte Download kann abweichen.
-
-- **Fenster bedienen.** Oben rechts blendest du die Seitenleisten ein oder aus. Der Magnet in der Mitte verbindet in der Mac-App die Fenster der Familie. Suche, Karte, Sprache und Hilfe findest du direkt unter den App-Namen.
-
-- **GitHub-Stand prüfen** (`682e29e`). Die sechs Produktthreads für KiraBridge, ThreadDesk, KirOS, 4AllPass, TollGate und Agent Authority lassen sich mit `github.bind` fest ihrem jeweiligen Repository zuordnen. Beim Öffnen zeigt ThreadDesk den lokalen Branch, den vollständigen Commit und bei eindeutigem Treffer den Pull Request mit Prüfergebnis. Der Abgleich erfordert einen passenden lokalen Checkout und GitHub-Zugriff über `gh`. Er liest nur, sendet keine Thread-Inhalte und unterscheidet Push, Merge und Installation. Fehlende oder widersprüchliche Nachweise bleiben offen.
-- **KirOS-Hausmeister** (`f2d362a`). ThreadDesk verwendet Ollama nicht mehr. Die lokale Modellauswahl, Ausführung und Warteschlange entfallen. Der Thread zeigt „Übergabe offen“, weil ThreadDesk noch keine Aufträge an den zentralen KirOS-Dienst senden kann.
-- **Profil pausieren.** Unter Server-Synchronisierung kannst du den Abgleich für das ganze Profil pausieren und fortsetzen. Laufende Vorgänge schließen zuerst ab. Die Pause bleibt nach einem Neustart bestehen. Auf macOS und Debian zeigt [`td sync-control status`](docs/maintenance-rehearsal.md) den Zustand des lokalen Profils.
-- **Server-Synchronisierung**. Der Entwicklungsstand synchronisiert bis zu 8 MiB Projektmetadaten pro Dokument, wenn beide Seiten aktualisiert sind. Fehlt der Zugangsschlüssel oder enthält er nur Leerraum, zeigt die Projektseite das sofort und bei jeder Statusabfrage an. Dazu ist auch bei manueller Synchronisierung kein Serverkontakt nötig. Nach der Korrektur verschwindet die Warnung beim nächsten Statusabruf. Die Seite trennt Geräteaktivität und lokale Bestätigung. Sie kennzeichnet eine geänderte lokale Threadrevision. Der aktuelle Serverstand bleibt bis zur erneuten Prüfung offen. Prüfe bei Konflikten zuerst die aktuellen Serverwerte. Bleibt die Speicherung von Metadaten unbestätigt, hält die Automatik an. Der separat freigegebene Einmalabgleich gilt für genau eine Projektbindung.
-
-**Nach dem Wiederverbinden.** Vergleiche in diesem Entwicklungsstand die Auftragskennung unter „Aktueller Stand“ mit dem ursprünglichen Whiteboard-Eintrag. So kannst du gleichnamige Aufgaben unterscheiden. Kläre angezeigte Konflikte, bevor du dich auf die Zuordnung verlässt. Die Ausführung bleibt auch nach dem Abgleich bei KiraBridge.
+**Noch in Entwicklung:** das automatische Aufräumen zusammengehöriger Threads über KirOS. ThreadDesk kann dorthin noch keine Aufträge senden.
 
 ## Downloads
 
-**Private Testpakete:** Installierte Entwicklungsstände können aktueller sein als die öffentlichen Downloads. Private Pakete sind keine öffentlichen Releases.
-
-| Stand | Verfügbarkeit |
-| --- | --- |
-| **Veröffentlicht** | Die Schaltflächen oben zeigen verfügbare Installer je Plattform. [Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases) |
-| **Entwicklungsstand** | Der 3D-Graph übernimmt die gewählte Sprache. Kleine Gruppen erscheinen kompakt, damit verbundene Knoten beim Zoomen erreichbar bleiben. Der Quellcode entwickelt unter anderem Suche, Familienleiste und Projektabläufe weiter. Titelentwürfe neuer Graphansichten bleiben bis zum Absenden im selben lokalen Browserprofil und Arbeitsbereich erhalten. Während eines Abgleichs meldet die Desktop-Konfiguration die belegte Bindung und behält die gespeicherten Einstellungen bei. Details und Grenzen stehen in der technischen Dokumentation. |
-| **Graph im Quellcode** | Wähle in 2D oder 3D einen Knoten aus, um seine Nachbarn hervorzuheben. In 3D drehst du die Ansicht durch Ziehen und verschiebst sie mit Alt und Ziehen. Ein Klick auf eine Datei im Inspektor öffnet die Vorschau. Das Ordnersymbol zeigt die Bibliothekskopie im Dateimanager. |
-| **In Vorbereitung** | Gemeinsame Server- und Sprachabläufe hängen vom eingerichteten Gegenstück und dessen Freigaben ab. |
-
-Das historische [0.1.1rc1-Release](https://github.com/landjunge/ThreadDesk/releases/tag/v0.1.1rc1) dokumentiert seine Prüfsummen und Build-Metadaten.
+Die Schaltflächen oben führen zu den aktuellen Paketen: macOS für Apple Silicon und Intel sowie ein Archiv für Linux-Server. Windows und Linux Desktop sind in Vorbereitung. Die aktuellen Pakete sind Vorabversionen. [Alle Releases und Prüfsummen](https://github.com/landjunge/ThreadDesk/releases)
 
 ## Installation
 
-**SwiftUI ab macOS 13.** Der [native Client](docs/UI-SCHEMA.md) bringt den KiraBridge-Header, den Schreibtisch, die Suche und die Karte in ein natives Fenster. Oben rechts blendest du die Seitenleisten einzeln aus. Ziehe an einer Trennlinie, um beide Seitenleisten gleich breit einzustellen. Auf dem Schreibtisch öffnet „Showbox“ links die Story und rechts die Filme. Beide Seiten lassen sich unabhängig bedienen. Ein grüner Magnet verbindet die Fenster. Unter „Karte 2D / 3D“ wechselst du zwischen Fläche, räumlicher Ansicht und Liste. Ziehen dreht die 3D-Karte, ⌥ und Ziehen verschiebt sie. Projektplanung, Server-Abgleich, Bibliothek, Sicherungen und Showbox öffnen sich direkt in SwiftUI.
+Du brauchst macOS 13 oder neuer.
 
-Öffne „Kontext“ im Thread für Änderungen, Quellen, Rückverweise und Aufgabenplanung. Unter „Daten“ siehst du die Serverbindungen und wählst das Profil für den nächsten Start. Der [Standvergleich](docs/DEPLOYMENT-CHECK.md) zeigt Unterschiede zwischen Arbeitskopie, GitHub, App und Server. Die Projektkarte zeigt Aufgaben, Entscheidungen und Abhängigkeiten. „?“ kennzeichnet ungeprüfte Hinweise. Mit „Alle Quellen“ kehrst du zur Dokumentenkarte zurück.
-
-Wähle oben den Download für deinen Mac und prüfe die SHA-256-Summe. Beende ThreadDesk vor dem Update.
+1. Lade das Paket für deinen Mac und vergleiche die SHA-256-Prüfsumme mit der Release-Seite.
+2. Bei einem Update: Sichere deinen Arbeitsbereich und beende ThreadDesk.
+3. Öffne das Paket:
 
 <!-- MAC-INSTALL:START -->
 - **macOS Apple Silicon** — Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**.
 - **macOS Intel** — Öffne das PKG und folge dem Installationsprogramm. Es installiert ThreadDesk in **Programme**.
 <!-- MAC-INSTALL:END -->
 
-Wenn macOS die ad-hoc signierte App beim ersten Öffnen blockiert, wähle für diese App unter **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. [Apple-Anleitung](https://support.apple.com/en-us/102445)
-Lege einen Thread an und speichere eine Notiz oder importiere Dateien. Sichere vor dem Ersetzen der App deinen Arbeitsbereich. Im Entwicklungsstand verwenden neue Mac-Installationen `~/Documents/KiraBridge Family/ThreadDesk/` für Arbeitsdateien und `~/Library/Application Support/KiraBridge Family/ThreadDesk/` für interne Daten. Bestehende Arbeitsbereiche in `~/.threaddesk` und konfigurierte Pfade in `THREADDESK_HOME` bleiben erhalten.
+4. Blockiert macOS den ersten Start, wähle für ThreadDesk **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**. Die App ist nicht von Apple notarisiert. [Apple-Anleitung](https://support.apple.com/en-us/102445)
+5. Lege deinen ersten Thread an und schreibe eine Notiz oder importiere Dateien.
+
+Neue Installationen legen Arbeitsdateien in `~/Documents/KiraBridge Family/ThreadDesk/` und interne Daten in `~/Library/Application Support/KiraBridge Family/ThreadDesk/` ab. Ein vorhandener Arbeitsbereich in `~/.threaddesk` oder `THREADDESK_HOME` bleibt, wo er ist.
+
+Für den Server lies zuerst [Server und Synchronisation](docs/SERVER-SYNC.md).
 
 ## Dokumentation
 
-- [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md)
-- [Bibliothek und Backup](docs/contracts/library-backup-v1.md) · [Lokale Suche](docs/LOCAL-SEARCH.md)
+- [Oberfläche](docs/UI-SCHEMA.md) · [Lokale Suche](docs/LOCAL-SEARCH.md) · [Bibliothek und Backup](docs/contracts/library-backup-v1.md)
 - [MCP-Schnittstelle](docs/MCP.md) · [Server und Synchronisation](docs/SERVER-SYNC.md)
-- [Oberfläche und Funktionsgrenzen](docs/UI-SCHEMA.md)
-- [Historische CLI- und Projekthinweise (November 2026)](docs/README-REFERENCE-20261130.md#für-entwickler) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
+- [Entwicklungsnotizen](docs/DEVELOPMENT-NOTES.de.md): Details zu Abgleich, GitHub-Stand, KirOS und Karte
+- [Release-Notizen 0.2.0](docs/RELEASE-NOTES-0.2.0.md) · [Frühere README-Fassung](docs/README-REFERENCE-20261130.md)
 
-ThreadDesk gehört zur Netzwerkpunkt-Werkzeugfamilie. KiraBridge verbindet die Werkzeuge über gesondert eingerichtete Sprach- und Steuerungsabläufe.
+**Mitmachen:** [Offene Aufgaben und Fehler](https://github.com/landjunge/ThreadDesk/issues) · Für den Anfang: [Ersten lokalen Thread anlegen](https://github.com/landjunge/ThreadDesk/issues/178), [Lokale Nutzung von Sync trennen](https://github.com/landjunge/ThreadDesk/issues/179)
 
 ## Lizenz
 
